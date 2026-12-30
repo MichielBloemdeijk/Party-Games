@@ -136,8 +136,15 @@ function curl(y: Yard): void {
 
 /** Seconds of one turn of page 3: it folds up, stands, and folds down again. */
 const TURN = 12;
-/** Everybody in the race sees it at the same moment, because it follows the time of day and not when somebody came in. */
-const now = () => (Date.now() / 1000) % TURN;
+/**
+ * Where the turn is now. It follows the time of the match, which everybody has alike, also who comes in late, and which stands still in a pause. That time comes
+ * in small steps, so in between it runs on by itself, never far from the match. Without a match that is being played, as in the menu, it just runs.
+ */
+function turning(y: Yard): () => number {
+  let at = 0;
+  y.moving.push((_, dt, race) => { at = race?.phase === "playing" ? Math.max(race.timer - 0.2, Math.min(race.timer + 0.1, at + dt)) : at + dt; });
+  return () => at % TURN;
+}
 /** 0 is flat and 1 is up. It begins at `from`, snaps a little too far, and comes to rest. */
 function rise(t: number, from: number, long = 0.75): number { if (t > TURN - 2.4) { const u = Math.min(1, (t - TURN + 2.4) / 0.8); return 1 - u * u; } const u = Math.max(0, Math.min(1, (t - from) / long)) - 1; return 1 + 2.6 * u ** 3 + 1.6 * u * u; }
 
@@ -149,7 +156,7 @@ function hinge(y: Yard, s: number, lat: number, lift: number, make: (k: Kit) => 
 const wallOf = (x0: number, x1: number, h: number, teeth: number): P2[] => { const w = (x1 - x0) / (teeth * 2 - 1), o: P2[] = [[x0, 0], [x1, 0]]; for (let i = teeth * 2 - 2; i >= 0; i--) { const top = i % 2 ? h - w * 0.9 : h; o.push([x0 + (i + 1) * w, top], [x0 + i * w, top]); } return o; };
 const GATE = 1258, LAYERS = [{ s: 1208, h: 15, wall: BUTTER, roof: BLUE }, { s: 1226, h: 25, wall: SKY, roof: RED }, { s: 1243, h: 36, wall: ROSE, roof: NAVY }, { s: 1262, h: 50, wall: WHITE, roof: RED }];
 
-function castle(y: Yard, c: ReturnType<typeof S>): void {
+function castle(y: Yard, c: ReturnType<typeof S>, now: () => number): void {
   const window = (k: Kit, x: number, h: number, w: number, z: number) => card(k, [[x - w, h], [x + w, h], [x + w, h + w * 2], [x, h + w * 3.2], [x - w, h + w * 2]], { color: YELLOW, glow: 0.7 }, { rim: w * 0.35, thick: 0.1, at: [0, 0, z] });
   LAYERS.forEach(({ s, h, wall, roof }, n) => { for (const side of [-1, 1]) {
     const from = y.wall(s, side) + 5.5, wide = 26 + n * 4, g = hinge(y, s, side * from, 0.25 + n * 0.3, (k) => {
@@ -178,7 +185,7 @@ function castle(y: Yard, c: ReturnType<typeof S>): void {
 }
 
 /** Four layers of card that become a dragon: its body stands up beside the road, and then its neck snaps over it. */
-function dragon(y: Yard): void {
+function dragon(y: Yard, now: () => number): void {
   const s = 1352, off = -(y.wall(s, -1) + 24), red: Paint = { color: RED }, dark: Paint = { color: "#c62f1d" };
   const wing: P2[] = [[0, 0], [7, 3], [12, 0.5], [15, 5], [21, 3], [22, 9], [28, 10], [25, 17], [15, 24], [4, 17]];
   const back = hinge(y, s + 4, off, 0.6, (k) => { for (const e of [-1, 1]) { const o = e > 0 ? wing : mirror(wing); card(k, o.map(([x, h]): P2 => [x + e * 3, h + 9]), { color: YELLOW }, { rim: 0.5, thick: 0.4 }); for (const [x, h] of [[12, 0.5], [21, 3], [28, 10]]) k.beam([e * 4, 25, 0.45], [e * (x + 3), h + 9, 0.45], 0.6, { color: "#e09a10" }); } });
@@ -308,7 +315,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; y.stand(-50, 1, 60, { rows: 7, roof: RED, board: all.start, color: NAVY, seats: [RED, YELLOW, BLUE] }); yield; y.stand(26, 1, 36, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, WHITE, RED] }); yield; y.stand(1430, 1, 24, { rows: 5, roof: BLUE, color: NAVY, seats: [RED, YELLOW, WHITE] }); yield; y.stand(1770, 1, 36, { rows: 6, roof: RED, color: NAVY, seats: [YELLOW, BLUE, WHITE] }); yield; y.stand(2110, -1, 48, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, RED, WHITE] });
   // The title, one word after the other along the start.
   yield; for (const [text, s, off, ink] of [["ONCE", 34, 14, RED], ["UPON", 78, 14, BLUE], ["A", 122, 16, YELLOW], ["TIME", 146, 14, RED]] as const) { const q = y.at(s, -(y.wall(s, -1) + off + text.length * 7.6)); k.put(q.x, PAGE, q.z, q.turn + Math.PI / 2 - 0.45); word(k, text, 13.5, [ink]); y.taken.push({ x: q.x + 10, z: q.z + 12, r: 24 }); }
-  yield* sea(y, c); yield; castle(y, c); yield; dragon(y); yield* lastPage(y, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
+  yield* sea(y, c); yield; const now = turning(y); castle(y, c, now); yield; dragon(y, now); yield* lastPage(y, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
 
   // Every fold has a dotted line, as in a book with things to cut out, and two flags where it ends.
   yield; for (const j of y.t.jumps) { const p = y.t.paths[j.path]; for (const [s, paint] of [[j.s - j.long, WHITE], [j.s - 1.2, YELLOW]] as const) { const half = p.half[nearest(p, s)] - 0.6; for (let lat = -half; lat < half - 0.8; lat += 2) { const a = y.at(s - 0.4, lat, 0.07, p), b = y.at(s + 0.4, lat, 0.07, p), d = y.at(s + 0.4, lat + 1.1, 0.07, p), e = y.at(s - 0.4, lat + 1.1, 0.07, p); k.put(a.x, 0, a.z); const o = (v: { x: number; y: number; z: number }): V3 => [v.x - a.x, v.y, v.z - a.z]; k.quad(o(e), o(d), o(b), o(a), { color: paint, glow: 0.3 }); } }
