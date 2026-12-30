@@ -3,7 +3,7 @@ import type { Effects } from "../../../core/client/effects.ts";
 import type { Mood } from "../../../core/client/film.ts";
 import type { Marks } from "../../../core/client/marks.ts";
 import type { StudioOptions } from "../../../core/client/studio.ts";
-import type { Fx, PartyState, Player, Thing } from "../schema.ts";
+import type { Command, Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, Entry } from "../spec.ts";
 import type { Hero, HeroPose } from "./hero.ts";
 
@@ -68,6 +68,8 @@ export abstract class Stage {
   event(_f: Fx): boolean { return false; }
   /** Dangers that get an arrow at the edge when they are outside of the picture. */
   threats(): { x: number; y: number; color: string }[] { return []; }
+  /** A tap on the stage can steer the same stick and buttons as the player. */
+  steer?(cmd: Command, x: number): void;
   /** What the two buttons do for you right now. "" hides one. */
   abstract buttons(p: Player): [string, string];
   /** What the two buttons do, for the explanation before the start. */

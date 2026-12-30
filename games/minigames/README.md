@@ -40,6 +40,11 @@ T console, Esc menu.
 | **Group Photo** (`photo`) | The photographer wants something else in every picture: a pile of people, a jump, only you, the middle, or nobody at all. Be in the frame at the flash, or out of it | Jump, Push |
 | **One Too Many** (`lift`) | Get on before the bell. One too many and the lift falls. A suitcase is as heavy as somebody, so kick one in, or jump off in time. On the last ride there is room for one | Push, Jump |
 | **Too Slow** (`tooslow`) | Duels with a hand that grows. High five, or pull it back just before you meet, so they fall over. But that makes your nose grow, and a red nose may be slapped | Hold |
+| **Second Date** (`date`) | Read the guest’s question, pick a reply and send it. Everyone answers at once. Win the most hearts after three guests. |
+
+**Second Date.** Each guest asks two questions. Tap or click a reply to walk over and send it. You can also move to the matching colour and press **Send**. Once per game, use **Rose ×2** instead of Send to double the hearts for that reply. The number above each reply shows how many people have sent it.
+
+Two answers fit the guest, worth 3 and 2 hearts. A miss or no answer scores zero. When both good answers get votes, the less popular one earns 2 more hearts. If the guest likes both of your replies, you get a second date worth 2 extra hearts, after doubling. Tied players share the win. The host can change the number of guests, the reading time and the rewards.
 
 **Shade.** Stay below 50° or lose a heart. Put your feet in a shadow to cool down. Your own shadow doesn't count. The blue arrow helps you find shade. When the sun is about to jump it points to where the shade will land. When the sun gets ready to jump, dashed rings show where the shadows of the parasols will be, so run there first. Parasols shake for three seconds before they blow away, and new ones never land in the middle. Ice cream cools you, but it lands out in the sun and melts. A dashed line in the sand shows how far the next big wave comes: it cools whoever stands in it, and washes them down the beach. White arrows show which way your push will send people. A gold arrow means a counter. Push then, and they fly almost twice as far while you cool down. Miss and you fall on your face. In the last 15 seconds the tide comes in, the rope closes and everybody gets hotter and hotter. A big crab walks off with the last parasol, so stay under it.
 
@@ -93,6 +98,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 |---|---|
 | `rules/mini.ts` | What a minigame can decide: where people start, what the buttons do, who is out, how its bots think, and with `again()` if the best can have one more turn |
 | `rules/<id>.ts` | The rules of one minigame |
+| `rules/dates.ts`, `client/stages/cafe.ts`, `client/stages/sweethearts.ts` | Second Date conversations, café and guests |
 | `sim.ts` | What they share: walking, bumping, lives, ghosts, the end and the order |
 | `move.ts` | Walking and dashing, the same on the server and in the browser |
 | `bots.ts` | Helpers for bots, and what makes them human (`human`) |

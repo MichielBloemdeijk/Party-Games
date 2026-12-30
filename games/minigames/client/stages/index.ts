@@ -1,3 +1,4 @@
+import { DateStage } from "./date.ts";
 import { TileStage } from "./tiles.ts";
 import { WalkiesStage } from "./walkies.ts";
 import type * as THREE from "three";
@@ -39,4 +40,5 @@ export const STAGES: Record<MiniId, new (root: THREE.Group, k: Stagehand) => Sta
   photo: PhotoStage,
   lift: LiftStage,
   tooslow: TooSlowStage,
+  date: DateStage,
 };

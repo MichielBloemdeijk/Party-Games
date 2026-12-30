@@ -10,7 +10,7 @@ export const themes: Record<MiniId, Theme> = {
   rocket: "drive", bitterbal: "bounce", magnets: "drive", sheep: "swing", airlock: "chase",
   chairs: "drive", chute: "swing", blanket: "chase", cheers: "swing", tiles: "chase",
   behind: "chase", midnight: "drive", walkies: "bounce", shade: "swing", swapshot: "drive",
-  photo: "bounce", lift: "swing", tooslow: "bounce",
+  date: "swing", photo: "bounce", lift: "swing", tooslow: "bounce",
 };
 
 /** Some clocks include a film or spare time. Finish at the last thing people can do. */
@@ -30,6 +30,9 @@ export function musicLeft(game: MiniId, s: PartyState, c: Content, left: number 
       if (s.beat === M.rings - 1 && s.clock <= M.ringWarn) return sooner(s.clock);
       break;
     }
+    case "date":
+      if (s.beat + 1 >= 2 * Math.round(c.date.main.guests)) return s.clock > 0 ? sooner(s.clock) : null;
+      break;
     case "photo":
       if (s.beat + 1 >= c.photo.main.photos) return s.clock > 0 ? sooner(s.clock) : null;
       break;

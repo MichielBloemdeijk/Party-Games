@@ -85,6 +85,7 @@ const PLAY: Record<MiniId, { two?: false; /** Whoever lies at an end can only lo
   photo: { play: async () => { await tapping(FIRST); await was("jumping", (s) => s.z > 0.3); await rest(); await tap(SECOND, "push", "miss"); } },
   lift: { play: async () => { await tap(FIRST, "push", "miss", "kick"); await tilt(...UP); await was("in the lift", (s) => s.tag === 1); await tilt(); await tap(SECOND, "jump"); } },
   tooslow: { two: false, play: async () => { await hold(page, FIRST); await did("hand"); await rest(); await did("pull"); } },
+  date: { play: async () => { await tap(FIRST, "offer"); await tap(SECOND, "rose"); } },
 };
 
 /** Opens the practice of this minigame and writes down everything that you do in it. */
