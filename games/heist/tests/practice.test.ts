@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LOOK } from "../../../core/shared/practice.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
+import { canOpen } from "../gates.ts";
 import { lessonOf, type PracticeSim } from "../practice.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { HeistSim } from "../sim.ts";
@@ -22,7 +23,10 @@ function follow(s: PracticeSim, n: number): Command {
   if (!to) return IDLE;
   if (to.what === "pull" && to.near) return { ...IDLE, a: true };
   if (to.what === "defend") return { ...IDLE, a: true, b: s.state.cars[p.team - 1].tug > 0.1 };
-  if (to.what === "drive") return { ...IDLE, mx: 1 };
+  if (to.what === "drive") {
+    const car = s.state.cars[p.seat - 1];
+    return { ...IDLE, a: car.side * car.lane < 0 && n % 45 === 0 };
+  }
   if (to.near) return { ...IDLE, a: n % 2 === 0 };
   const x = to.x - p.x, y = to.y - p.y, d = Math.hypot(x, y) || 1;
   return { ...IDLE, mx: x / d, my: y / d };
@@ -43,8 +47,8 @@ describe("practice of Two Seats", () => {
       expect(Math.hypot(car.x - p.x, car.y - p.y)).toBeLessThan(10.5);
       let t = 0;
       for (let n = 0; t < 20 && !lesson.got; t += DT, n++) { const w = sim.todo?.what; if (w && w !== seen.at(-1)) seen.push(w); lesson.step(t < LOOK ? IDLE : follow(sim, n), DT); }
-      expect(seen).toEqual(["grab", "carry", "seat"]);
-      expect(lesson.got).toBe(true); expect(t - LOOK).toBeLessThan(8);
+      expect(seen).toEqual(crew === 2 ? ["grab", "carry", "seat", "drive"] : ["grab", "carry", "seat"]);
+      expect(lesson.got).toBe(true); expect(t - LOOK).toBeLessThan(crew === 2 ? 14 : 8);
       // The first attempt always leaves room for you. In a pair you both escape.
       let gone = false, left = 0;
       for (let n = 0; n < 60 * 11 && !lesson.tries; n++) { lesson.step(IDLE, DT); if (sim.stage === "chase") { gone = true; left = [...sim.state.players.values()].filter((q) => q.left).length; } }
@@ -83,13 +87,21 @@ describe("practice of Two Seats", () => {
     for (const role of ["drive", "lookout"] as const) {
       for (let n = 0; n < 60 * 18 && sim.stage !== "chase"; n++) lesson.step(follow(sim, n), DT);
       expect(sim.todo).toMatchObject({ what: role, duo: true, seats: 2 });
+      if (role === "drive") expect(lesson.got).toBe(false);
       expect(seats(sim)).toBe(2);
       expect(sim.state.cars[sim.you.team - 1].driver === "ann").toBe(role === "drive");
       if (role === "lookout") {
         lesson.step({ ...IDLE, a: true }, DT); lesson.step({ ...IDLE, b: true }, DT);
         expect(actions).toEqual(expect.arrayContaining(["junk", "guard"]));
       }
-      for (let n = 0; n < 60 * 10 && sim.stage === "chase"; n++) lesson.step(follow(sim, n), DT);
+      const car = sim.state.cars[sim.you.team - 1];
+      let switched = false;
+      for (let n = 0; n < 60 * 10 && sim.stage === "chase"; n++) {
+        const a: boolean = role === "drive" && !!car.lane && !switched;
+        if (a) switched = true;
+        lesson.step({ ...IDLE, a, c: role === "lookout" && canOpen(car, sim.rules) }, DT);
+      }
+      expect(car.cleared).toBeGreaterThan(0);
       expect(sim.stage).toBe("quiet");
     }
   });

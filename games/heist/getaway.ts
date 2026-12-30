@@ -159,7 +159,7 @@ export class Getaway {
       c.out = exit + extra * lap(P);
       this.cars[i].out = c.out;
       c.speed = (c.out - c.s + BEYOND) / (sim.mode.chase - (this.cars[i].driving ? 0 : 0.45));
-      if (!c.gate || c.gate >= c.out) nextGate(c, P, sim.rules);
+      if (!c.gate || c.gate > c.out - 3) nextGate(c, P, sim.rules);
     }
     s.bits.forEach((b, k) => { if (b.kind !== "water") s.bits.delete(k); });
     for (const [id, p] of sim.people()) {

@@ -67,8 +67,9 @@ export class RideHelp {
     this.outcome = { result, change, until: performance.now() + (result === "clear" ? 1150 : 1600) };
   }
 
-  private show(title: string, detail: string, amount?: number, label = "", danger = false): void {
+  private show(title: string, detail: string, amount?: number, label = "", danger = false, signal = ""): void {
     this.panel.hidden = false;
+    if (this.panel.dataset.signal !== signal) this.panel.dataset.signal = signal;
     this.panel.classList.toggle("danger", danger);
     setText(this.title, title); setText(this.detail, detail); setText(this.count, label);
     this.meter.hidden = amount === undefined;
@@ -87,7 +88,6 @@ export class RideHelp {
     const steer = touch ? "Stick" : walkHint();
     const waiting = p.dashCd > 0 ? `${Math.ceil(p.dashCd)}s` : "";
     const parked = s.stage === "alarm" && !car.gone;
-    if (this.panel.dataset.signal) this.panel.dataset.signal = "";
     if (parked) {
       if (car.duo) {
         const partner = [...s.players].find(([id, q]) => q.team === p.team && q.inGame && id !== me)?.[1];
@@ -122,22 +122,23 @@ export class RideHelp {
     const toss = touch ? "Tap Throw" : `${action("Throw")} to throw`;
     if (car.lane && time <= warningTime(c.world.main)) {
       const now = canOpen(car, c.world.main);
-      this.panel.dataset.signal = car.open && lane ? "clear" : now && !driver ? "open" : "aim";
+      const signal = car.open && lane ? "clear" : now && !driver ? "open" : "aim";
       const title = !lane ? (partner ? "Driver lining up" : "Switch lanes") : car.open ? "Gate open!" : now ? (driver ? "Stay in lane" : "Open now!") : "Lined up";
       const detail = partner && warning ? `Bin! ${guard}${now ? " · " + open : ""}` :
         !lane ? (partner ? open + " once lined up" : change + " · Gold lane") :
         saved ? "Loot saved! Stay in lane" :
         car.open ? (partner ? toss + " at police" : "Stay on green") :
         driver ? "Lookout opens the gate" : now ? open + " · Gold lane" : "Get ready to open";
-      return this.show(title, detail, Math.max(0, time / warningTime(c.world.main)), "Gate " + (car.passed + 1) + " · " + Math.max(0, time).toFixed(1) + "s");
+      const label = `Gate ${car.passed + 1} · ${Math.max(0, time).toFixed(1)}s`;
+      return this.show(title, detail, time / warningTime(c.world.main), label, false, signal);
     }
     if (this.outcome && performance.now() < this.outcome.until) {
       const { result, change: cash } = this.outcome, clear = result === "clear";
-      this.panel.dataset.signal = clear ? "clear" : "hit";
       const price = cash ? (clear ? "+" : "−") + amount(Math.abs(cash)) : "No change";
       const lesson = result === "closed" ? (driver ? "Lookout opens" : open + " on cue") : "Stay on gold";
       const tip = warning ? "Bin! " + (partner ? guard : change) : !clear ? lesson : saved ? "Loot saved!" : partner ? toss + " at police" : "Dodge bins";
-      return this.show(clear ? "Gate cleared!" : result === "closed" ? "Gate shut!" : "Wrong lane!", `${car.cleared}/${car.passed} gates · ${tip}`, undefined, price, !clear);
+      const title = clear ? "Gate cleared!" : result === "closed" ? "Gate shut!" : "Wrong lane!";
+      return this.show(title, `${car.cleared}/${car.passed} gates · ${tip}`, undefined, price, !clear, clear ? "clear" : "hit");
     }
     const protectedByMate = !partner && car.duo && [...s.players.values()].some(q => q.seat === n && q.guard > 0);
     const job = car.out && !car.gate ? "Final stretch!" : partner ? "Lookout" : protectedByMate ? "Driver · Guard up" : car.duo ? "Driver" : "At the wheel";

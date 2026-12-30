@@ -76,11 +76,20 @@
   .hs-tally .hs-crew { max-width: 100%; }
   .hs-left.duo h2 .to { font-size: .36em; max-width: 90vw; }
 }
-body.touch #practice[data-shape="tall"] .ready { width: min(168px, 42vw); }
+/* The practice card is next to body, outside the scaled play area. */
+html #practice[data-shape="tall"] .ready { width: min(168px, 42vw); }
+html:has(.hs-ride:not([hidden])) #practice .got { top: calc(var(--fy) + var(--fh) * .68); scale: .58; pointer-events: none; }
+@media (max-width: 370px) {
+  html #practice[data-shape="tall"] .tag { padding: 0 9px; gap: 5px; font-size: 17px; }
+  html #practice[data-shape="tall"] .ready { font-size: 17px; }
+}
 #touch .stick[hidden] { display: none; }
 @media (max-height: 520px) {
   #hud .hs-ride { width: min(46vw, 330px); top: calc(var(--safe-t) + 43px); font-size: 13px; padding: 7px 12px 9px; }
   #hud .hs-ride b { font-size: 1.27em; }
+  /* The practice timer is beside the road in landscape. Leave the car and arrows clear. */
+  html.framed #hud .hs-ride { top: calc(var(--safe-t) + 4px); left: 54%; }
+  html.framed #touch .act.three { right: calc(var(--right) + 16px); bottom: calc(var(--bottom) + 122px); }
   #hud .hs-car .seats { display: none; }
   #hud .hs-car { padding-inline: 6px; height: 26px; gap: 4px; }
   #hud .hs-car.me { height: 36px; }

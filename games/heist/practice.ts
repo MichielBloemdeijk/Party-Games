@@ -1,6 +1,8 @@
 import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { fits, type Body } from "./body.ts";
+import { canOpen, inLane } from "./gates.ts";
+import { binAhead } from "./getaway.ts";
 import { dock, type Spot } from "./place.ts";
 import { IDLE, type Command, type Fx, type HeistState, type Player } from "./schema.ts";
 import { lookout, seatsFor } from "./seats.ts";
@@ -14,7 +16,7 @@ import type { Content } from "./spec.ts";
 /** Seconds from the loot in the car to the alarm, and from your seat to the car that leaves. */
 const HUSH = 0.8, BELT = 1.3;
 /** Time to practise steering or guarding, and on a second try to hold your seat. */
-const AWAY = 5, DEFEND = 4;
+const AWAY = 8, DEFEND = 4;
 /** Seconds after the alarm that the first of your crew sits, and that the last one does, once you know how it works. */
 const FIRST = 0.9, RACE = 3.6;
 /** Everybody has a seat and you do not: seconds to pull somebody out before it begins again. */
@@ -56,8 +58,8 @@ export class PracticeSim extends HeistSim {
   private get car() { return this.state.cars[this.team - 1]; }
   private free(): number { return this.car.seats - this.getaway.inside(this.team).length; }
 
-  /** Once you did both, you know it for good. */
-  learn(): boolean { return (this.got ||= this.brave && this.sat); }
+  /** Don't cover a pair's first steering cue with the success banner. */
+  learn(): boolean { return (this.got ||= this.brave && this.sat && (!this.car.duo || this.car.cleared > 0)); }
   get done(): boolean { return this.state.phase !== "playing" || this.gone > AWAY || (this.got && !this.you.seat && this.bell > LATE + RACE); }
 
   /** What to do now, where that is, and whether the button does it from here. */
@@ -133,7 +135,7 @@ export class PracticeSim extends HeistSim {
   override tick(dt: number): void {
     this.since += dt;
     const on = this.me && this.state.phase === "playing";
-    if (on && this.since > LOOK && this.stage !== "chase") for (const [i, [id, p]] of this.mates.entries()) this.apply(id, this.think(i, id, p), dt);
+    if (on && this.since > LOOK) for (const [i, [id, p]] of this.mates.entries()) this.apply(id, this.think(i, id, p), dt);
     super.tick(dt);
     if (!on) return;
     if (this.hush > 0 && (this.hush -= dt) <= 0 && this.stage === "quiet") this.alarm();
@@ -144,14 +146,28 @@ export class PracticeSim extends HeistSim {
       // The helper may be far away, or you may have taken a rival’s car. Keep the lesson moving.
       if (this.belt > (this.contest ? DEFEND : BELT) && (!this.free() || this.belt > BELT * 4)) {
         this.state.stage = "chase"; this.state.clock = this.mode.chase; this.getaway.go();
-        if (this.car.duo) this.state.botMode = "wander";
       }
-    } else if (this.stage === "chase") this.gone += dt;
+    } else if (this.stage === "chase") {
+      this.gone += dt;
+    }
   }
   /** Your crew helps with what you do, and never does it for you. */
   private think(i: number, id: string, p: Player): Command {
     const cmd = { ...IDLE }, c = this.ground.place.cars[this.team - 1], tap = (on: boolean) => { const was = this.taps.get(id); this.taps.set(id, on && !was); return on && !was; };
     const go = (x: number, y: number, stop: number) => { const d = Math.hypot(x - p.x, y - p.y); if (d > stop) { cmd.mx = (x - p.x) / d; cmd.my = (y - p.y) / d; } };
+    // Both lessons use the real controls. The partner demonstrates the other half every time.
+    if (p.seat && this.car.duo && this.car.gone) {
+      if (lookout(this.car, id)) {
+        cmd.c = canOpen(this.car, this.rules);
+        cmd.a = tap(this.car.gap < 4);
+        cmd.b = p.dashCd <= 0 && binAhead(this.state, this.ground.place, this.car, 0.6);
+      } else if (this.car.lane && !inLane(this.car)) {
+        const a = this.getaway.spot(this.team - 1).a;
+        cmd.mx = Math.sin(a) * this.car.lane;
+        cmd.my = -Math.cos(a) * this.car.lane;
+      }
+      return cmd;
+    }
     if (this.stage === "quiet") {
       const l = this.state.loot.get(this.prop), mine = this.you.hold === this.prop;
       if (i > 0 || !l) return cmd;

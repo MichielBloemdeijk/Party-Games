@@ -46,6 +46,8 @@ export class View {
   readonly scene = new THREE.Scene();
   private keys?: KeyStands;
   private roadGate?: RoadGate;
+  private readonly rivalTints: THREE.MeshBasicMaterial[] = [];
+  private readonly obscuring = new Map<THREE.Mesh, THREE.Mesh["material"]>();
   readonly camera = new THREE.PerspectiveCamera(30, 1, 1, 170);
   readonly fx = new Effects(this.scene);
   readonly feel = new Feel();
@@ -197,7 +199,14 @@ export class View {
     if (!this.fin) this.drawPolice(state, ground, dt, loud, content, self?.seat || self?.bumper || 0);
     this.rays.step(dt); this.glints.step(dt); this.puffs.step(dt); puddle.uniforms.now.value = this.now;
     if (Math.random() < dt * 14 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.puffs.add(d.x, 0.1, d.y, { up: 1.5, vx: 0.3, size: 1.1, life: 2.6, alpha: 0.3, wide: 0.5 }); }
-    this.move(state, ground, mine, self, dt, real, wide);
+    // Cars have separate gates and can pass through each other. Keep our own crew legible during a pass.
+    try {
+      if (self && ride?.gone && !this.fin && !wide) this.fadeTraffic(state, self.seat || self.bumper);
+      this.move(state, ground, mine, self, dt, real, wide);
+    } finally {
+      for (const [mesh, material] of this.obscuring) mesh.material = material;
+      this.obscuring.clear();
+    }
     // Project with this frame's camera. The car can move a long way between frames.
     if (!this.fin && !(live && state.stage === "door")) {
       for (const [id, a] of this.actors) if (a.hero.obj.visible) this.spots.set(id, this.toScreen(a.x, a.y, a.hero.obj.position.y + 1.72));
@@ -205,6 +214,26 @@ export class View {
   }
 
   // ---------------------------------------------------------------- everything that moves
+
+  /** Use the rival's team colour only while its body overlaps our lane. No changes to shared materials. */
+  private fadeTraffic(state: HeistState, focus: number): void {
+    const own = this.rides[focus - 1].car.obj, cos = Math.cos(own.rotation.y), sin = Math.sin(own.rotation.y);
+    this.rides.forEach(({ car }, i) => {
+      if (i + 1 === focus || !state.cars[i]?.gone) return;
+      const p = car.obj.position, q = own.position, x = p.x - q.x, z = p.z - q.z;
+      const apart = Math.max(Math.abs(x * cos - z * sin) / 4.6, Math.abs(x * sin + z * cos) / 1.85, Math.abs(p.y - q.y) / 2);
+      if (apart >= 1) return;
+      const tint = this.rivalTints[i] ??= new THREE.MeshBasicMaterial({ color: TEAM_COLORS[i + 1], transparent: true });
+      tint.opacity = 0.1 + 0.28 * THREE.MathUtils.smoothstep(apart, 0.55, 1);
+      const veil = (o: THREE.Object3D) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        this.obscuring.set(o, o.material);
+        o.material = tint;
+      };
+      car.obj.traverseVisible(veil);
+      for (const [id, p] of state.players) if ((p.seat || p.bumper) === i + 1) this.actors.get(id)?.hero.obj.traverseVisible(veil);
+    });
+  }
 
   /** Keep existing models and take out the item actually stolen or spilled. The panel lists overflow beyond the 16 visible slots. */
   private packCar(r: Wheels, car: Car, content: Content): void {
