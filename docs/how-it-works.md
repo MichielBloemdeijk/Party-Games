@@ -127,7 +127,7 @@ On an upright phone the cards are along the top. Whoever is not the host sees th
 The room takes care of both (`core/server/room.ts`), so a game does nothing for it.
 
 - **The game chooses the map** as long as `random` in the state is `on`: just before the start, one that goes with the mode and the teams, and not the same one twice in a row. Choosing a map turns it off. A game whose levels say something else than where you play, such as Solo or In pairs, sets `levelsAreRules`. A mode that is only played on one level names it as `level`.
-- **Several matches.** The host adds one with **+ Match**, up to nine, each with its own mode, map and teams. `plan` in the state is the list and `turn` which one it is. The next match starts by itself after the results, and the card remembers who won. **End match for everyone** goes back to the lobby and keeps that match for later. A game where one match is a whole evening sets `evening` and has no plan.
+- **Several matches.** The host adds one with **+ Match**, up to nine, each with its own mode, map and teams. The state holds the list in `plan` and the selected match in `planIndex`. Each game keeps its own player turns. The next match starts by itself after the results, and the card remembers who won. **End match for everyone** goes back to the lobby and keeps that match for later. A game where one match is a whole evening sets `evening` and has no plan.
 
 ## Teams
 

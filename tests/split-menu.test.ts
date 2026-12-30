@@ -8,7 +8,7 @@ let site: Awaited<ReturnType<typeof openSite>>, url = "";
 beforeAll(async () => { if (browser) ({ url } = site = await openSite(["breach", "crumble", "race", "splat"], { practice: false, places: true })); }, 60_000);
 afterAll(async () => { await browser?.close(); await site?.close(); });
 
-const seen = (page: Page, game: string) => page.evaluate((g) => { const w = (window as any)[g], s = w?.state; return s?.players?.size ? { split: s.split, mode: s.mode, level: s.level, random: s.random, turn: s.turn, plan: s.plan, phase: s.phase, teams: Object.fromEntries([...s.players.values()].filter((p: any) => !p.bot).map((p: any) => [p.name, p.team])) } : null; }, game);
+const seen = (page: Page, game: string) => page.evaluate((g) => { const w = (window as any)[g], s = w?.state; return s?.players?.size ? { split: s.split, mode: s.mode, level: s.level, random: s.random, planIndex: s.planIndex, plan: s.plan, phase: s.phase, teams: Object.fromEntries([...s.players.values()].filter((p: any) => !p.bot).map((p: any) => [p.name, p.team])) } : null; }, game);
 const teamsOf = (page: Page) => page.locator("#menu .side .pick-one", { hasText: "Teams" });
 async function two(game: string) {
   const people = await Promise.all(["ann", "bob"].map(async (name) => {
@@ -104,7 +104,7 @@ test.skipIf(!browser).each([["on a computer", 1280, 720], ["upright", 360, 740],
   await press(card.getByRole("button", { name: /^Match 6/ })); await page.waitForTimeout(500); await page.screenshot({ path: `test-results/matches-${width}.png` });
   expect(await card.locator(".drop").evaluate((e) => { const r = e.getBoundingClientRect(), row = e.closest(".row")!.getBoundingClientRect(); return !row.width || (r.left >= row.left && r.right <= row.right + 1); })).toBe(true);
   // The one you look at is always in sight, and what isn't is counted.
-  await page.evaluate(() => (window as any).crumble.room.send("match", { turn: 0 })); await expect.poll(async () => (await seen(page, "crumble"))!.turn).toBe(0); await page.waitForTimeout(300);
+  await page.evaluate(() => (window as any).crumble.room.send("match", { turn: 0 })); await expect.poll(async () => (await seen(page, "crumble"))!.planIndex).toBe(0); await page.waitForTimeout(300);
   const out = await card.locator(".row").evaluate((row) => { const r = row.getBoundingClientRect(); return !r.width ? 0 : [...row.querySelectorAll(".nr")].filter((e) => e.getBoundingClientRect().right > r.right + 2).length; });
   if (touch) expect(out).toBeGreaterThan(0); expect(await card.locator(".rest").evaluate((e: HTMLElement) => (e.hidden ? "" : e.textContent))).toBe(out ? `${out} more ›` : "");
   await press(card.getByRole("button", { name: "Remove match 1" })); await expect.poll(async () => (await plan()).length).toBe(5); expect((await seen(page, "crumble"))!.mode).toBe("laststanding");

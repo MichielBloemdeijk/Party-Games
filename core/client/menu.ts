@@ -54,7 +54,7 @@ export type MenuContent = Omit<MatchContent, "modes" | "classes" | "weapons" | "
   weapons?: Record<string, GunLook & { name: string }>; levels: Record<string, Level>; skins: Record<string, SkinDef>;
   bots?: Record<string, object>;
 };
-export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string; rehearse?: string; old?: string; random?: string; plan?: string; turn?: number };
+export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string; rehearse?: string; old?: string; random?: string; plan?: string; planIndex?: number };
 /** What differs between games. */
 export interface MenuOptions {
   /** The name of its folder. */
@@ -450,7 +450,7 @@ export class Menu {
     // The host's bot target stays the same when people take seats. Show who is actually here.
     const crew = players.filter((p) => p.bot), count = crew.length, full = players.length >= MAX_PLAYERS;
     const labels = this.opts.pickerLabels, places = choices.places(state.mode), pickable = !this.opts.back && (choices.families.length > 1 || travel);
-    const plan = this.opts.back ? [] : readPlan(state.plan ?? ""), turn = Math.min(state.turn ?? 0, Math.max(0, plan.length - 1)), arranging = canEdit && lobby && !!state.plan && !this.opts.back;
+    const plan = this.opts.back ? [] : readPlan(state.plan ?? ""), turn = Math.min(state.planIndex ?? 0, Math.max(0, plan.length - 1)), arranging = canEdit && lobby && !!state.plan && !this.opts.back;
     if (this.peek.turn >= plan.length || canEdit || this.peek.of !== `${state.plan}${turn}`) this.peek.turn = -1;
     const seen = this.peek.turn < 0 ? at : seenAs(plan[this.peek.turn], at), shown = this.peek.turn < 0 ? turn : this.peek.turn, won = plan[shown]?.won;
     const titled = (r: Planned) => [choices.of(r.mode).name, r.level ? content.levels[r.level]?.name : ""].filter(Boolean).join(", ");

@@ -31,20 +31,33 @@ test("a plan has only what the game has", () => {
 test("matches of a plan follow each other, and the last one ends in the lobby", async () => {
   const { room, ann, bob, s } = await open("crumble"), plan = [{ mode: "laststanding", level: "donut", split: 0 }, { mode: "shootout", level: "", split: 0 }];
   expect([s.random, s.plan]).toEqual(["on", "[]"]);
-  bob.send("match", { plan }); ann.send("match", { plan, turn: 1 }); await until(() => s.turn === 1);
+  bob.send("match", { plan }); ann.send("match", { plan, turn: 1 }); await until(() => s.planIndex === 1);
   // The place of the second one is a surprise, and everybody sees which match they look at.
   expect([s.mode, s.random]).toEqual(["shootout", "on"]);
   ann.send("match", { mode: "korace" }); await until(() => readPlan(s.plan)[1].mode === "korace"); expect(readPlan(s.plan)[0].mode).toBe("laststanding");
   ann.send("match", { start: true }); await until(() => s.phase !== "lobby");
-  expect([s.turn, s.mode, s.level]).toEqual([0, "laststanding", "donut"]);
-  await win(room, "Ann"); await until(() => s.turn === 1 && s.phase !== "lobby"); expect([s.mode, readPlan(s.plan).map((r) => r.won)]).toEqual(["korace", ["Ann", undefined]]);
+  expect([s.planIndex, s.mode, s.level]).toEqual([0, "laststanding", "donut"]);
+  await win(room, "Ann"); await until(() => s.planIndex === 1 && s.phase !== "lobby"); expect([s.mode, readPlan(s.plan).map((r) => r.won)]).toEqual(["korace", ["Ann", undefined]]);
   // Whoever stops a match plays the same one again.
-  ann.send("match", { lobby: true }); await until(() => s.phase === "lobby"); await new Promise((r) => setTimeout(r, 200)); expect([s.phase, s.turn]).toEqual(["lobby", 1]);
-  ann.send("match", { start: true }); await until(() => s.phase !== "lobby"); expect(s.turn).toBe(1);
-  await win(room, "Bob"); await until(() => s.turn === 0 && s.phase === "lobby"); expect(readPlan(s.plan).map((r) => r.won)).toEqual(["Ann", "Bob"]);
+  ann.send("match", { lobby: true }); await until(() => s.phase === "lobby"); await new Promise((r) => setTimeout(r, 200)); expect([s.phase, s.planIndex]).toEqual(["lobby", 1]);
+  ann.send("match", { start: true }); await until(() => s.phase !== "lobby"); expect(s.planIndex).toBe(1);
+  await win(room, "Bob"); await until(() => s.planIndex === 0 && s.phase === "lobby"); expect(readPlan(s.plan).map((r) => r.won)).toEqual(["Ann", "Bob"]);
   // Once more from the beginning.
-  ann.send("match", { start: true }); await until(() => s.phase !== "lobby"); expect([s.turn, readPlan(s.plan).map((r) => r.won)]).toEqual([0, [undefined, undefined]]);
+  ann.send("match", { start: true }); await until(() => s.phase !== "lobby"); expect([s.planIndex, readPlan(s.plan).map((r) => r.won)]).toEqual([0, [undefined, undefined]]);
   ann.send("match", { lobby: true }); await until(() => s.phase === "lobby"); ann.send("match", { plan: [] }); await until(() => s.plan === "[]");
+});
+
+test("Flare keeps each win with its match when planning returns to the first player", async () => {
+  const { room, s, ann } = await open("flare"), round = { mode: "suns", level: "ember", split: 0 };
+  ann.send("match", { plan: [round, round], start: true });
+  await until(() => s.phase !== "lobby");
+  await win(room, "Ann");
+  await until(() => readPlan(s.plan)[0]?.won === "Ann" && s.phase !== "lobby");
+  // Each new match starts with the first player, even for the second match in the list.
+  expect([s.planIndex, s.turn]).toEqual([1, 0]);
+  await win(room, "Bob");
+  expect(readPlan(s.plan).map((r) => r.won)).toEqual(["Ann", "Bob"]);
+  await room.disconnect();
 });
 
 test("the game chooses another place that goes with the mode, until the host picks one", async () => {
