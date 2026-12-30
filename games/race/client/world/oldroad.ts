@@ -50,11 +50,13 @@ const PAINT = (L: number, trunk: number) => `
   // Earth that a thousand feet made hard, spots of sun between the shade of leaves, and dead leaves at the sides.
   vec3 earth = mix(vec3(.215, .125, .062), vec3(.36, .235, .125), smoothstep(.25, .75, n.r * .55 + m.g * .45)) * (.84 + .32 * mix(.5, g.g, close_)); earth *= 1. - (lap ? worn * .75 : .22 * exp(-pow((a - .95) / .4, 2.)));
   float reach = nz(vec2(s * .021, l > 0. ? .2 : .7)).r, lush = smoothstep(.5 + 1.9 * reach, .0, half_ - a + (m.b - .5) * 1.3 + (g.r - .5) * .4); earth = mix(earth, MOSS_ * 1.15, lush * .75);
+  if (!lap || (S > 180. && S < 1010.)) {
   float dapple = smoothstep(.43, .57, nz(q * vec2(.034, .05) + .3).g * .55 + nz(q * vec2(.13, .19)).r * .45); vec3 shade_ = mix(vec3(.52, .58, .62), vec3(1.17, 1.12, .96), dapple);
   // Roots crawl along the sides, never further in than two and a half metres.
   float side_ = l > 0. ? 1. : 5.; for (int i = 0; i < 2; i++) { float k = float(i), w = .2 + .07 * k, at = half_ - .8 - 1.7 * nz(vec2(s * (.017 + .008 * k), side_ * .13 + k * .37)).g + .3 * (nz(vec2(s * .09, side_ * .21 + k * .3)).r - .5), d = a - at, on = smoothstep(.36, .46, nz(vec2(s * .009 + k * .4, side_ * .17)).b + .06), r = w * on; if (on > .01) { earth *= 1. - .5 * smoothstep(r * 2.6 + e, r * .8, abs(d + r * .5)) * on * show; earth = mix(earth, vec3(.3, .205, .125) * (.75 + .5 * nz(vec2(s * .5, d * 2.)).g) * (1. - .45 * clamp(d / max(r, .02), -1., 1.)), smoothstep(r + e * .6, r - e * .6, abs(d)) * on * show); } }
   { vec2 z = q / .85, i = floor(z), u = fract(z) - .2 - .6 * vec2(rnd(i + 2.), rnd(i + 8.)); float t = rnd(i + 4.) * 6.3; u = mat2(cos(t), -sin(t), sin(t), cos(t)) * u; float leaf = smoothstep(.02 + e, -.01, length(u * vec2(1., 2.3)) - .14) * step(rnd(i), .55 * smoothstep(3.4, .6, half_ - a)); earth = mix(earth, mix(vec3(.4, .2, .05), vec3(.26, .1, .04), rnd(i + 6.)), leaf * close_ * .8); }
   earth *= shade_;
+  }
 
   if (!lap) {
     // Inside the tree you drive over the wood itself, with a ring for every year.
