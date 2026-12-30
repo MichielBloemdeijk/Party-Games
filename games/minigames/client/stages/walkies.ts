@@ -407,7 +407,7 @@ export class WalkiesStage extends Stage {
   }
   override haunt(): [string, string] { return ["Crumb", "Lure the dogs"]; }
   override buttons(): [string, string] { return ["Sausage", "Hold tight"]; }
-  override how(): [string, string] { return ["Throw a sausage. Your own dog ignores it", "Hold to dig in your heels"]; }
+  override how(): [string, string] { return ["Throw a sausage. Your dog ignores it.", "Hold on green to stop your dog"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? p.meter : 1 - p.dashCd / this.k.content().walkies.main.pause; }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override status(p?: Player): string {
