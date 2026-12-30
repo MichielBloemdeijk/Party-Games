@@ -13,6 +13,7 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
 import { home as toMenu } from "../../../core/client/curtain.ts";
 import { Menu } from "../../../core/client/menu.ts";
+import { onOff, pick } from "../../../core/client/options.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { pointed } from "../../../core/client/frame.ts";
@@ -319,39 +320,29 @@ const reveal = new Reveal(), ceremony = new Ceremony(), goal = new GoalSign();
 const visitingPrizes = prizeVisit(story, round);
 const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }), () => session?.room.send("match", { lobby: true }), toMenu);
 story.leave = toMenu;
-const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
+const partners = el("div", { className: "partners" });
 /** Aboard your ship, or at the helm of your small rocket. */
 const flight = new Flight({ view, round, me, mirror: (look) => session?.profile(look), tint: () => state.players.get(me)?.color, seen: () => seen, clock: () => near(), side, chosen: () => mine.planet >= 0, busy: () => ceremony.on || reveal.running || opening.waits(mine.planet >= 0) || !!hud.panel || !!menu?.visible || watch || document.getElementById("help")?.hidden === false, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },
   { send, front: () => front, mine: () => mine, rules, choosing: canChoose, color: (id) => face(id), skin: (id) => skinOf(id), colors, calm: () => !!round.frame || document.hidden });
 const skinOf = (id: string) => content!.skins[seen!.people[id]?.skin ?? ""] ?? Object.values(content!.skins)[0];
 const bell = new Bell({ view, me, color: (id) => face(id), skin: skinOf, tone: (n) => tone(n, 0.55) });
 view.extra = (dt, t) => flight.helm.update(dt, t, !round.frame && !hud.panel && !menu?.visible && !story.open && !guide.open && rulesBox?.hidden !== false);
-const musicButton = el("button", { className: "line music", onclick: () => {
-  musicOn = !musicOn;
-  save("war-music", musicOn ? "on" : "off");
-  showMusic();
-} });
-function showMusic(): void {
-  musicButton.classList.toggle("on", musicOn);
-  musicButton.setAttribute("aria-pressed", String(musicOn));
-  musicButton.replaceChildren(el("b", {}, musicOn ? "Map music on" : "Map music off"), el("span", {}, "Only on this device. The bell still rings."));
-}
-showMusic();
-/** Whoever likes the ship best can begin every turn there. Nobody is brought there without asking for it. */
-const startButton = el("button", { className: "line music", onclick: () => { save("war-start", saved("war-start") === "ship" ? "" : "ship"); showStart(); } });
-function showStart(): void { const on = saved("war-start") === "ship"; startButton.classList.toggle("on", on); startButton.setAttribute("aria-pressed", String(on)); startButton.replaceChildren(el("b", {}, on ? "Turns begin in your ship" : "Turns begin on the map"), el("span", {}, "Only on this device. The Ship button is always there.")); }
-showStart();
+const personal = [
+  onOff("Map music", () => musicOn, (on) => { musicOn = on; save("war-music", on ? "on" : "off"); }, { note: "The bell still rings without it." }),
+  /** Whoever likes the ship best can begin every turn there. Nobody is brought there without asking for it. */
+  pick("Turns begin", [["On the map", ""], ["In your ship", "ship"]], () => saved("war-start"), (v) => save("war-start", v), { note: "The Ship button is always there." }),
+];
 const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
   const n = 6, map = buildMap(n, rngFrom(3)), hue = ["#4cc9f0", "#ff6b6b", "#ffd166", "#80ed99", "#c77dff", "#ff9f1c"];
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const timerLabel = el("span"), timerHint = el("p", { className: "note2", id: "timer-hint" });
-const timerSwitch = el("button", { className: "switch", ariaLabel: "Turn timer", onclick: () =>
-  session?.console.edit({ op: "set", group: "world", id: "main", key: "turnTimer", value: !content!.world.main.turnTimer }) }, timerLabel, el("i"));
-timerSwitch.setAttribute("aria-describedby", timerHint.id);
+const timer = onOff("Turn timer", () => content!.world.main.turnTimer, (value) => session?.console.edit({ op: "set", group: "world", id: "main", key: "turnTimer", value }), { note: () => {
+  const { turnTimer, choose, think } = content!.world.main;
+  return turnTimer ? `Up to ${choose + (content!.modes[state.mode]?.economy ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.` : "Play starts when everyone picks a planet and taps End turn.";
+} });
 const gamesWindow = session && !battle ? new GamesWindow((key, value) => session.console.edit({ op: "set", group: "world", id: "main", key, value })) : null;
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [] : [el("div", {}, timerSwitch, timerHint), el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint)], map: levelMap as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), personal: battle ? [] : personal, shared: battle ? [] : [timer, { root: el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint), update: (may) => { gamesWindow!.button.disabled = !may; } }], beside: partners, resume: { name: "war", act: () => send({ k: "revive" }) }, watch: () => (battle ? "/war?table=battle&watch" : "/war?watch"), map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -480,21 +471,13 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const { turnTimer, choose, think, without, bigGames } = c.world.main, turns = Number(c.modes[state.mode]?.turns ?? 6);
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think, without, bigGames, turns]);
+  const { without, bigGames } = c.world.main, turns = Number(c.modes[state.mode]?.turns ?? 6);
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, without, bigGames, turns]);
   if (key === menuKey) return;
   menuKey = key;
-  if (!battle) {
-    gamesWindow?.update({ without, bigGames, turns });
-    timerSwitch.classList.toggle("on", turnTimer);
-    timerSwitch.setAttribute("aria-pressed", String(turnTimer));
-    setText(timerLabel, turnTimer ? "Turn timer on" : "Turn timer off");
-    setText(timerHint, turnTimer ? `Up to ${choose + (eco ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.`
-      : "Play starts when everyone picks a planet and taps End turn.");
-  }
+  if (!battle) gamesWindow?.update({ without, bigGames, turns });
   help?.set(explain(eco, pairs).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
-  partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
-  revive.replaceChildren(...(lobby && state.old && self.host ? [el("h2", {}, "The war before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${state.old}.`))] : []));
+  partners.replaceChildren(...(pairs && lobby ? [el("b", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: "candy small" + (self.partner === id ? " on" : ""), onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note2" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
 }
 
 // ---------------------------------------------------------------- names and numbers on the map

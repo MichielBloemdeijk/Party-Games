@@ -71,7 +71,7 @@ const explain = () => { const now = `${touch.active} ${hintsNow()}`; if (now ===
 const rules = (): [string, string[]][] => [["Knock them off the edge", [howTo(), touch.active ? "Left thumb walks. Right thumb aims, and shoots when you push it further." : padOn() ? `<b>${walkHint()}</b> walk, <b>Right stick</b> aim, <b>${hint("Left click")}</b> shoot, <b>${hint("Space")}</b> dash. Push the right stick less far to throw closer. <b>${hint("R")}</b> reload, <b>${hint("C")}</b> another fighter.` : `<b>${walkHint()}</b> walk, <b>mouse</b> aim and shoot, <b>${hint("Space")}</b> dash. The buttons at the bottom name the rest.`]]];
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
-}, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, help: () => help.toggle(true), extra: [select.button] });
+}, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, help: () => help.toggle(true), classes: "Change fighter", kit: { open: () => { select.open = true; } } });
 const admin: Admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,

@@ -3,6 +3,7 @@ import { Admin } from "../../../core/client/admin.ts";
 import { buzz } from "../../../core/client/feel.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { onOff, pick as choose, slide } from "../../../core/client/options.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { hint, hintsNow, padOn, walkHint } from "../../../core/client/pad.ts";
 import { mouseLent } from "../../../core/client/mouse.ts";
@@ -73,54 +74,31 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
   }).join("") };
 });
 
-const speed = el("input", { type: "range", min: "0.2", max: "3", step: "0.05", value: String(look.sensitivity), ariaLabel: "Look speed" });
-speed.oninput = () => { look.sensitivity = Number(speed.value); save("sensitivity", speed.value); };
 look.aimSpeed = Number(saved("aimSpeed")) || 0.75;
-const aimSpeed = el("input", { type: "range", min: "0.2", max: "1.5", step: "0.05", value: String(look.aimSpeed), ariaLabel: "Look speed while aiming" });
-aimSpeed.oninput = () => { look.aimSpeed = Number(aimSpeed.value); save("aimSpeed", aimSpeed.value); };
-const camera = el("button", { onclick: () => { swapCamera(); camera.blur(); } });
-const cameraName = () => { camera.textContent = view.third ? "Camera: over the shoulder" : "Camera: through your eyes"; };
-function swapCamera(): void { view.third = !view.third; save("camera", view.third ? "third" : "first"); cameraName(); }
-cameraName();
+function swapCamera(): void { view.third = !view.third; save("camera", view.third ? "third" : "first"); }
 
 controls.toggleCrouch = saved("crouch") === "toggle";
-const crouch = el("button", { className: "by-key", onclick: () => { controls.toggleCrouch = !controls.toggleCrouch; controls.stand(); save("crouch", controls.toggleCrouch ? "toggle" : "hold"); crouchName(); crouch.blur(); } });
-const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch: press to switch" : "Crouch: hold"; };
-crouchName();
 controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
-const crouchKey = el("button", { className: "by-key", onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
-const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey === "C" ? "C" : "Ctrl or C"}`; };
-// Only in full screen may a page keep Ctrl and W for itself, and only in some browsers and on a safe address such as localhost.
-const full = el("button", { onclick: async () => {
-  full.blur();
-  if (document.fullscreenElement) return void document.exitFullscreen();
-  try {
-    await document.documentElement.requestFullscreen();
-    await (navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } }).keyboard?.lock?.(["KeyW", "KeyT", "KeyN"]);
-  } catch { /* not supported */ }
-} });
-const fullName = () => { full.textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"; };
-document.addEventListener("fullscreenchange", fullName);
-fullName();
 let showFps = saved("fps") === "on";
-const fps = el("button", { onclick: () => { swapFps(); fps.blur(); } });
-const fpsName = () => { fps.replaceChildren("Framerate", el("span", { className: "key" }, " (F)"), showFps ? ": shown" : ": hidden"); };
-function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); fpsName(); }
-fpsName();
+function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); }
 let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
-const flash = el("button", { onclick: () => { soft = !soft; save("flash", soft ? "soft" : "full"); flashName(); flash.blur(); } });
-const flashName = () => { flash.textContent = soft ? "Bright flashes: soft" : "Bright flashes: full"; };
-flashName();
+const personal = [
+  slide("Look speed", [0.2, 3, 0.05], () => look.sensitivity, (v) => { look.sensitivity = v; save("sensitivity", String(v)); }),
+  slide("While aiming", [0.2, 1.5, 0.05], () => look.aimSpeed, (v) => { look.aimSpeed = v; save("aimSpeed", String(v)); }),
+  choose("Camera", [["Your eyes", false], ["Shoulder", true]], () => view.third, (v) => { if (v !== view.third) swapCamera(); }),
+  choose("Crouch", [["Hold", false], ["Switch", true]], () => controls.toggleCrouch, (v) => { controls.toggleCrouch = v; controls.stand(); save("crouch", v ? "toggle" : "hold"); }, { keys: true }),
+  choose("Crouch key", [["Ctrl or C", "Ctrl"], ["C", "C"]], () => controls.crouchKey, (v) => { controls.crouchKey = v as "C" | "Ctrl"; controls.stand(); save("crouchKey", v); }, { keys: true }),
+  choose("Bright flashes", [["Full", false], ["Soft", true]], () => soft, (v) => { soft = v; save("flash", v ? "soft" : "full"); }),
+  onOff("Framerate", () => showFps, (v) => { if (v !== showFps) swapFps(); }),
+];
+const main = (group: string) => (value: boolean) => session.console.edit({ op: "set", group, id: "main", key: "on", value });
 // For the whole match, so only for whoever may change the match.
-const streaks = el("button", { onclick: () => { session.console.edit({ op: "set", group: "streaks", id: "main", key: "on", value: !content!.streaks.main.on }); streaks.blur(); } });
-
-const tricks = el("button", { onclick: () => { session.console.edit({ op: "set", group: "abilities", id: "main", key: "on", value: !content!.abilities.main.on }); tricks.blur(); } });
+const shared = [onOff("Kill streaks", () => content!.streaks.main.on, main("streaks")), onOff("Abilities on the field", () => content!.abilities.main.on, main("abilities"))];
 
 /** Asked to skip the rest of the round, until a game step has sent it. */
 let skip = false;
 const askSkip = () => { if (hud.canSkip) { skip = true; catchMouse(); } };
 hud = new PaintHud(() => { menu.open = true; }, askSkip);
-keyName();
 const help = new Help("splat");
 const key = (k: string, what: string) => `<b>${hint(k)}</b> ${what}`;
 let explained = "";
@@ -142,7 +120,7 @@ function withField(m: { mode?: string; level?: string }): object {
 }
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(withField(m as { mode?: string; level?: string })); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks, tricks] });
+}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), personal, shared });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active && !padOn()) controls.lock(); }
@@ -269,11 +247,6 @@ function frame(now: number): void {
     touch.used();
   }
 
-  streaks.hidden = tricks.hidden = !real.host && !state.openAdmin;
-  const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
-  if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
-  const tricksText = `Abilities on the field: ${content!.abilities.main.on ? "on" : "off"}`;
-  if (tricks.textContent !== tricksText) tricks.textContent = tricksText;
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(shown, settings, me, pos, sky, look, dt, state.phase === "lobby" || !real.inGame);
   if (content!.modes[state.mode]?.winBy === "none") replay.clear();

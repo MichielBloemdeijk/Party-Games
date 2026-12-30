@@ -3,15 +3,12 @@
 :root { --bg: #0d1430e8; --panel: linear-gradient(180deg, #1b2650f2, #0b1130f4 60%); --good: #8df5a6; --bar: 54px; }
 html, body { background: #05060f; }
 #game { cursor: default; }
-#menu .music { margin-top: 12px; }
-#menu .music.on { border-color: var(--accent); }
 [hidden] { display: none !important; }
 #round { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 8; background: #141824; }
 body.playing #hud, body.playing #labels, body.playing #panel { display: none; }
 body.in-menu #labels, body.in-menu #panel, body.in-menu #hud { display: none; }
 #hud button { pointer-events: auto; }
-#menu .partners .chips { justify-content: flex-start; }
-#menu a { color: var(--accent); }
+#menu .partners > b { display: block; margin-bottom: 7px; font: 400 13px/1 var(--fat); text-transform: uppercase; color: #cfc3ff; } #menu .partners .candy { min-height: 36px; padding: 5px 9px 3px; font-size: 13px; } #menu .partners p { margin-top: 7px; font-size: 12.5px; } #menu .partners:empty { display: none; }
 
 /* Pictures of what things are. */
 .ico { width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; }

@@ -24,7 +24,8 @@ type Page = "Games" | "Playlist" | "Teams" | "Presets";
 
 /** A shared playlist in the lobby. Everybody can see the host's changes and move their own veto. */
 export class TournamentEditor {
-  readonly button = button("Tournament", () => this.state.setup ? this.show() : this.edit({ op: "open" }), { className: "candy open-tournament", hidden: true });
+  /** The button for it in the menu: another way into Party. */
+  readonly other = { label: "Tournament", sign: "crown" as const, act: () => { if (this.state.setup) this.show(); else this.edit({ op: "open" }); }, shown: () => this.state.phase === "lobby" && (this.self.host || !!this.state.setup) };
   readonly schedule = el("div", { className: "cup-schedule plate2" });
   private menuView?: Content;
   private readonly root = el("dialog", { className: "tourney", ariaLabel: "Tournament" });
@@ -46,11 +47,10 @@ export class TournamentEditor {
   private confirm?: { op: "replace" | "delete"; name: string };
   private get self() { return this.state.players.get(this.me)!; }
   constructor(private state: PartyState, private me: string, private send: (o: Order) => void, private bots: (n: number) => void, private setReady: (ready: boolean) => void) {
-    this.button.prepend(sign("crown"));
     this.root.append(el("header", {}, button("Back", () => this.close(), { className: "candy small", ariaLabel: "Back to Party" }), el("h1", {}, "Tournament"), this.ready), this.tabs, this.browser, this.order, this.footer);
     document.body.append(this.root);
     this.root.oncancel = (e) => { e.preventDefault(); this.close(); };
-    this.root.onclose = () => this.button.focus({ preventScroll: true });
+    this.root.onclose = () => document.querySelector<HTMLElement>("#menu .other button")?.focus({ preventScroll: true });
     // The lobby underneath must not move its focus, trigger emotes, or open the console.
     addEventListener("keydown", (e) => { if (this.root.open) e.stopImmediatePropagation(); }, true);
     this.short.onchange = () => { if (this.root.open) this.turn(!this.short.matches && this.page === "Playlist" ? "Teams" : this.page); };
@@ -97,12 +97,6 @@ export class TournamentEditor {
   }
   update(content: Content): void {
     this.content = content;
-    if (this.menuView && !this.self.inGame) {
-      const action = this.button.previousElementSibling?.querySelector(".ticket em");
-      if (action) setText(action, "Playlist");
-    }
-    const hidden = this.state.phase !== "lobby" || !(this.self.host || this.state.setup);
-    if (this.button.hidden !== hidden) this.button.hidden = hidden;
     if (this.picker?.open && (!this.state.setup || !this.self.host)) this.picker.close();
     if (!this.state.setup) {
       this.key = "";
