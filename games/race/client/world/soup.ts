@@ -101,13 +101,14 @@ function granny(y: Yard): void {
   she.onBeforeRender = (_r, scene, camera) => {
     const f = scene.fog as THREE.Fog | null; if (!(f instanceof THREE.Fog)) return; const far = HIDDEN.get(y) ?? []; if (f.near > 5000) { for (const q of far) q.m.visible = true; return; } const p = camera.position, d = fromPan(p.x, p.z), near = p.y > PAN.rim ? 1 - Math.max(0, Math.min(1, (d - 74) / 44)) : 0, u = near * near * (3 - 2 * near);
     veiled.open.value = u; f.near = NEAR + (OPEN.near - NEAR) * u; f.far = FAR + (OPEN.far - FAR) * u;
-    for (const q of far) q.m.visible = Math.hypot(q.x - p.x, q.z - p.z) - q.r < f.far + 12;
+    // The steam counts how far something is in front of you, not how far away: at the sides of a wide picture you see further.
+    const e = camera.matrixWorld.elements; for (const q of far) q.m.visible = (p.x - q.x) * e[8] + (p.y - q.y) * e[9] + (p.z - q.z) * e[10] - q.r < f.far + 12;
   };
 }
 
 /** What is behind the steam does not have to be drawn. The houses and the herbs are in pieces of their own, and only the near ones are in the picture. */
-const HIDDEN = new WeakMap<Yard, { m: THREE.Object3D; x: number; z: number; r: number }[]>();
-function* veilOff(y: Yard, k: Kit): Steps { const list = HIDDEN.get(y) ?? []; HIDDEN.set(y, list); for (const o of yield* k.pieces()) { const m = (o instanceof THREE.LOD ? o.levels[0].object : o) as THREE.Mesh, b = m.geometry.boundingSphere!; list.push({ m: o, x: b.center.x + o.position.x, z: b.center.z + o.position.z, r: b.radius }); y.extra.push(o); } }
+const HIDDEN = new WeakMap<Yard, { m: THREE.Object3D; x: number; y: number; z: number; r: number }[]>();
+function* veilOff(y: Yard, k: Kit): Steps { const list = HIDDEN.get(y) ?? []; HIDDEN.set(y, list); for (const o of yield* k.pieces()) { const m = (o instanceof THREE.LOD ? o.levels[0].object : o) as THREE.Mesh, b = m.geometry.boundingSphere!; list.push({ m: o, x: b.center.x + o.position.x, y: b.center.y + o.position.y, z: b.center.z + o.position.z, r: b.radius }); y.extra.push(o); } }
 
 /** The rest of the kitchen, very large and very far away: a dark shape above the roofs wherever the road points. */
 function kitchen(y: Yard): void {
