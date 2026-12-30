@@ -141,7 +141,8 @@ const SURFACE = (length: number, folds: number[]) => `
 /** From the page to its lip, to the right of the middle of the road and up from it. It is nowhere lower over the road than a lorry that jumps. */
 const SHAPE: [number, number][] = [[17.6, -3], [19.6, 3], [20.6, 8.5], [19.6, 14], [16, 18.6], [10.5, 21.4], [4, 21.8], [-2, 20.2], [-6.8, 17], [-9.4, 13.4]];
 let water: THREE.Material | null = null;
-function* roll(y: Yard): Steps {
+export function* paperWave(y: Yard): Steps {
+  if (software) return;
   const curve = new THREE.CatmullRomCurve3(SHAPE.map(([a, h]) => new THREE.Vector3(a, h, 0))), b = new Bag(), STEP = 3, ROWS = 18, ease = (t: number) => { const v = Math.max(0, Math.min(1, t)); return v * v * (3 - 2 * v); };
   const at = (s: number, j: number, fold: number): V3 => {
     const grown = Math.min(ease((s - WAVE.from) / (WAVE.up - WAVE.from)), ease((WAVE.to - s) / (WAVE.to - WAVE.down))), u = (0.1 + 0.9 * grown) * (j / ROWS), p = curve.getPoint(u), t = curve.getTangent(u), q = y.at(s, p.x + t.y * fold), base = y.at(s, 0);
@@ -169,12 +170,6 @@ function* roll(y: Yard): Steps {
 }
 /** Nothing else may stand where the wave rises: true for places in its way. */
 export const inWave = (x: number, z: number): boolean => !software && x > 292 && x < 316 && z > -106 && z < 74;
-/** The wave, and its place on the page. Before the trees and the flowers, which keep away from it. */
-export function* paperWave(y: Yard): Steps {
-  if (software) return; yield* roll(y);
-  for (let s = WAVE.from; s <= WAVE.to; s += 5) { const q = y.at(s, 19); y.taken.push({ x: q.x, z: q.z, r: 5 }); }
-}
-
 // ---------------------------------------------------------------- the pencil
 
 /** A pencil as long as a street: it leans over the road, and its point has just drawn what you drive over. `beam` of the kit that is printed as card. */
