@@ -102,7 +102,7 @@ export class Leaves {
   /** The same as `ball` of a kit, with leaves on it. */
   ball(k: Kit, x: number, y: number, z: number, r: number, q: Paint, high = 1, detail = 1, under = 0.62): void { k.ball(x, y, z, r, q, high, detail, under); if (!software) this.balls.push({ at: k.world(x, y, z), r: r * k.size, high, color: q.sun ?? q.color }); }
   /** `big` is the size in metres from which a ball gets more leaves and shows them from further away. */
-  *bake(y: Yard, big = 3.8, far: readonly [number, number] = [75, 135]): Generator<void, void, void> {
+  *bake(y: Yard, big = 3.8, far: readonly [number, number] = [95, 190]): Generator<void, void, void> {
     for (const large of [false, true]) {
       yield; const list = this.balls.filter((b) => b.r >= big === large), g = new THREE.InstancedBufferGeometry(), base = coatOf(large ? 190 : 80, large ? 0.27 : 0.36), rnd = dice(5), c = new THREE.Color(); if (!list.length) { base.dispose(); continue; }
       g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
