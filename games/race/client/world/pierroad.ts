@@ -82,7 +82,7 @@ const PAINT = (L: number, turn: number) => `
     } else {
       // The floor of a carousel: long boards in faded sea green with a golden line, and three great rounds.
       float z = l / 1.05, j = floor(z), o = S / 7.6 + rnd(vec2(j, 2.)), i = floor(o), side = min(fract(z), 1. - fract(z)) * 1.05, end_ = min(fract(o), 1. - fract(o)) * 7.6, tone = rnd(vec2(i, j + 40.));
-      vec3 wood = mix(vec3(.17, .1, .06), vec3(.3, .19, .115), tone * .5 + m.g * .5), paint = mix(vec3(.034, .12, .135), vec3(.07, .215, .215), mix(.5, tone, showl) * .5 + n.r * .5); paint = mix(paint, vec3(.24, .05, .085), smoothstep(1.45 + el, 1.45 - el, rim_)); paint = mix(paint, vec3(.46, .3, .1), smoothstep(.09 + el, .09 - el, abs(rim_ - 1.45)));
+      vec3 wood = mix(vec3(.17, .1, .06), vec3(.3, .19, .115), tone * .5 + m.g * .5), paint = mix(vec3(.022, .075, .1), vec3(.045, .135, .155), mix(.5, tone, showl) * .5 + n.r * .5); paint = mix(paint, vec3(.24, .05, .085), smoothstep(1.45 + el, 1.45 - el, rim_)); paint = mix(paint, vec3(.46, .3, .1), smoothstep(.09 + el, .09 - el, abs(rim_ - 1.45)));
       float mid_ = S < 930. ? 876. : S < 1100. ? 990. : 1211.; vec2 v = vec2(l / 11.2 + .5, .5 - (S - mid_) / 20.); if (v.x > .01 && v.x < .99 && v.y > .01 && v.y < .99) { vec4 pic = textureGrad(signs_, vec2(v.x * .5, v.y), vec2(gx.y * .0446, -gx.x * .05), vec2(gy.y * .0446, -gy.x * .05)); paint = mix(paint, pic.rgb * .62, pic.a); }
       float keep = 1. - .62 * smoothstep(.52, .7, m.r * .55 + g.g * .2 + n.b * .25) - worn * .45; c = mix(wood, paint, clamp(keep, .15, .94)) * (.86 + .28 * mix(.5, nz(vec2(s * .16, l * 2.4)).r, close_));
       c *= 1. - .6 * max(smoothstep(.05 + el * .7, .02, side) * showl, smoothstep(.05 + es * .7, .02, end_) * show); c *= 1. - worn * .45; roadG = .4;
