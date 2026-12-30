@@ -31,7 +31,7 @@ there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ on
   const help = page.locator("#menu .ask"), host = page.locator("#menu .cog"), hint = page.getByRole("tooltip");
   await host.hover();
   await hint.waitFor();
-  expect(await hint.innerText()).toContain("For the host");
+  expect(await hint.innerText()).toContain("Extra options");
   expect(await fits(page)).toBe(true);
   await page.keyboard.press("Escape");
   expect(await hint.isVisible()).toBe(false);
@@ -45,7 +45,7 @@ there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ on
   await page.setViewportSize({ width: 840, height: 500 });
   await hint.waitFor({ state: "hidden" });
   await host.click();
-  const settings = page.getByRole("button", { name: "More settings", exact: true });
+  const settings = page.getByRole("button", { name: "Advanced menu", exact: true });
   await settings.hover();
   await hint.waitFor();
   expect(await hint.innerText()).toContain("Fine-tune the rules");
@@ -60,10 +60,10 @@ there("a hold gives advice, and does not log you out", async ({ onTestFinished }
   await page.goto(site.url + "/?as=reader");
   await page.getByRole("button", { name: /to start$/ }).tap();
   await page.getByRole("button", { name: "Done" }).tap();
-  const achievements = page.getByRole("button", { name: /^Achievements \(0 of \d+\)$/ });
+  const achievements = page.getByRole("button", { name: "Leaderboards and achievements" });
   await achievements.tap({ trial: true });
   await hold(page, achievements);
-  expect(await page.getByRole("tooltip").innerText()).toContain("Achievements");
+  expect(await page.getByRole("tooltip").innerText()).toContain("achievements");
   expect(await achievements.isVisible()).toBe(true);
   await page.getByRole("button", { name: "Settings" }).tap();
   await page.locator(".account").getByRole("button", { name: "Log in" }).tap();

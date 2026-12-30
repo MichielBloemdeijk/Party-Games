@@ -144,8 +144,8 @@ describe.skipIf(!browser)("with a controller", () => {
     await send({ lobby: true, mode: "rocket" }); await expect.poll(phase).toBe("lobby");
     await page.locator("#menu .big").waitFor();
     await choose(page.locator("#menu .ticket")); await press(page, A);
-    await page.locator(".browse").waitFor(); await page.waitForTimeout(400);
-    await choose(page.locator(".browse .game:has-text('Magnets')"));
+    await page.locator(".picker").waitFor(); await page.waitForTimeout(400);
+    await choose(page.locator(".picker .pic:has-text('Magnets')"));
     await page.screenshot({ path: "test-results/pad-minigames-choose.png" });
     await press(page, A);
     await expect.poll(() => page.evaluate(() => (window as any).minigames.state.mode)).toBe("magnets");

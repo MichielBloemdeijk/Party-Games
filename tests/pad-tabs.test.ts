@@ -27,12 +27,10 @@ test.skipIf(!browser).each([[1280, 720], [390, 780], [780, 390]])("a controller 
   await press(page, R); await expect.poll(() => at(page, ".steps")).toBe(first + 1); await fine(page, ".steps");
   await press(page, L); await press(page, L); await press(page, L); await expect.poll(() => at(page, ".steps")).toBe(0);
   await expect.poll(() => row(page, ".steps")).toEqual({ at: 0, l: "L", r: "R" });
-  await expect.poll(() => row(page, ".sets")).toEqual({ at: 0, l: "ZL", r: "ZR" });
-  await press(page, ZR); await expect.poll(async () => [await at(page, ".steps"), await at(page, ".sets")]).toEqual([0, 1]); await fine(page, ".sets"); await fine(page, ".steps"); await page.waitForTimeout(400); await shot("games");
-  await press(page, ZL); await expect.poll(() => at(page, ".sets")).toBe(0);
+  await page.waitForTimeout(400); await shot("games");
   await press(page, B);
   // The dressing room.
-  await page.getByRole("button", { name: "Change character" }).first().click(); await page.locator(".ward .tab").first().waitFor(); await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "You", exact: true }).click(); await page.getByRole("button", { name: "Change character" }).first().click(); await page.locator(".ward .tab").first().waitFor(); await page.waitForTimeout(400);
   await press(page, R); await expect.poll(() => at(page, ".ward .tabs")).toBe(1); await fine(page, ".ward .tabs"); await shot("dress");
   await press(page, L); await expect.poll(() => at(page, ".ward .tabs")).toBe(0); await press(page, B);
   // The rules and the leaderboards.
@@ -47,9 +45,9 @@ test.skipIf(!browser).each([[1280, 720], [390, 780], [780, 390]])("a controller 
 test.skipIf(!browser)("L and R on the first page of the site", { timeout: 90_000 }, async () => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }); onTestFinished(() => device.close()); await device.addInitScript(pretendPad);
   const page = await device.newPage(); await page.goto(site.url); await page.waitForTimeout(1500); await press(page, 1);
-  await expect.poll(async () => { if (!await page.locator(".sets").isVisible()) await page.locator('.tile[data-place="arcade"]').first().evaluate((e: HTMLElement) => e.click()); return page.locator(".sets").isVisible(); }, { timeout: 20_000, interval: 1200 }).toBe(true); await press(page, DOWN);
-  await expect.poll(() => row(page, ".sets")).toMatchObject({ l: "L", r: "R" });
-  const was = await at(page, ".sets"); await press(page, was ? L : R); await expect.poll(() => at(page, ".sets")).toBe(was ? 0 : 1); await fine(page, ".sets"); await page.screenshot({ path: "test-results/pad-tabs-title.png" });
-  // With one row the lower two do the same.
-  await press(page, was ? ZR : ZL); await expect.poll(() => at(page, ".sets")).toBe(was);
+  await expect.poll(async () => { if (!await page.locator("#boards").isVisible()) await page.locator("#title .cup").evaluate((e: HTMLElement) => e.click()); return page.locator("#boards").isVisible(); }, { timeout: 20_000, interval: 1200 }).toBe(true); await press(page, DOWN);
+  // The first row says what you look at, and the one below it is of the leaderboards.
+  await expect.poll(() => row(page, "#boards .kinds-of")).toEqual({ at: 0, l: "L", r: "R" });
+  await press(page, R); await expect.poll(() => at(page, "#list .kinds-of")).toBe(1); await fine(page, "#list .kinds-of"); await page.screenshot({ path: "test-results/pad-tabs-title.png" });
+  await press(page, L); await expect.poll(() => row(page, "#boards .kinds-of")).toMatchObject({ at: 0 });
 });
