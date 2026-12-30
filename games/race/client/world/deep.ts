@@ -11,6 +11,7 @@ import { dot, paper, plain, poly, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import { reefs, scaly } from "./reef.ts";
+import { seafloor } from "./seafloor.ts";
 import { boat, palm, stall, stone, string, tube } from "./shapes.ts";
 
 // The bottom of the sea on the day somebody pulled the plug. The water has moved aside and stands in walls, with fish in it. A harbour without water, a wreck
@@ -107,7 +108,7 @@ function* build(y: Yard, land: Shape): Steps {
   const sand = rgb("#d2a662"), damp = rgb("#9a8660"), rock = rgb("#5b8a86"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3), b = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sin(x * 0.05 + z * 0.031) * Math.cos(z * 0.043 - h * 0.1))), e = land.beach(x, z); return [0, 1, 2].map((i) => mix(mix(sand[i], damp[i], b * 0.8 * (1 - e)), rock[i], a * (1 - e))) as unknown as RGB; };
   yield; const ground = yield* landOf({ xs: lines(-440, 380, 9, 0), zs: lines(-80, 640, 9, 0), high, hole: (x, z) => { const drain = Math.hypot(x - DRAIN.x, z - DRAIN.y); return drain < DRAIN.r - 5 || (land.behind(x, z) > 7 && land.beach(x, z) < 0.02); }, color, style: 1, light: y.light });
   for (const m of ground) if (!software) m.material = seabed(); y.extra.push(...ground);
-  yield; y.extra.push(yield* water(loops), sea(loops)); if (!software) y.extra.push(ripples(y));
+  yield; y.extra.push(yield* water(loops), sea(loops)); if (!software) y.extra.push(seafloor(y));
   yield; shoals(y, feet);
 
 
@@ -214,13 +215,6 @@ const HOLES = Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1));
 function sea(loops: readonly Foot[][]): THREE.Mesh {
   const size = (l: readonly Foot[]) => Math.max(...l.map((f) => f.x)) - Math.min(...l.map((f) => f.x)), all = [...loops].sort((a, b) => size(b) - size(a)), line = (l: readonly Foot[]) => l.map((f) => new THREE.Vector2(f.x, -f.z)), B = 1500, big = new THREE.Shape([new THREE.Vector2(-B, -B), new THREE.Vector2(B, -B), new THREE.Vector2(B, B), new THREE.Vector2(-B, B)]); big.holes.push(new THREE.Path(line(all[0])));
   const g = new THREE.ShapeGeometry([big, ...all.slice(1).map((l) => new THREE.Shape(line(l)))]); g.rotateX(-Math.PI / 2); const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: "#1c8f9c" })); mesh.position.y = TOP - 0.1; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; return mesh;
-}
-/** The same light on the road, very thin, so that it never hides what lies there. */
-function ripples(y: Yard): THREE.Mesh {
-  const p = y.main, at: number[] = [], index: number[] = []; for (let i = 0; i <= p.n; i += 2) { const s = (i % p.n) * p.step; for (const e of [-1, 1]) { const q = y.at(s, e * p.half[i % p.n], 0.05); at.push(q.x, q.y, q.z); } if (i && !p.hole[i % p.n] && !p.hole[(i + p.n - 2) % p.n] && !p.hole[(i + p.n - 1) % p.n]) { const n = at.length / 3; index.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(index); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    vertexShader: "varying vec3 q; varying float far; void main() { q = position; vec4 v = modelViewMatrix * vec4(position, 1.); far = -v.z; gl_Position = projectionMatrix * v; }", fragmentShader: `varying vec3 q; varying float far; uniform float time; uniform sampler2D noise; ${WEB} void main() { gl_FragColor = vec4(vec3(.07, .21, .2) * web(q.xz) * smoothstep(150., 40., far) * smoothstep(3., -3., q.y), 1.); }` });
-  m.uniforms.time = clock; m.uniforms.noise = noiseUniform; const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 1; mesh.matrixAutoUpdate = false; return mesh;
 }
 /** Beams of sun between the walls. */
 function shafts(y: Yard, feet: readonly Foot[]): void {
