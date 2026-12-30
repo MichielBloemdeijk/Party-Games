@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Controls, Looker } from "../client/controls.ts";
 import { Touch } from "../client/touch.ts";
+import { PaintSim } from "../sim.ts";
+import { IDLE } from "../schema.ts";
+import { rngFrom } from "../../../core/shared/random.ts";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -53,16 +56,28 @@ test("only filter the initial cursor warp, even when firing on slow frames", () 
   expect(look.yaw).toBeCloseTo(650 * 0.0022);
 });
 
-test("holding a finger on a reward uses it once while Shoot keeps firing", () => {
-  const page = new EventTarget(), buttons = new Map<string, EventTarget>();
-  const element = () => Object.assign(new EventTarget(), { append() {}, classList: { add() {}, remove() {}, toggle() {} } });
+function phone() {
+  const page = new EventTarget(), buttons = new Map<string, HTMLElement>();
+  const element = () => {
+    const classes = new Set<string>();
+    return Object.assign(new EventTarget(), {
+      append() {}, firstElementChild: { style: {} }, style: { setProperty() {} },
+      classList: { add() {}, remove() {}, toggle(key: string, on: boolean) { if (on) classes.add(key); else classes.delete(key); }, contains: (key: string) => classes.has(key) },
+    });
+  };
   const root = Object.assign(new EventTarget(), { append(b: HTMLElement) { buttons.set(b.className, b); } });
   vi.stubGlobal("document", { createElement: element, getElementById: () => root, body: element() });
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
   const touch = new Touch(new Looker(), () => {});
-  const press = (key: string, pointerId: number) => buttons.get("act " + key)!.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId, pointerType: "touch" }));
+  const button = (key: string) => buttons.get("act " + key)!;
+  const press = (key: string, pointerId: number) => button(key).dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId, pointerType: "touch" }));
   const release = (pointerId: number) => page.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId }));
+  return { touch, button, press, release };
+}
+
+test("holding a finger on a reward uses it once while Shoot keeps firing", () => {
+  const { touch, press, release } = phone();
   press("use", 1); press("a", 2);
   expect(touch.down("use")).toBe(true);
   touch.used();
@@ -74,4 +89,28 @@ test("holding a finger on a reward uses it once while Shoot keeps firing", () =>
   expect(touch.down("a")).toBe(false);
   touch.used();
   expect(touch.down("use")).toBe(false);
+});
+
+test("One Ball Left highlights Dash after a miss and only offers Reload with a refillable marker", () => {
+  const { touch, button } = phone(), sim = new PaintSim({ rng: rngFrom(2) });
+  sim.toLobby();
+  const me = sim.addPlayer("a", "A");
+  sim.content.modes.lastball.countdown = 0;
+  sim.setMode("lastball"); sim.startMatch();
+  const cues = () => {
+    touch.update(me, sim.content, true);
+    return {
+      reloadHidden: button("reload").hidden,
+      highlighted: ["reload", "dash"].filter((key) => button(key).classList.contains("needed")),
+    };
+  };
+  expect(cues()).toEqual({ reloadHidden: true, highlighted: [] });
+  sim.apply("a", { ...IDLE, a: true }, 1 / 60);
+  expect(cues()).toEqual({ reloadHidden: true, highlighted: ["dash"] });
+  me.dashCd = 1;
+  expect(cues()).toEqual({ reloadHidden: true, highlighted: [] });
+  me.dashCd = 0; me.a.ammo = 1;
+  expect(cues()).toEqual({ reloadHidden: true, highlighted: [] });
+  sim.setMode("splatrace"); me.a.ammo = 0;
+  expect(cues()).toEqual({ reloadHidden: false, highlighted: ["reload"] });
 });

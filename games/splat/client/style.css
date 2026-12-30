@@ -147,6 +147,7 @@ body.in-lobby.sharp #game { filter: none; }
 .act.a, .act.a.wait { opacity: 1; background: radial-gradient(circle closest-side, #283265 80%, var(--ink) 82% 86%, #0000 87%), conic-gradient(#ffce51 var(--ready, 100%), #6677a5 0); color: white; }
 .act.a.low, .act.reload.needed { color: #ff8875; }
 .act.reload.needed { background: #ff8875; color: var(--ink); }
+.act.dash.needed { background: #ffc94d; }
 .act.a > .gh-sign { font-size: 32px; }
 .act.a:has(> .gh-sign) > span { font-size: 21px; }
 .act.zoom, .act.reload, .act.duck { opacity: .9; }
