@@ -119,8 +119,9 @@ function* banks(y: Yard, floor: (x: number, z: number) => number, door: (x: numb
       const bend = Math.atan2(Math.sin(spot(p, s + 18).a - spot(p, s - 6).a), Math.cos(spot(p, s + 18).a - spot(p, s - 6).a)), inside = bend * side > 0.12;
       // The wall is 1 m high and the land lies below the road: `over` is how high the crest comes above the road.
       const over = inside ? 1.15 : 2.05 + 0.6 * Math.sin(s * 0.21 + side) * Math.sin(s * 0.057 + 2 * side) + rnd() * 0.2, wide = 1.6 + over * 0.55, lat = side * (y.wall(s, side) + wide + 0.3), q = y.at(s, lat), i = Math.round(s / p.step) % p.n;
-      const ground = floor(q.x, q.z);
-      if (p.hole[i] || SIGNS.some(([at, e]) => e === side && Math.abs(s - at) < 9) || BRAKES.some(([at, e]) => e === side && at - s > 25 && at - s < 100) || (s > CAVE.from - 8 && s < CAVE.to + 8) || door(q.x, q.z) || shore(q.x, q.z) < 1.06 || ground < q.y - 2.2 || ground > q.y + 3 || [0.9 - wide, 0, wide].some((d) => { const w = y.at(s, lat + d); return road(w.x, w.z); }) || y.taken.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.5)) { end(); continue; }
+      // On the lake they lie on the ice, but not in the open water.
+      const ground = shore(q.x, q.z) < 1.03 ? ICE : floor(q.x, q.z), wet = Math.hypot(q.x - POND.x, q.z - POND.z) < POND.r + 9;
+      if (p.hole[i] || SIGNS.some(([at, e]) => e === side && Math.abs(s - at) < 9) || BRAKES.some(([at, e]) => e === side && at - s > 25 && at - s < 100) || (s > CAVE.from - 8 && s < CAVE.to + 8) || door(q.x, q.z) || wet || ground < q.y - 2.2 || ground > q.y + 3 || [0.9 - wide, 0, wide].some((d) => { const w = y.at(s, lat + d); return road(w.x, w.z); }) || y.taken.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.5)) { end(); continue; }
       const base = Math.max(ground, q.y - 1) - 0.05, h = q.y + over - base;
       line.push([q.x, base, q.z]); high.push(h); if (line.length === 14) { end(); line.push([q.x, base, q.z]); high.push(h); }
       // Here and there the wind blows the top off a bank.
@@ -141,11 +142,11 @@ function fight(y: Yard, floor: (x: number, z: number) => number, puffs: Puffs): 
     });
   }
 }
-/** Where people ski beside the road: pieces of road and on which side. */
-const RUNS: [number, number][] = [[205, -1], [372, 1], [520, 1], [960, 1], [1010, -1], [1290, 1], [1890, -1], [2100, -1]];
+/** Where people ski and skate beside the road: pieces of road and on which side. */
+const RUNS: [number, number][] = [[205, -1], [372, 1], [520, 1], [960, 1], [1010, -1], [1290, 1], [1890, -1], [2100, -1], [1385, 1], [1470, -1], [1590, 1], [1700, -1], [1795, 1]];
 /** Skiers who carve from side to side along the road, some of them jumping. */
 function lanes(y: Yard, ground: (x: number, z: number) => number, claim: (x: number, z: number, r: number) => void): void {
-  const at = RUNS.map(([s, side]) => y.at(s, side * (y.wall(s, side) + 9))).filter((q) => y.free(q.x, q.z) > 6 && shore(q.x, q.z) > 1.08);
+  const at = RUNS.map(([s, side]) => y.at(s, side * (y.wall(s, side) + 9))).filter((q) => y.free(q.x, q.z) > 6 && (shore(q.x, q.z) > 1.08 || (shore(q.x, q.z) < 0.97 && Math.hypot(q.x - POND.x, q.z - POND.z) > POND.r + 14)));
   for (const q of at) claim(q.x, q.z, 7);
   if (!at.length) return;
   const s = new Kit(y.light, true); s.put(0, 0, 0, 0, 1.35); const suit: Paint = { color: "#ffffff" };
@@ -154,7 +155,7 @@ function lanes(y: Yard, ground: (x: number, z: number) => number, claim: (x: num
   const N = at.length * 3, list = new THREE.InstancedMesh(s.whole(false).geometry, kitMaterial(), N), o = new THREE.Object3D(), col = new THREE.Color();
   for (let i = 0; i < N; i++) list.setColorAt(i, col.set(["#ff4a5e", "#ffb000", "#3ad07a", "#3a9cff", "#c45cff"][i % 5]));
   list.frustumCulled = false; y.extra.push(list);
-  y.moving.push((time) => { for (let i = 0; i < N; i++) { const q = at[i % at.length], g = time * 1.5 + i * 2.1, along = Math.sin(g * 0.42) * 6, across = Math.sin(g) * 2.6, c = Math.cos(q.turn), n = Math.sin(q.turn), x = q.x + c * along - n * across, z = q.z + n * along + c * across, va = Math.cos(g * 0.42) * 2.52, vc = Math.cos(g) * 2.6, jump = Math.max(0, Math.sin(g * 0.84 + 1) - 0.82) * 7; o.position.set(x, ground(x, z) + jump, z); o.rotation.set(Math.sin(g) * 0.3, -Math.atan2(n * va + c * vc, c * va - n * vc), 0, "YXZ"); o.updateMatrix(); list.setMatrixAt(i, o.matrix); } list.instanceMatrix.needsUpdate = true; });
+  y.moving.push((time) => { for (let i = 0; i < N; i++) { const q = at[i % at.length], g = time * 1.5 + i * 2.1, along = Math.sin(g * 0.42) * 6, across = Math.sin(g) * 2.6, c = Math.cos(q.turn), n = Math.sin(q.turn), x = q.x + c * along - n * across, z = q.z + n * along + c * across, skating = shore(q.x, q.z) < 1, va = Math.cos(g * 0.42) * 2.52, vc = Math.cos(g) * 2.6, jump = skating ? 0 : Math.max(0, Math.sin(g * 0.84 + 1) - 0.82) * 7; o.position.set(x, skating ? ICE : ground(x, z) + jump, z); o.rotation.set(Math.sin(g) * 0.3, -Math.atan2(n * va + c * vc, c * va - n * vc), 0, "YXZ"); o.updateMatrix(); list.setMatrixAt(i, o.matrix); } list.instanceMatrix.needsUpdate = true; });
 }
 /** A wooden stall with a striped roof below its snow. It looks towards +z. */
 function booth(k: Kit, x: number, y: number, z: number, turn: number, a: string, b: string, cell: readonly [number, number, number, number]): void {
