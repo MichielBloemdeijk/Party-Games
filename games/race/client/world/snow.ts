@@ -4,7 +4,7 @@ import { LOOKS } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { spot, type Track } from "../../track.ts";
-import { GLITTER, Pines, Puffs, ridged, Soft } from "./frost.ts";
+import { GLITTER, Mountains, Pines, Puffs, Soft } from "./frost.ts";
 import { floorOf, roadsOf } from "./green.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
@@ -183,9 +183,10 @@ function* build(y: Yard, high: (x: number, z: number) => number, land: (x: numbe
   yield; const floor = yield* landOf({ xs: XS, zs: XS, high: land, hole: door, color, style: 1, light: y.light }); for (const m of floor) m.material = snowy(); y.extra.push(...floor);
   yield; y.extra.push(lake());
   // The same numbers are taken from the dice on Low and on Max, so that everything after it stands in the same place.
-  const mountain = (kit: Kit, x: number, y_: number, z: number, r: number, h: number, sides: number, fine: number) => { if (software) return peak(kit, rnd, x, y_, z, r, h, sides); const seed = Math.floor(rnd() * 1e6); for (let i = 0; i < 5 * sides; i++) rnd(); ridged(kit, seed, x, y_, z, r, h, fine); };
-  for (const [x, z, r, h] of PEAKS) { yield; mountain(k, x, 4, z, r, h, 14, 28); }
-  const far = new Kit(y.light, true); far.put(0, 0, 0); for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.283 + rnd() * 0.14, d = 700 + rnd() * 160; mountain(far, 70 + Math.cos(a) * d, -10, 90 + Math.sin(a) * d, 120 + rnd() * 60, 130 + rnd() * 130, 9, 16); } y.extra.push(...far.meshes(false));
+  const near_ = new Mountains(), beyond = new Mountains(), mountain = (kit: Kit, to: Mountains, x: number, y_: number, z: number, r: number, h: number, sides: number, fine: number) => { if (software) return peak(kit, rnd, x, y_, z, r, h, sides); const seed = Math.floor(rnd() * 1e6); for (let i = 0; i < 5 * sides; i++) rnd(); to.add(seed, x, y_, z, r, h, fine); };
+  for (const [x, z, r, h] of PEAKS) { yield; mountain(k, near_, x, 4, z, r, h, 14, 40); }
+  const far = new Kit(y.light, true); far.put(0, 0, 0); for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.283 + rnd() * 0.14, d = 700 + rnd() * 160; mountain(far, beyond, 70 + Math.cos(a) * d, -10, 90 + Math.sin(a) * d, 120 + rnd() * 60, 130 + rnd() * 130, 9, 22); }
+  if (!software) { yield; y.extra.push(near_.mesh(true)); yield; y.extra.push(beyond.mesh(false)); } y.extra.push(...far.meshes(false));
 
   const taken: [number, number, number][] = [], bare = (x: number, z: number) => PEAKS.every(([a, b, q]) => Math.hypot(a - x, b - z) > q * 1.2), ok = (x: number, z: number, r: number) => y.free(x, z) > r + 1 && !door(x, z) && taken.every(([a, b, q]) => Math.hypot(a - x, b - z) > r + q) && y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > r + q.r + 1.5), claim = (x: number, z: number, r: number) => { taken.push([x, z, r]); };
   for (const [x, z] of LIFT) claim(x, z, 3);
@@ -325,7 +326,7 @@ let field: THREE.Material | null = null, ice: THREE.Material | null = null;
 const snowy = (): THREE.Material => (field ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.9 }), { key: "racesnow", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;",
   color: `vec2 q = vAt.xz; vec4 n = nz(q * .012), m = nz(q * .09), g = nz(q * .7); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.1, 1.2, e), steep = smoothstep(.8, .7, normalize(vUp).y + (m.r - .5) * .16 + (n.g - .5) * .08);
     float wave = sin(q.x * .5 + q.y * .9 + n.r * 16. + m.g * 3.) * .5 + .5; vec3 snow_ = vec3(.74, .82, .93) * mix(vec3(.86, .92, 1.), vec3(1.06, 1.04, 1.), n.r * .7 + m.b * .3) * (.95 + .07 * wave) * mix(1., .93 + .13 * g.b, fade); snow_ += step(.996, rnd(floor(q * 9.))) * fade * .25;
-    vec2 sun_ = vec2(-.8, .6); float hump = (nz(q * .021).g - nz(q * .021 + sun_ * .035).g) * 1.6 + (nz(q * .055).b - nz(q * .055 + sun_ * .045).b) * .9 + dot(normalize(vUp).xz, sun_) * .9; snow_ *= mix(vec3(1.), vec3(.7, .8, 1.), smoothstep(.03, .42, -hump)) * mix(vec3(1.), vec3(1.14, 1.07, .97), smoothstep(.03, .36, hump));
+    vec2 sun_ = vec2(-.8, .6); float hump = (nz(q * .021).g - nz(q * .021 + sun_ * .035).g) * 1.6 + (nz(q * .055).b - nz(q * .055 + sun_ * .045).b) * .9 + dot(normalize(vUp).xz, sun_) * .9; snow_ *= mix(vec3(1.), vec3(.62, .73, 1.), smoothstep(.0, .34, -hump)) * mix(vec3(1.), vec3(1.16, 1.08, .96), smoothstep(.0, .3, hump));
     float y = vAt.y * .5 + (nz(q * .03).g - .5) * 3., band = rnd(vec2(floor(y), 3.)); vec3 rock = vec3(.2, .25, .36) * (.78 + .4 * band) * (.75 + .5 * m.b); rock = mix(rock, snow_, smoothstep(.56, .66, m.g * .6 + n.b * .4)); diffuseColor.rgb = mix(snow_, rock, steep); ${GLITTER}` })));
 /** The lake: blue ice with white cracks, snow that blew over it, and open water where the short way has a gap. */
 function lake(): THREE.Mesh {

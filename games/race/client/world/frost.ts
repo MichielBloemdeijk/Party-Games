@@ -119,22 +119,50 @@ export class Puffs {
 
 // ---------------------------------------------------------------- mountains
 
-const ICY = ["#f4f7ff", "#e4ecfc", "#ffffff"], STONE = ["#606c92", "#6d7aa0", "#54618a", "#7a83a6"];
-/** A mountain with spurs and gullies, a ragged line of snow and bands of rock. `seed` for its shape. */
-export function ridged(k: Kit, seed: number, x: number, y: number, z: number, r: number, high: number, sides = 28): void {
-  const rnd = dice(seed), turn = rnd() * 6.28, spurs = 4 + Math.floor(rnd() * 3), p = rnd() * 6, LEVEL = [-0.08, 0.1, 0.24, 0.39, 0.53, 0.66, 0.79, 0.9], WIDE = [1.25, 0.95, 0.74, 0.55, 0.41, 0.29, 0.17, 0.08];
-  k.put(x, y, z);
-  // How far out a spur stands: 1 on its back, 0 in a gully.
-  const spur = (i: number, j: number) => Math.abs(Math.sin((i / sides) * Math.PI * spurs + p + Math.sin(j * 1.3 + p) * 0.45));
-  const rings = LEVEL.map((h, j) => Array.from({ length: sides }, (_, i): V3 => { const a = turn + ((i + (j % 2) * 0.5) / sides) * 6.2832, R = r * WIDE[j] * (0.7 + 0.46 * spur(i, j) + rnd() * 0.16), up = j ? (spur(i, j) - 0.5) * 0.11 + (rnd() - 0.5) * 0.07 : 0; return [Math.cos(a) * R, (h + up) * high, Math.sin(a) * R]; }));
-  const top: V3 = [(rnd() - 0.5) * r * 0.08, high * 1.02, (rnd() - 0.5) * r * 0.08];
-  const paint = (i: number, j: number, n: number) => {
-    const line = 3.1 + 1.6 * Math.sin((i / sides) * 6.2832 * 3 + p) + (rnd() - 0.5) * 1.8, gully = spur(i, j) < 0.38 && j > 0, white = j > line || (gully && rnd() < 0.8) || (j === 0 && rnd() < 0.45) || rnd() < 0.08;
-    return white ? { color: ICY[(i + j + n) % 3] } : { color: STONE[(i + j * 2 + n) % 4], foot: j < 2 ? 0.85 : 1 };
-  };
-  for (let j = 0; j + 1 < LEVEL.length; j++) for (let i = 0; i < sides; i++) {
-    const a = rings[j][(i + 1) % sides], b = rings[j][i], c = rings[j + 1][i], d = rings[j + 1][(i + 1) % sides], one = paint(i, j, 0);
-    if (j % 2) { k.tri(a, b, d, one); k.tri(b, c, d, rnd() < 0.75 ? one : paint(i, j, 1)); } else { k.tri(a, b, c, one); k.tri(a, c, d, rnd() < 0.75 ? one : paint(i, j, 1)); }
+let stone: THREE.Material | null = null;
+/** Snow and rock are painted on for every dot of the screen: a ragged snow line, snow that runs down the gullies, bands and streaks in the rock. */
+const mountainMaterial = () => (stone ??= patch(solid({ roughness: 0.95 }), {
+  key: "mountain", uniforms: { noise: noiseUniform }, attributes: "attribute vec3 place;", head: "varying vec3 vPlace, vAt, vUp; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vPlace = place;",
+  // place: how high from 0 to 1, how far out on a spur, and the angle around.
+  color: `vec3 up = normalize(vUp); float h = vPlace.x, spur = vPlace.y; vec2 round_ = vec2(vPlace.z, h);
+    vec4 big = nz(round_ * vec2(.9, .7) + vAt.xz * .0021), streak = nz(round_ * vec2(5.5, .55)), fine = nz(vAt.xz * .031 + vAt.y * vec2(.019, .027));
+    float cover = smoothstep(.0, .08, h - .46 + (big.r - .5) * .55 + (streak.g - .5) * .8 + (.45 - spur) * .42 + (up.y - .55) * .55 + (fine.b - .5) * .18);
+    float band = nz(vec2(h * 2.3 + (big.g - .5) * .35, .4)).r;
+    vec3 rock = mix(vec3(.05, .08, .2), vec3(.25, .24, .34), smoothstep(.34, .66, band)) * (.55 + .9 * streak.b) * (.8 + .4 * fine.r);
+    // Snow that stays lying on ledges between the bands, far below the snow line.
+    float ledge = smoothstep(.56, .66, nz(vec2(h * 6.5 + (big.g - .5) * 1.1 + (fine.r - .5) * .35, .8)).g) * smoothstep(.34, .55, fine.g * .5 + streak.r * .5) * smoothstep(.04, .16, h);
+    cover = max(cover, ledge * .9);
+    vec3 white = vec3(.8, .86, .95) * (.93 + .12 * fine.g);
+    float sun = dot(up, normalize(vec3(-.62, .5, .46))), ridge = smoothstep(.45, .95, spur);
+    vec3 c = mix(rock, white, cover) * mix(vec3(.72, .82, 1.08), vec3(1.2, 1.07, .9), smoothstep(-.25, .65, sun + (fine.g - .5) * .3)) * mix(.84, 1.08, ridge);
+    diffuseColor.rgb = c;`,
+  light: "totalEmissiveRadiance += diffuseColor.rgb * vec3(.015, .03, .07);",
+}));
+/** Mountains with spurs and gullies, all in one shape. */
+export class Mountains {
+  private at: number[] = []; private place: number[] = []; private index: number[] = [];
+  add(seed: number, x: number, y: number, z: number, r: number, high: number, sides = 40): void {
+    const rnd = dice(seed), turn = rnd() * 6.28, spurs = 4 + Math.floor(rnd() * 3), p = rnd() * 6, RINGS = 11, first = this.at.length / 3;
+    for (let j = 0; j <= RINGS; j++) {
+      const u = j / RINGS, h = u * 1.08 - 0.08, wide = 1.25 * (1 - u) ** 1.35 + 0.035 * (1 - u);
+      // One point twice where the round closes, or the paint would run backwards there.
+      let start: [number, number, number, number] = [0, 0, 0, 0];
+      for (let i = 0; i <= sides; i++) {
+        if (i < sides) {
+          const a = turn + ((i + (j % 2) * 0.5) / sides) * 6.2832, spur = j === RINGS ? 0.7 : Math.abs(Math.sin((i / sides) * Math.PI * spurs + p + Math.sin(j * 0.8 + p) * 0.5)), R = r * wide * (0.68 + 0.5 * spur + rnd() * 0.17), up = j && j < RINGS ? (spur - 0.5) * 0.1 + (rnd() - 0.5) * 0.065 : 0;
+          const q: [number, number, number, number] = [x + Math.cos(a) * R, y + (h + up) * high, z + Math.sin(a) * R, spur]; if (!i) start = q; this.at.push(q[0], q[1], q[2]); this.place.push(h + up, spur, i / sides);
+        } else { this.at.push(start[0], start[1], start[2]); this.place.push((start[1] - y) / high, start[3], 1); }
+      }
+      if (j) for (let i = 0; i < sides; i++) { const a = first + (j - 1) * (sides + 1) + i, b = a + sides + 1; if (j % 2) this.index.push(a, b, a + 1, a + 1, b, b + 1); else this.index.push(a, b, b + 1, a, b + 1, a + 1); }
+    }
   }
-  const last = rings[LEVEL.length - 1]; for (let i = 0; i < sides; i++) k.tri(last[(i + 1) % sides], last[i], top, { color: ICY[i % 3] });
+  mesh(shadow: boolean): THREE.Mesh {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.at, 3)); g.setAttribute("place", new THREE.Float32BufferAttribute(this.place, 3)); g.setIndex(this.index);
+    // Half sharp and half soft: the spurs stay crisp without big flat plates.
+    const flat = g.toNonIndexed(); flat.computeVertexNormals(); g.computeVertexNormals();
+    const soft = g.getAttribute("normal"), sharp = flat.getAttribute("normal"), n = new THREE.Vector3(), m = new THREE.Vector3();
+    this.index.forEach((from, i) => { n.fromBufferAttribute(soft, from); m.fromBufferAttribute(sharp, i).lerp(n, 0.55).normalize(); sharp.setXYZ(i, m.x, m.y, m.z); });
+    g.dispose(); flat.computeBoundingSphere();
+    const mesh = new THREE.Mesh(flat, mountainMaterial()); mesh.castShadow = shadow; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false; return mesh;
+  }
 }
