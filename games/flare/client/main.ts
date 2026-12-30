@@ -15,7 +15,7 @@ import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { LAND, SIZE, buildGalaxy, distance, isOpen } from "../map.ts";
-import { BUILD, BUILDABLES, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, linked, MAX_SHIP, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
+import { BUILD, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, linked, MAX_SHIP, powerCache, powered, reach, reasons, shopFor, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -112,9 +112,9 @@ function hex(o: number): string {
 }
 const colors = new Map<string, THREE.Color>();
 const color = (o: number) => { const h = hex(o); let c = colors.get(h); if (!c) colors.set(h, (c = new THREE.Color(h))); return c; };
-const world = (): World => { const v = seen(); return {
+const world = (): World => { const v = seen(), hot = content!.modes[state.mode]?.suns ? suns() : undefined; return {
   board: { land: state.land as unknown as Cells, lanes: state.lanes as unknown as Cells, owner: v.owners, ship: v.ships, done: v.done, build: v.builds, wreck: v.wrecks },
-  content: numbers(), fire: fire(), calm: state.calm as unknown as number[], strong: mine()?.card?.id === "overcharge" ? seat() : undefined, hard: mine()?.card?.id === "bulwark" ? new Set([seat()]) : undefined, lit: state.lit, start: state.owners as unknown as Cells,
+  content: numbers(), suns: hot, fire: hot && fire(hot), calm: state.calm as unknown as number[], strong: mine()?.card?.id === "overcharge" ? seat() : undefined, hard: mine()?.card?.id === "bulwark" ? new Set([seat()]) : undefined, lit: state.lit, start: state.owners as unknown as Cells,
   extra: camp.extra(),
   cls: (o) => state.players.get(state.seats[o - 1])?.cls ?? "", team: (o) => (camp.on ? camp.team(o) : teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : 0),
 }; };
@@ -129,7 +129,7 @@ const suns = (): number[] => {
   if (c?.id === "stoke" && !out[c.at]) out[c.at] = Math.round(content!.nova.main.fuse) + 1;
   return out;
 };
-const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
+const fire = (now = suns()): Map<number, number> => { const k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
   call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, seat(), order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => { if (n > lostNow) buzz(n > 2 ? 160 : 80); lostNow = Math.max(0, n); hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })); }, burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, still: () => !!lesson, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
@@ -404,10 +404,10 @@ addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); if (tale.active) tale.stop(); else if (replay.active) { if (!lesson) replay.skip(); } else nextShip(); }
   if (e.code === "Equal" || e.code === "Minus") view.zoom(e.code === "Equal" ? 0.88 : 1 / 0.88);
   if ((e.code === "Enter" || e.code === "KeyE") && !e.repeat) { e.preventDefault(); end(); }
-  if (/^Digit[1-8]$/.test(e.code)) { const b = (content!.modes[state.mode].suns ? SHORT : BUILDABLES)[Number(e.code[5]) - 1]; if (b) choose(b); }
+  if (/^Digit[1-8]$/.test(e.code) && myTurn()) { const b = shopFor(world())[Number(e.code[5]) - 1]; if (b) choose(b); }
 });
 
-const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
+const coach = new Coach();
 const hud = new FlareHud({ showClash: (from, to) => {
   stepped = true; dirty = true; returning = null; view.touched = true;
   view.shot(view.home(from < 0 ? [to, ...linked(world().board, to)] : [from, to], 4));

@@ -47,6 +47,8 @@ export interface World {
   lit: number;
   /** Only in a campaign. */
   extra?: Extra;
+  /** Present in Burning Suns rules, even before the first burst. Only the centers have a countdown. */
+  suns?: ArrayLike<number>;
   /** Systems that burn when a sun bursts, and in how many rounds. 1 = at the end of this one. */
   fire?: ReadonlyMap<number, number>;
   /** Suns that somebody cooled down. They never swell again. */
@@ -59,6 +61,9 @@ export interface World {
 export type Improvement = "mine" | "shield" | "fort" | "gate";
 export type Buildable = "ship1" | "ship2" | "ship3" | "ship4" | Improvement;
 export const BUILDABLES: readonly Buildable[] = ["ship1", "ship2", "ship3", "ship4", "mine", "shield", "fort", "gate"];
+const SUNS_SHOP: readonly Buildable[] = ["ship1", "mine", "shield"];
+/** The same menu for the controls, the bots and checking orders. Larger fleets in Burning Suns come from joining. */
+export const shopFor = (w: World): readonly Buildable[] => w.suns ? SUNS_SHOP : BUILDABLES;
 export const BIT: Record<Improvement, number> = { mine: BUILD.MINE, shield: BUILD.SHIELD, fort: BUILD.FORT, gate: BUILD.GATE };
 export const isShip = (b: Buildable) => b.startsWith("ship");
 export type Order = { k: "move"; from: number; to: number } | { k: "build"; what: Buildable; at: number } | { k: "card"; id: CardId; at: number } | { k: "undo" } | { k: "end" } | { k: "open" } | { k: "sync" };
@@ -191,15 +196,18 @@ export function reach(w: World, from: number, power: Power, gates = true): Map<n
   return out;
 }
 
+/** Cost of the next fleet, including strength still to buy when planning several purchases. */
+export function fleetCost(w: World, owner: number, strength: number, queued = 0): number {
+  const rise = w.content.world.main.fleetRise;
+  let all = queued;
+  if (rise) for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner) all += w.board.ship[i];
+  return Math.round(shipDef(w.content, strength).cost + rise * all);
+}
 export function costOf(w: World, owner: number, what: Buildable): number {
   const r = w.content.world.main;
   if (what === "shield") return Math.round(r.shieldCost);
   if (what === "fort") return Math.round(r.fortCost);
-  if (isShip(what)) {
-    let all = 0;
-    if (r.fleetRise) for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner) all += w.board.ship[i];
-    return Math.round(shipDef(w.content, Number(what[4])).cost + r.fleetRise * all);
-  }
+  if (isShip(what)) return fleetCost(w, owner, Number(what[4]));
   let n = 0;
   for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner && w.board.build[i] & BIT[what as Improvement]) n++;
   if (what === "gate") return Math.round(r.gateCost + r.gateRise * n);
@@ -212,6 +220,7 @@ const canMine = (b: Board, i: number) => [i, ...linked(b, i)].some((j) => b.owne
 const fits = (b: Board, i: number, what: Improvement) => !(b.build[i] & BIT[what]) && (what === "fort" && b.build[i] & BUILD.SHIELD ? true : freePlanets(b, i) > 0 && !(what === "shield" && b.build[i] & BUILD.FORT));
 /** Where something can be built, ignoring its price, and for new fleets the system they are launched from. */
 export function sites(w: World, owner: number, what: Buildable, power: Power): Map<number, number> {
+  if (!shopFor(w).includes(what)) return new Map();
   const b = w.board, out = new Map<number, number>(), mine = power(owner), s = isShip(what) ? Number(what[4]) : 0;
   for (const i of mine) {
     if (!s) { if (w.start[i] === owner && !b.wreck[i] && fits(b, i, what as Improvement) && (what !== "mine" || canMine(b, i))) out.set(i, i); continue; }

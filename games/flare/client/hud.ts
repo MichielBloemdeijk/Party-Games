@@ -1,5 +1,5 @@
 import { SIZE, LAND, LAND_NAMES, isOpen, systemName } from "../map.ts";
-import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, linked, powered, powerCache, sites, shielded, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
+import { BIT, BUILD, budget, costOf, defence, freePlanets, isShip, isStorm, linked, powered, powerCache, shopFor, sites, shielded, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
 import type { Breakthrough, FlareState, Fx } from "../schema.ts";
 import { CARDS, type CardId, type Content, type Kind } from "../spec.ts";
 import { places, type Fight } from "../film.ts";
@@ -62,12 +62,12 @@ const fights = (together: boolean, campaign = false) => !together ? [
   ...(campaign ? [] : ["If the same Dreadnoughts tie there again in the next round, luck decides who breaks through, or nobody does. The marker shows your chance. Whoever loses has a better chance next time, and after two losses in a row you almost never lose the third. Merge back to 4 first."]),
 ];
 
-const controls = () => padOn() ? [
+const controls = (suns = false) => padOn() ? [
   `The left stick moves the ring. ${keyHint("Left click")} chooses what it is on, and ${keyHint("Right click")} cancels. The right stick moves the view, and ${keyHint("-")} and ${keyHint("=")} zoom.`,
   `The arrows go through the shop, your cards and the other buttons. The left stick brings you back to the map.`,
   `${keyHint("Space")} next fleet, ${keyHint("Z")} undo, ${keyHint("E")} done, ${keyHint("C")} whole galaxy.`,
 ] : [
-  `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter or E done, right mouse button or X cancel.</span>`,
+  `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to ${suns ? 3 : 8} build, Z undo, Space next fleet, Enter or E done, right mouse button or X cancel.</span>`,
 ];
 /** For the short modes with burning suns. */
 export const sunsHelp = (together = true): HelpPart[] => [
@@ -81,18 +81,18 @@ export const sunsHelp = (together = true): HelpPart[] => [
   ["Fights", [
     ...fights(together),
     ...(together ? ["A Dreadnought beats any stationary fleet. Overcharge can still win by making an attack stronger."] : []),
-    "Two fleets on one star merge, up to strength 4. Only the merged fleet pays upkeep. If you cannot pay, you lose your fleets.",
+    "Buy a fleet on one that can still move, then fly them together. Fleets merge up to strength 4. Only the merged fleet pays upkeep. If you cannot pay, you lose your fleets.",
     "Your fleets also protect the stars next to them. A shield does that too.",
     "If you take somebody's Capital, you also take half of their energy. They get a new Capital somewhere else.",
   ]],
   ["Suns that burst", [
     "The number above a swollen sun says how many rounds are left. Then it bursts, and burns everything inside the glowing line.",
-    "Only a shield or a Capital survives that. The burnt stars are free again, and give 3 energy to whoever takes them.",
+    "The bursting star disappears, even under a shield. Nearby stars survive if they have a shield or a Capital. Burnt stars are free again and give 3 energy to whoever takes them.",
     "Suns like big empires best. In the last third of the game they burst twice as wide.",
     "In the final round more suns start to flicker, with a question mark. Only half of them burst, and nobody knows which.",
     "Every few rounds you can play one card. Small empires get better ones.",
   ]],
-  ["Controls", controls()],
+  ["Controls", controls(true)],
 ];
 export const standardHelp = (together: boolean, campaign: boolean): HelpPart[] => [
   ["How to play", [
@@ -317,14 +317,14 @@ export class FlareHud {
     if (!self?.alive || !playing) return;
     if (me) { document.body.style.setProperty("--mine", color(me)); }
     const power = powerCache(w), open = sites(w, me, "mine", power).size;
-    const active = you.planning, money = budget(w, me, power(me)), all: readonly Buildable[] = mode.suns ? ["ship1", "mine", "shield"] as Buildable[] : BUILDABLES, costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
+    const active = you.planning, money = budget(w, me, power(me)), all = shopFor(w), costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
     this.part("bar", [hintsNow(), active, you, money, mines, open, costs, w.content.ships, r, camp?.goods, camp?.wonder, s.mode], () => {
       const goods = camp?.goods, amount = (icon: string, k: Kind) => el("div", {}, icon, el("b", {}, String(goods!.purse[k])), el("small", {}, signed(goods!.yields[k])));
       const gain = f ? f.then - f.now + f.burning.filter((i) => w.start[i] === me).length : 0, loss = f ? f.burning.filter((i) => w.start[i] === me).length : 0;
       const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : "") }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []))
         : el("div", { className: "wallet" + (left < 0 ? " low" : "") },
           el("div", { className: "energy" }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", { className: money.net < 0 ? "bad" : "" }, signed(money.net) + "/rd")),
-          ...(f ? [explain(el("div", { className: "stars" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : [])), { name: "Systems held", tap: "full", text: "Green shows possible gains. Red flames burn this round, pink flames later." })] : []),
+          ...(f ? [explain(el("div", { className: "stars" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : [])), { name: "Systems held", tap: "full", text: "Green shows possible gains. Red flames mean a loss this round. Pink flames mark a later or uncertain burst." })] : []),
           ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []));
       wallet.tabIndex = 0;
       explain(wallet, { ...energyHint(you.energy, money, mines, open), tap: "full" });
@@ -464,6 +464,7 @@ export class FlareHud {
       ship ? ship.name + " · " + ship.stats : "",
       storm ? `Storm · 0 income. Send a fleet to clear it for +${w.content.world.main.stormReward} energy.` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
       o && !power.has(i) ? "Cut off from its Capital" : "", o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);
+    if (w.suns?.[i]) lines.push("If this sun bursts, even a shield cannot save it.");
     for (const list of clashes(s.breakthroughs)) if (list.some((b) => b.to === i || b.from === i)) lines.push(`Next Dreadnought tie ${list[0].from < 0 ? "here" : "on the marked lane"}: ${this.odds(s, list, 0)}`);
     this.part("tip", [i, lines, facts], () => [...(suns ? [] : [el("b", {}, systemName(i)), el("small", {}, LAND_NAMES[land])]), el("div", { className: "facts" }, ...facts.map(([k, v]) => el("span", { className: k }, k === "crown" ? sign("crown") : drawn(k), v))), ...lines.map((l) => el("div", {}, l))]);
     if (p) box.style.setProperty("--c", colorOf(p as never)); else box.style.removeProperty("--c");

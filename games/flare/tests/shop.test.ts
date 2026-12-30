@@ -1,15 +1,41 @@
-import { budget, fleetUpkeep, powered } from "../rules.ts";
+import { BUILD, budget, fleetUpkeep, powerCache, powered, sites } from "../rules.ts";
 import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { buildHint, energyHint } from "../client/shop.ts";
 import { FlareSim } from "../sim.ts";
 
-function shop(mode: string) {
+function shop(mode: string, burning = false) {
   const sim = new FlareSim({ rng: rngFrom(41), emit: () => {} });
   sim.setBots(0); sim.addPlayer("a", "Ada"); sim.addPlayer("b", "Bo");
+  if (burning) sim.content.modes[mode].suns = true;
   sim.content.modes[mode].countdown = 0; sim.setMode(mode); sim.startMatch(); sim.tick(1 / 60);
   return { sim, w: sim.worldOf(sim.draftOf("a")!), owner: sim.state.seats.indexOf("a") + 1 };
 }
+
+test.each(["suns", "sides", "conquest"])("%s with burning suns only allows the three shop items, even with ample energy", (mode) => {
+  const { sim, w, owner } = shop(mode, true), d = sim.draftOf("a")!;
+  const at = d.builds.findIndex((v, i) => d.owners[i] === owner && !!(v & BUILD.CORE));
+  d.energy = 200;
+  for (const what of ["ship2", "ship3", "ship4", "fort", "gate"] as const) {
+    expect(sites(w, owner, what, powerCache(w)).size).toBe(0);
+    expect(sim.order("a", { k: "build", at, what })).toBe(false);
+  }
+  expect([d.energy, d.history.length, d.ships[at], d.builds[at]]).toEqual([200, 0, 0, BUILD.CORE]);
+  for (const what of ["ship1", "mine", "shield"] as const) {
+    expect(sim.order("a", { k: "build", at, what })).toBe(true);
+    expect(sim.order("a", { k: "undo" })).toBe(true);
+  }
+});
+
+test("Last Empire still sells large fleets, fortresses and gates directly", () => {
+  const { sim, owner } = shop("conquest"), d = sim.draftOf("a")!;
+  const at = d.builds.findIndex((v, i) => d.owners[i] === owner && !!(v & BUILD.CORE));
+  d.energy = 200;
+  for (const what of ["ship2", "ship3", "ship4", "fort", "gate"] as const) {
+    expect(sim.order("a", { k: "build", at, what })).toBe(true);
+    expect(sim.order("a", { k: "undo" })).toBe(true);
+  }
+});
 
 test("ship and mine help follows the rules and the current plan", () => {
   const { w, owner } = shop("conquest");
