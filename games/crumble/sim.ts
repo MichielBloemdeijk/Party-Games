@@ -210,6 +210,10 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       for (const entry of result.players) entry.place = racePlace(this.state, this.state.players.get(entry.id)!);
       result.players.sort((a, b) => a.place - b.place);
     }
+    if (this.single && this.mode.winBy === "last" && !this.mode.respawn) {
+      // Only the simulation knows how long everybody stayed in. Show the same places that Party gets.
+      for (const entry of result.players) this.state.players.get(entry.id)!.finalPlace = entry.place;
+    }
     return result;
   }
 
@@ -861,6 +865,6 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     this.blasts = [];
     this.places.clear();
     for (const [i, kind] of buildObstacles(level, this.content.obstacles)) { this.places.set(i, { kind, gone: 0 }); this.addObstacle(i, kind); }
-    for (const p of s.players.values()) p.ghost = false;
+    for (const p of s.players.values()) { p.ghost = false; p.finalPlace = undefined; }
   }
 }
