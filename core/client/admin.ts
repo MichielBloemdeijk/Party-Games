@@ -30,7 +30,7 @@ export class Admin {
   private chosen: Partial<Record<Group, string>> = {};
   private query = "";
   private main = el("main");
-  private nav = el("nav");
+  private nav = el("nav", { className: "pad-tabs" });
   private refreshers: (() => void)[] = [];
   private pending = new Map<string, ContentOp>();
   private shape = "";
@@ -45,7 +45,7 @@ export class Admin {
     this.root.append(
       el("header", {}, el("strong", {}, "Console"),
         el("button", { onclick: () => this.copy(), tip: "Copy your changes as text" }, "Copy changes"),
-        el("button", { onclick: () => this.toggle(), ariaLabel: "Close", tip: "Close settings" }, "✕")),
+        el("button", { className: "close", onclick: () => this.toggle(), ariaLabel: "Close", tip: "Close settings" }, "✕")),
       search, this.nav, this.main);
     // Somebody else became the host.
     setInterval(() => { if (!this.root.hidden && this.host.state().players.get(this.host.me()) && !this.host.isHost() && !this.host.state().openAdmin) this.toggle(); }, 500);

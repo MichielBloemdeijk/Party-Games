@@ -1,5 +1,6 @@
 import { el } from "./dom.ts";
 import { frame } from "./frame.ts";
+import { ARROW, muchOf, OK, PadScroll, shown, slide, type Way } from "./pad-scroll.ts";
 import { aimStick, findPad, menuButtons, padOn, stick } from "./pad.ts";
 
 /**
@@ -37,11 +38,9 @@ export function pointKeys(): [what: string, key: string, button: number][] {
   const pad = findPad(), [ok, back] = pad ? menuButtons(pad) : [0, 1];
   return [["Choose", "MouseLeft", ok], ["Back", "MouseRight", back], ["Zoom out", "Minus", 6], ["Zoom in", "Equal", 7]];
 }
-type Way = "up" | "down" | "left" | "right";
 const WAYS: Record<string, Way> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
-const OK = "button:not(:disabled), a[href], input, select, summary, [tabindex]:not([tabindex='-1'])", EDGE = 22;
+const EDGE = 22;
 const middle = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-const shown = (e: HTMLElement): boolean => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 2 && b.height > 2 && s.visibility !== "hidden" && s.pointerEvents !== "none"; };
 
 export class PadPointer {
   /** Where the ring is in the window, and on what. */
@@ -79,7 +78,7 @@ export class PadPointer {
 
   private key(e: KeyboardEvent, down: boolean): void {
     // These come from pad.ts. Keys that somebody really presses go to the game as always.
-    if (e.isTrusted || !padOn()) return;
+    if (e.isTrusted || !padOn() || (e.target as Element).role === "slider") return;
     if (!down) { if (WAYS[e.code] === this.way) this.way = null; if (e.code === "Minus" || e.code === "Equal") this.zooming = 0; return; }
     if (!this.n.on()) return;
     const way = WAYS[e.code], busy = !!this.n.busy?.() && !this.root();
@@ -94,7 +93,7 @@ export class PadPointer {
   private choose(): void {
     // A window that comes by itself does not get the press that was meant for the map.
     if (this.root() && performance.now() - this.since < 350) return;
-    if (this.chosen) { this.chosen.click(); if (!this.root() && this.n.aiming()) this.map(); return; }
+    if (this.chosen) { this.chosen.click?.(); if (!this.root() && this.n.aiming()) this.map(); return; }
     if (this.root() || !this.n.map() || this.arrows) return;
     this.tell("pointermove"); this.tell("pointerdown"); this.tell("pointerup");
   }
@@ -108,7 +107,7 @@ export class PadPointer {
   private root(): HTMLElement | null { return this.n.window?.() ?? null; }
   private all(): HTMLElement[] {
     const root = this.root(), from = root ? [root] : [...document.querySelectorAll<HTMLElement>(this.n.hud)];
-    return [...new Set(from.flatMap((r) => [...r.querySelectorAll<HTMLElement>(OK)]))].filter((e) => e instanceof HTMLElement && shown(e));
+    return [...new Set(from.flatMap((r) => [...r.querySelectorAll<HTMLElement>(OK)]))].filter(shown);
   }
   private pick(e: HTMLElement | null): void {
     if (this.chosen && this.chosen !== e && document.activeElement === this.chosen) this.chosen.blur();
@@ -118,7 +117,14 @@ export class PadPointer {
   }
   /** To the nearest button on that side: from the chosen one, or from the ring. */
   private move(way: Way): void {
-    const now = this.chosen, all = this.all(), r = now?.getBoundingClientRect() ?? new DOMRect(this.x + (frame.on ? frame.x : 0), this.y + (frame.on ? frame.y : 0), 0, 0), a = middle(r), flat = way === "left" || way === "right"; let best: HTMLElement | null = null, least = 1e9;
+    if (this.root() && slide(this.chosen, way)) return;
+    const all = this.all(), root = this.root(), find = (): HTMLElement | null => this.near(way, all), best = root ? this.scroll.step(root, way, this.chosen ?? root, all, performance.now(), find) : find();
+    if (!best) return;
+    this.arrows = true; this.pick(best);
+    best.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  private near(way: Way, all: HTMLElement[]): HTMLElement | null {
+    const now = this.chosen, r = now?.getBoundingClientRect() ?? new DOMRect(this.x + (frame.on ? frame.x : 0), this.y + (frame.on ? frame.y : 0), 0, 0), a = middle(r), flat = way === "left" || way === "right"; let best: HTMLElement | null = null, least = 1e9;
     for (const e of all) {
       if (e === now) continue;
       const b = e.getBoundingClientRect(), c = middle(b), dx = c.x - a.x, dy = c.y - a.y, on = way === "left" ? -dx : way === "right" ? dx : way === "up" ? -dy : dy, off = Math.abs(flat ? dy : dx);
@@ -127,10 +133,7 @@ export class PadPointer {
       if (far < least) { least = far; best = e; }
     }
     // The first press always chooses something, also when nothing is on that side.
-    best ??= now ? null : all[0] ?? null;
-    if (!best) return;
-    this.arrows = true; this.pick(best);
-    best.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return best ?? (now ? null : all[0] ?? null);
   }
   /** The game builds its buttons again all the time. Whoever was on one stays on the one that is there now. */
   private keep(): void {
@@ -156,11 +159,11 @@ export class PadPointer {
       const way: Way | null = !s || Math.hypot(s.x, s.y) < 0.5 ? null : Math.abs(s.x) > Math.abs(s.y) ? (s.x < 0 ? "left" : "right") : s.y < 0 ? "up" : "down";
       if (way && way !== this.tilt) { this.move(way); this.again = now + 380; }
       this.tilt = way;
-      if (a) [root, ...root.querySelectorAll<HTMLElement>("*")].find((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))?.scrollBy(0, a.y * 900 * dt);
-    } else this.tilt = null;
+      this.scroll.look(root, a, this.chosen, now, dt);
+    } else { this.tilt = null; this.scroll.stop(); }
     const held = this.way ?? this.tilt;
     if (held && now > this.again) { this.move(held); this.again = now + 130; }
-    if (root) return;
+    if (root) { this.scroll.hold(held, this.way ? ARROW : muchOf(held, s?.x ?? 0, s?.y ?? 0), now, dt); return; }
 
     if (n.busy?.()) { this.leave(); this.ring.hidden = true; if (this.arrows) this.keep(); return; }
 
@@ -194,7 +197,7 @@ export class PadPointer {
     if (this.chosen) this.leave();
     else if (!this.over || Math.hypot(this.x - this.told.x, this.y - this.told.y) > 0.5) { this.over = true; this.told = { x: this.x, y: this.y }; this.tell("pointermove"); }
   }
-  private tilt: Way | null = null;
+  private tilt: Way | null = null; private scroll = new PadScroll();
   /** The map no longer has something under the ring. */
   private leave(): void { if (this.over) { this.over = false; this.tell("pointerleave"); } }
 }

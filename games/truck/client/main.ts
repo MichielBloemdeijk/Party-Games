@@ -56,7 +56,7 @@ controls.onKey = (code) => {
 };
 startSound(initTones);
 // Between two shifts a controller chooses in the shop.
-steer({ root: () => (state.stage === "rest" && !menu.visible && !openPane() && !hud.stop.root.hidden ? hud.stop.root : null), back: () => {} });
+steer({ root: () => (state.stage === "rest" && !menu.visible && !openPane() && !document.body.classList.contains("console") && !hud.stop.root.hidden ? hud.stop.root : null), back: () => {} });
 document.getElementById("menu")!.addEventListener("click", (e) => { if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
