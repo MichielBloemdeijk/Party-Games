@@ -112,3 +112,15 @@ export class Leaves {
     }
   }
 }
+
+/** Small things that float down around the camera wherever it goes: leaves here, and in another place petals, snow, paper or dust. One draw call. `fall` and `along` are metres in a second. */
+export function drift(y: Yard, colors: readonly string[], o: { many?: number; size?: number; fall?: number; along?: number } = {}): void {
+  if (software) return;
+  const many = o.many ?? 90, rnd = dice(31), g = new THREE.InstancedBufferGeometry(), c = new THREE.Color(), at: number[] = [], tint: number[] = []; for (let i = 0; i < many; i++) { at.push(rnd(), rnd(), rnd(), rnd()); tint.push(...c.set(colors[i % colors.length]).toArray()); }
+  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 0, 0, -0.45, 1, 0, 0, 0, 0, 0.45], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute("at", new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute("tint", new THREE.InstancedBufferAttribute(new Float32Array(tint), 3)); g.instanceCount = many;
+  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { time: clock, wind, size: { value: o.size ?? 0.16 }, speed: { value: new THREE.Vector2(o.along ?? 1.6, o.fall ?? 0.9) } },
+    // The same few are used again and again: who leaves the box around the camera comes in on the other side. None are right before your eyes.
+    vertexShader: "attribute vec4 at; attribute vec3 tint; uniform float time, size; uniform vec3 wind; uniform vec2 speed; varying vec3 c; void main() { vec3 room = vec3(56., 18., 56.), p = at.xyz * room + vec3(wind.x * speed.x, -speed.y * (.7 + .6 * at.w), wind.y * speed.x) * time; p.xz += sin(time * (.6 + at.w) + at.w * 40.) * .7; p = mod(p - cameraPosition, room) - room * .5; float far = length(p), k = size * (.7 + .6 * at.w) * smoothstep(4., 9., far) * (1. - smoothstep(20., 28., far)); float a = time * (1.2 + 2. * at.w) + at.w * 50., s = sin(a), q = cos(a); vec3 v = position * k; v = vec3(v.x * q, v.x * s, v.z); v = vec3(v.x * s + v.z * q, v.y + v.z * s * .7, v.x * q - v.z * s); c = tint * (.75 + .35 * abs(q)); gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition + v, 1.); }",
+    fragmentShader: "varying vec3 c; void main() { gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.free = () => { g.dispose(); m.dispose(); }; y.extra.push(mesh);
+}

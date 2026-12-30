@@ -74,6 +74,7 @@ export class Kit {
   /** Everything into one shape, for things that move. */
   private single: boolean;
   /** Do thin things throw a shadow? Only where there is sun. */ thinShadow = false;
+  /** How round the edges of boxes are, in metres, like old stone. 0 is sharp. Set it around the big things close to the road; on Low they stay sharp. */ soft = 0;
   /** Colours that look painted instead of flat, for a whole kit. */ grain = false;
   constructor(light = new Light(), single = false) { this.light = light; this.single = single; }
 
@@ -101,10 +102,25 @@ export class Kit {
   /** A box that stands on y. `tip` makes the top smaller, 0 is a point. Only with `under` it has a bottom. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, q: Paint, o: { tip?: number; tipX?: number; under?: boolean; top?: Paint } = {}): void {
     const X = w / 2, Z = d / 2, t = o.tip ?? 1, tx = o.tipX ?? t, a: V3[] = [[x - X, y, z + Z], [x + X, y, z + Z], [x + X, y, z - Z], [x - X, y, z - Z]], b: V3[] = [[x - X * tx, y + h, z + Z * t], [x + X * tx, y + h, z + Z * t], [x + X * tx, y + h, z - Z * t], [x - X * tx, y + h, z - Z * t]], side = q.foot === undefined ? { ...q, foot: 0.72 } : q; this.thin(q.glow ? 9 : [w, h, d].sort((m, n) => m - n)[1]);
+    if (this.soft && !software && !q.cell && !q.glow && t > 0.3 && tx > 0.3 && Math.min(w * tx, h, d * t) * this.k > this.soft * 1.5) { this.worn(a, b, side, o.top ?? q); if (o.under) this.quad(a[3], a[2], a[1], a[0], q); this.bag = this.big; return; }
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(a[i], a[j], b[j], b[i], side); }
     if (t > 0.01 || tx > 0.01) this.quad(b[0], b[1], b[2], b[3], o.top ?? { ...q, foot: 1 });
     if (o.under) this.quad(a[3], a[2], a[1], a[0], q);
     this.bag = this.big;
+  }
+  /** A box with round edges at its sides and its top: 42 triangles instead of 10. `a` are its corners below and `b` above. */
+  private worn(a: V3[], b: V3[], side: Paint, top: Paint): void {
+    const [u, v] = paper().blank, e = this.soft / this.k, down = rgb(side.color), up = rgb(top.color), N = [[0, 1], [1, 0], [0, -1], [-1, 0]], ring: number[][] = [[], [], [], []], index = this.bag.index;
+    const cut = (p: V3, i: number, y: number, inX: number, inZ: number): V3 => [p[0] + (i === 0 || i === 3 ? inX : -inX), y, p[2] + (i < 2 ? -inZ : inZ)], high = b[0][1];
+    // Two points at every corner, one for each side that meets there. Their light goes over into each other, and that is what looks round.
+    for (let i = 0; i < 4; i++) for (const s of [(i + 3) % 4, i]) {
+      const x = s % 2 ? 0 : e, z = s % 2 ? e : 0, [nx, nz] = N[s];
+      ring[0].push(this.p(...cut(a[i], i, a[i][1], x, z), nx, 0, nz, down, side.foot ?? 1, u, v, 0)); ring[1].push(this.p(...cut(b[i], i, high - e, x, z), nx, 0, nz, down, 1, u, v, 0));
+      const t = cut(b[i], i, high - e * 0.25, x + e * 0.35, z + e * 0.35), f = cut(b[i], i, high, e * 1.1, e * 1.1); ring[2].push(this.p(...t, nx * 0.6, 0.8, nz * 0.6, up, 1.08, u, v, 0)); if (s === i) ring[3].push(this.p(...f, 0, 1, 0, up, 1, u, v, 0));
+    }
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; index.push(ring[r][i], ring[r][j], ring[r + 1][j], ring[r][i], ring[r + 1][j], ring[r + 1][i]); }
+    for (let i = 0; i < 4; i++) { const c = ring[2][i * 2], g = ring[2][i * 2 + 1], n = ring[2][(i * 2 + 2) % 8], f = ring[3][i], m = ring[3][(i + 1) % 4]; index.push(c, g, f, g, n, m, g, m, f); }
+    index.push(ring[3][0], ring[3][1], ring[3][2], ring[3][0], ring[3][2], ring[3][3]);
   }
   /** A beam from one place to another. */
   beam(a: V3, b: V3, thick: number, q: Paint, high = thick): void {

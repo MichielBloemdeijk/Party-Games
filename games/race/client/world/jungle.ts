@@ -6,7 +6,7 @@ import { clock } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { nearest, type Path, type Track } from "../../track.ts";
 import { TREE } from "../../tracks/jungle.ts";
-import { floorOf, Leaves, verge } from "./green.ts";
+import { drift, floorOf, Leaves, verge } from "./green.ts";
 import { Kit, kitMaterial, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper, plain, signs } from "./paper.ts";
@@ -213,7 +213,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (const [s, side, cell] of [[60, -1, J.map], [235, -1, J.feed], [352, 1, J.vine], [470, -1, c.juice], [700, 1, J.feed], [860, 1, J.map], [1040, 1, J.elephant], [1430, 1, J.gifts], [1530, -1, J.vine], [1690, 1, J.bananas], [1800, -1, P[8]], [1985, -1, J.curse]] as const) y.sign(s, side, cell, { w: 7, up: 1.6, off: 3, glow: 0.3, pole: "#6a4528" });
   yield; y.way(1, J.gate, { color: "#c8ff5a", at: 20, high: 5, glow: 1.1 });
 
-  yield; greatTree(y, green, high); yield; ropeBridge(y); yield; temple(y);
+  yield; greatTree(y, green, high); yield; ropeBridge(y); yield; k.soft = 0.35; temple(y); k.soft = 0;
 
   // Old towers, and a stone monkey as high as a church, who shows the way at the end of the first straight.
   const big: { x: number; z: number; r: number }[] = [{ x: TREE.x, z: TREE.y, r: 21 }], put = (x: number, z: number, r: number) => { big.push({ x, z, r }); return Math.min(high(x, z), high(x + r * 0.6, z), high(x - r * 0.6, z), high(x, z + r * 0.6), high(x, z - r * 0.6)); };
@@ -244,10 +244,13 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
 
   // Leaves on all of it, and grass and flowers that look over the wall.
   yield* green.bake(y); const bare = y.taken.slice(), floor = floorOf(XS, ZS, high);
-  yield* verge(y, { floor, ok: (x, h, z) => h > LOW + 0.8 && !inTemple(x, z) && bare.every((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > o.r * o.r), look: { color: "#3f8a34", tip: "#b4dc4e" }, colors: FLOWERS });
+  yield* verge(y, { floor, ok: (x, h, z) => h > LOW + 0.8 && !inTemple(x, z) && bare.every((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > o.r * o.r), look: { color: "#3f8a34", tip: "#b4dc4e" }, colors: FLOWERS, flowers: 6, size: 5 });
+  drift(y, ["#e8c93a", "#a8d048", "#ff8fb4", "#f0a03a"]);
 
   // Broken pillars and old faces beside the road.
-  yield; for (let s = 24, i = 0; s < main.length; s += 33, i++) { if (inside(s)) continue; const side = i % 2 ? 1 : -1, q = y.at(s + 8, side * (y.wall(s + 8, side) + 5 + rnd() * 2)); if (y.free(q.x, q.z) < 3 || !clear(q.x, q.z, 2)) continue; const h = high(q.x, q.z); if (h < LOW + 2) continue; k.put(q.x, h, q.z, q.turn + rnd() * 0.3); if (i % 3 === 0) { k.box(0, -0.6, 0, 2.7, 4.2, 2.5, { color: STONE[i % 4] }, { tip: 0.94 }); k.box(0, 3.5, 0, 3.1, 0.9, 2.9, { color: MOSS }); for (const e of [-1, 1]) k.box(-1.35, 2.1, e * 0.62, 0.24, 0.55, 0.6, { color: RUNE, glow: 2.4 }); k.box(-1.4, 1.2, 0, 0.5, 1.1, 0.5, { color: STONE[2] }); k.box(-1.35, 0.5, 0, 0.24, 0.4, 1.3, { color: "#4a3f2a" }); } else { const n = 2 + (i % 4); for (let j = 0; j < n; j++) k.round(0, j * 1.3 - 0.4, 0, [[1, 0], [1.08, 0.15], [1.08, 1.12], [1, 1.28]], 8, { color: STONE[(i + j) % 4], foot: 0.8 }); if (n > 4) k.box(0, n * 1.3 - 0.4, 0, 2.7, 0.6, 2.7, { color: STONE[2] }); k.ball(0.3, n * 1.3 - 0.3, 0, 0.8, { color: MOSS }, 0.5, 0); if (n < 5) { k.put(q.x, h + n * 1.3 - 0.45, q.z, q.turn + (side > 0 ? Math.PI : 0) + 0.5 * side, 1.7); monkey(k, FUR[i % 3], "#f0c896", i % 4 ? "knees" : "up"); } } }
+  yield; k.soft = 0.16; for (let s = 24, i = 0; s < main.length; s += 33, i++) { if (inside(s)) continue; const side = i % 2 ? 1 : -1, q = y.at(s + 8, side * (y.wall(s + 8, side) + 5 + rnd() * 2)); if (y.free(q.x, q.z) < 3 || !clear(q.x, q.z, 2)) continue; const h = high(q.x, q.z); if (h < LOW + 2) continue; k.put(q.x, h, q.z, q.turn + rnd() * 0.3); if (i % 3 === 0) { k.box(0, -0.6, 0, 2.7, 4.2, 2.5, { color: STONE[i % 4] }, { tip: 0.94 }); k.box(0, 3.5, 0, 3.1, 0.9, 2.9, { color: MOSS }); for (const e of [-1, 1]) k.box(-1.35, 2.1, e * 0.62, 0.24, 0.55, 0.6, { color: RUNE, glow: 2.4 }); k.box(-1.4, 1.2, 0, 0.5, 1.1, 0.5, { color: STONE[2] }); k.box(-1.35, 0.5, 0, 0.24, 0.4, 1.3, { color: "#4a3f2a" }); } else { const n = 2 + (i % 4); for (let j = 0; j < n; j++) k.round(0, j * 1.3 - 0.4, 0, [[1, 0], [1.08, 0.15], [1.08, 1.12], [1, 1.28]], 8, { color: STONE[(i + j) % 4], foot: 0.8 }); if (n > 4) k.box(0, n * 1.3 - 0.4, 0, 2.7, 0.6, 2.7, { color: STONE[2] }); k.ball(0.3, n * 1.3 - 0.3, 0, 0.8, { color: MOSS }, 0.5, 0); if (n < 5) { k.put(q.x, h + n * 1.3 - 0.45, q.z, q.turn + (side > 0 ? Math.PI : 0) + 0.5 * side, 1.7); monkey(k, FUR[i % 3], "#f0c896", i % 4 ? "knees" : "up"); } } }
+
+  k.soft = 0;
 
   // Monkeys. They sit on walls, pillars and branches, and some jump up and down.
   yield; apes(y, high);
