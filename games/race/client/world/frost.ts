@@ -176,7 +176,7 @@ const iceMaterial = () => (blue ??= patch(new THREE.MeshBasicMaterial({ side: TH
   // wall: metres along the road, and from one foot over the top to the other from 0 to 1.
   color: `vec2 q = vec2(vWall.x, vWall.y * 30.); vec3 eye = normalize(vAt - cameraPosition); vec2 deep = vec2(dot(eye.xz, vec2(.7, .7)), eye.y) * 6.;
     float far = nz((q + deep) * .021).r, mid = nz((q + deep * .4) * vec2(.06, .035) + 3.).g, skin = nz(q * vec2(.11, .05) + 7.).b;
-    float crack = smoothstep(.035, .0, abs(nz(q * .037 + 11.).r - .5 + (nz(q * .2).g - .5) * .09)) * .4;
+    float crack = smoothstep(.035, .0, abs(nz(q * .037 + 11.).r - .5 + (nz(q * .2).g - .5) * .09)) * .13;
     vec3 c = mix(vec3(.003, .018, .11), vec3(.008, .13, .46), smoothstep(.25, .7, mid * .6 + skin * .4));
     c = mix(c, vec3(.05, .55, .85), smoothstep(.52, .74, far) * (.85 + .15 * sin(time * 1.3 + vWall.x * .11)));
     c += vec3(.4, .8, 1.) * pow(smoothstep(.66, .84, far), 2.) * .8 + vec3(.25, .6, .8) * crack;
