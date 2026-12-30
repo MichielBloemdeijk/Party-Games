@@ -71,9 +71,9 @@ export class Fleet {
         const y = Y - 1.9 + z * 0.13; this.engine(x, y, e * z, tail); this.slab([[x + 0.6, y + 1.2, e * z], [x - 1.6, y + 1, e * z], [x - 2.4, y + 2.1, e * z], [x - 0.6, y + 2.2, e * z]], 0.22, "#c4c8da");
       }
       if (o.wheels !== false && big) for (const [x, z] of [[-3.4, 1.5], [-4.6, 3.2]] as const) {
-        // Two legs on each side with six wheels, a strut, and the doors that they came out of.
+        // Two legs on each side with six wheels, and a strut.
         this.slab([[x + 0.2, Y - 1.6, e * z], [x - 0.2, Y - 1.6, e * z], [x - 0.2, 0.7, e * z], [x + 0.2, 0.7, e * z]], 0.4, "#aab0c4"); this.slab([[x + 0.1, 0.9, e * z], [x - 0.1, 0.9, e * z], [x - 1.9, Y - 1.7, e * z], [x - 1.6, Y - 1.7, e * z]], 0.16, "#ffd23d");
-        this.slab([[x + 0.9, Y - 1.8, e * (z + 0.75)], [x - 0.9, Y - 1.8, e * (z + 0.75)], [x - 0.7, Y - 2.9, e * (z + 0.95)], [x + 0.7, Y - 2.9, e * (z + 0.95)]], 0.08, "#8088a6"); this.slab([[x + 1.1, 0.62, e * z - 0.1], [x + 1.1, 0.62, e * z + 0.1], [x - 1.1, 0.62, e * z + 0.1], [x - 1.1, 0.62, e * z - 0.1]], 0.2, "#aab0c4");
+        this.slab([[x + 1.1, 0.62, e * z - 0.1], [x + 1.1, 0.62, e * z + 0.1], [x - 1.1, 0.62, e * z + 0.1], [x - 1.1, 0.62, e * z - 0.1]], 0.2, "#aab0c4");
         for (const a of [-1, 0, 1]) for (const f of [-0.38, 0.38]) this.wheel(x + a, 0.48, e * z + f, 0.48);
       } else if (o.wheels !== false) { this.lathe([[-2.45, 2.6, 0.2], [-2.75, 2.6, 0.2]], e * 2, 6, "#9a9fb4"); this.slab([[-2.4, Y - 2, e * 1.9], [-2.8, Y - 2, e * 1.9], [-2.8, 1, e * 2.2], [-2.4, 1, e * 2.2]], 0.3, "#9a9fb4"); for (const x of [-1.9, -3.3]) this.wheel(x, 0.65, e * 2.2, 0.65); }
     }
@@ -130,7 +130,7 @@ const paintwork = (): THREE.Material => (coat ??= patch(new THREE.MeshStandardMa
         float door = min(abs(x - 13.), min(abs(x - 1.4), abs(x + 10.6))), rim = smoothstep(.03 + e, .03 - e, abs(box2(vec2(door, a - .35), vec2(.28, .55), .08))); c *= 1. - .5 * rim * near;
       }
       // The belly: plates of metal in slightly other tones, seams with rivets, hatches, and a stripe of lamps on both sides of the keel.
-      float side = a + 4.24, tone = rnd1(floor(x / 1.5) * 7. + floor(side / .85) * 3.1); vec3 metal = mix(vec3(.17, .22, .42), vec3(.4, .46, .68), tone);
+      float side = a + 4.24, tone = rnd1(floor(x / 1.5) * 7. + floor(side / .85) * 3.1); vec3 metal = mix(vec3(.12, .18, .4), vec3(.34, .42, .68), tone);
       metal = mix(metal, vTrim * .75, smoothstep(.34 + fa, .34 - fa, side)); metal = mix(metal, vec3(.85, .36, .1), smoothstep(.07 + fa, .07 - fa, abs(side - .42)));
       vec2 seam = abs(fract(vec2(x / 1.5, side / .85)) - .5) * vec2(1.5, .85); float line = max(smoothstep(.73 - e, .74, seam.x), smoothstep(.405 - e, .415, seam.y)); metal *= 1. - .55 * line * near;
       float rivet = smoothstep(.028 + e, .02, length(vec2(seam.x - .68, (fract(side / .17) - .5) * .17))); metal *= 1. + .5 * rivet * (1. - smoothstep(.02, .06, e));
@@ -161,7 +161,7 @@ const paintwork = (): THREE.Material => (coat ??= patch(new THREE.MeshStandardMa
   end: `{ vec3 wn = inverseTransformDirection(normal, viewMatrix), wv = inverseTransformDirection(normalize(vViewPosition), viewMatrix), r = reflect(-wv, wn); r.y = abs(r.y) * sign(r.y + .12);
     float fres = .07 + .6 * pow(1. - saturate(dot(wn, wv)), 3.); vec3 sk = skyAt(r); outgoingLight = mix(outgoingLight, sk, saturate(fres * gloss)) + vec3(1., .7, .4) * pow(max(dot(r, SUN), 0.), 60.) * 1.6 * gloss;
     outgoingLight += vec3(1., .5, .28) * pow(1. - saturate(dot(wn, wv)), 2.5) * saturate(dot(wn, SUN) + .35) * .55 * gloss + own;
-    float down = saturate(-wn.y + .1); if (down > 0. && (vOn.z > 3.5 || vOn.z < .5)) { vec2 q = vAt.xz * .07 + vAt.y * .03; float a = texture2D(noise, q + time * vec2(.011, .006)).g, b = texture2D(noise, q * 1.27 - time * vec2(.008, .01)).g, net = smoothstep(.2, .0, abs(a - b)); outgoingLight += (diffuseColor.rgb * .8 + .06) * vec3(1.3, .6, .24) * down * down * (.14 + .85 * net * net); } }`,
+    float down = saturate(-wn.y + .1); if (down > 0. && (vOn.z > 3.5 || vOn.z < .5)) { vec2 q = vAt.xz * .05 + vAt.y * .03; float a = texture2D(noise, q + time * vec2(.011, .006)).g, b = texture2D(noise, q * 1.27 - time * vec2(.008, .01)).g, net = smoothstep(.2, .0, abs(a - b)); outgoingLight += (diffuseColor.rgb * .8 + .06) * vec3(1.3, .6, .24) * smoothstep(.35, .95, down) * (.16 + .4 * net * net); } }`,
 }));
 
 // ---------------------------------------------------------------- glass

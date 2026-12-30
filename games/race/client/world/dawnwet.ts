@@ -21,7 +21,7 @@ const J = JUMBO, f = (v: number) => v.toFixed(3), AXIS = (4.4 + J.tall) * J.size
  */
 export const MIRROR = `${SKY}
 vec3 mirrorAt(vec3 p, vec3 r, float soft) {
-  vec3 c = skyAt(r); float e = .3 + soft * 2.5;
+  vec3 c = skyAt(r); float e = .7 + soft * 2.5;
   // Runway Two: a flat plate with a gap in it.
   float t = (7.6 - p.y) / max(r.y, .001); vec3 h = p + r * t;
   if (t > 0. && t < 160.) { float k = smoothstep(13.4 + e, 13.4 - e, abs(h.x - 84. - (23. - h.z) * .22)) * smoothstep(8. - e, 8. + e, abs(h.z - 4.)) * smoothstep(54. + e, 54. - e, abs(h.z)); c = mix(c, vec3(.16, .1, .15) + vec3(.5, .24, .08) * smoothstep(.8, .0, abs(fract(h.z / 6.) - .5) * 6. - .4), k); }
@@ -31,7 +31,7 @@ vec3 mirrorAt(vec3 p, vec3 r, float soft) {
   // Its body: a tube along z.
   vec2 o = vec2(p.x - ${f(J.x)}, p.y - ${f(AXIS)}), d = r.xy; float l = length(d); d /= max(l, .001); float b = -dot(o, d), near = length(o + d * b), R = ${f(2.7 * J.size)};
   if (b > 0.) { float w = sqrt(max(R * R - near * near, 0.)), z = p.z + r.z * (b - w) / max(l, .001), y = o.y + d.y * (b - w), k = smoothstep(R + e, R - e, near) * smoothstep(${f(J.z - 18 * J.size)} - e, ${f(J.z - 16 * J.size)} + e, z) * smoothstep(${f(J.z + 18 * J.size)} + e, ${f(J.z + 14 * J.size)} - e, z);
-    vec3 q = mix(vec3(.2, .15, .21), vec3(.62, .48, .52), smoothstep(-R * .5, R * .2, y)); q = mix(q, vec3(.13, .26, .3), smoothstep(1.2 + e, 1.2 - e, abs(y + 1.8))); q += vec3(1.2, .7, .25) * smoothstep(.7 + e * .4, .7 - e * .4, abs(y - 2.8)) * .8; c = mix(c, q, k); }
+    vec3 q = mix(vec3(.2, .15, .21), vec3(.62, .48, .52), smoothstep(-R * .5, R * .2, y)); q = mix(q, vec3(.13, .26, .3), smoothstep(1.2 + e, 1.2 - e, abs(y + 1.8))); q += vec3(1.2, .7, .25) * smoothstep(2.2 + e, .2, abs(y - 2.8)) * .22; c = mix(c, q, k); }
   return c;
 }`;
 
