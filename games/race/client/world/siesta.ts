@@ -146,9 +146,14 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   // The cat has a roof of its own, right outside the corner on the second roof.
   yield; { const w = by(1366, 1, 6.6); w.y += 1.5; k.put(w.x, w.y - 0.5, w.z, w.turn); k.box(0, -12, 0, 14, 12, 12, { color: WHITE[1] }, { top: { color: "#efdcc0" } }); k.box(0, 0, 0.4, 11.4, 0.35, 11, { color: CLAY }); cat(y, w.x, w.y - 0.15, w.z, w.turn - 2.2, 2.3); keep(w.x, w.z, 8.5); y.sign(1300, 1, B.cat, { w: 5, up: 1.7, off: 1, pole: BLUE }); }
 
+  // Room for Dave, the van, the grannies and the fish stalls, which come after the houses.
+  for (const [s, side, off, r] of [[212, -1, 2.4, 4], [372, -1, 6.6, 9], [1560.4, -1, 1.7, 7], [1905, 1, 4.4, 5], [1915, 1, 4.4, 5], [1952, 1, 4.4, 5], [1964, 1, 4.4, 5], [1978, 1, 4.4, 5]] as const) { const w = by(s, side, off); keep(w.x, w.z, r); }
+
   // Rows along the road. Beside the roofs they are not higher than the road, so that you look over all of them.
   for (let s = 0, row = 0; s < main.length; s += 6, row++) for (const side of [-1, 1]) {
-    if (!(row & 3)) yield; const roof = s > 1048 && s < 1530, steps = s > 255 && s < 700, w = 7 + rnd() * 4, d = 6.5 + rnd() * 3, quay = s > 2090 || s < 130; if (s > 740 && s < 1040 && side < 0) continue; if (s > 1420 && s < 1532 && side > 0) continue; // the open side: you look at the bay, and whoever falls does not end up in a house if (steps && rnd() < 0.72) continue;
+    if (!(row & 3)) yield; const roof = s > 1048 && s < 1530, steps = s > 255 && s < 700, w = 7 + rnd() * 4, d = 6.5 + rnd() * 3, quay = s > 2090 || s < 130; if (s > 740 && s < 1040 && side < 0) continue; if (s > 1420 && s < 1532 && side > 0) continue;
+    // The open side above looks at the bay, and whoever falls there does not end up in a house. The steps are for the lemon trees, with only a few houses.
+    if (steps && rnd() < 0.72) continue;
     const q = by(s, side, d / 2 + (quay ? 11 : roof ? 1.6 : s > 1540 && s < 1900 ? 1.3 : 3)); if (!fits(q.x, q.z, q.face, w, d)) continue; const base = high(q.x, q.z), h = roof ? Math.max(3.5, q.y - base - 0.6 - rnd() * 2.6) : 6.2 + rnd() * 4; house(k, rnd, q.x, base, q.z, q.face, { w, d, h, near: !roof || rnd() < 0.3 });
     // Second and third row: only blocks.
     for (let n = 1; n < 3; n++) { const D = 7 + rnd() * 3, W = 7 + rnd() * 4, e = by(s + rnd() * 4, side, d + 6 + n * 10 + (quay ? 11 : 0)); if (fits(e.x, e.z, e.face, W, D, 3)) { const g = high(e.x, e.z); house(k, rnd, e.x, g, e.z, e.face, { w: W, d: D, h: roof ? Math.max(3.5, Math.min(q.y - g - 1, 6 + rnd() * 3)) : 5.5 + rnd() * 4.5, near: false }); } }
