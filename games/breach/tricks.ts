@@ -1,5 +1,5 @@
 import type { Brain } from "./bots.ts";
-import { CELL, isBuilt, isSafe, teamOf } from "./cave.ts";
+import { CELL, isBuilt, isSafe, openLine, passable, stopsTurret, teamOf } from "./cave.ts";
 import type { Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { goodOf } from "./spec.ts";
@@ -8,7 +8,8 @@ import { goodOf } from "./spec.ts";
  * What a good player does besides digging, forging and fighting:
  * - treasure: fetch what lies where the wall was, and stand ready for it.
  * - wait: with several other clans left in the last stand, let those fight first.
- * - cover: put up a barricade where they stand, to break a core from or when they are losing. Archers do it in every fight.
+ * - cover: put up a barricade against turrets and arrows while they break a core.
+ * - block: put one up between them and somebody else when they are losing, and get away to heal.
  * - save: keep enough in the pile for the last stand, and build with it there. It is worth nothing after the round.
  * - finish: hit whoever is almost down, and not somebody who can't be hurt yet.
  * - retreat: step back and heal when they are almost down and others of their clan are close.
@@ -16,7 +17,7 @@ import { goodOf } from "./spec.ts";
  * - hunt: pick the core that is easy to break, finish one that is almost gone, and all go for one later in the fight.
  * - bomb: throw where it does most, and not more than it takes. Turrets first, and what is left over at people.
  */
-export const TRICKS = ["treasure", "wait", "cover", "save", "finish", "retreat", "sneak", "hunt", "bomb"] as const;
+export const TRICKS = ["treasure", "wait", "cover", "block", "save", "finish", "retreat", "sneak", "hunt", "bomb"] as const;
 export type Trick = (typeof TRICKS)[number];
 /** Does this bot know this trick? Every bot knows other ones, and how many is up to the difficulty. */
 export const can = (sim: BreachSim, b: Brain, trick: Trick): boolean => (b.nature * 97 + TRICKS.indexOf(trick) * 0.618) % 1 < sim.bot.tricks;
@@ -72,7 +73,7 @@ export function bombSpot(sim: BreachSim, p: Player, known: Uint8Array): { x: num
     if (!o.alive || !o.inGame || o.team === p.team || o.guard > 0.8 || Math.hypot(o.x - p.x, o.y - p.y) > far + r) continue;
     const c = known[Math.floor(o.y) * w + Math.floor(o.x)], still = Math.hypot(o.mx, o.my) < 1;
     if (c === CELL.UNKNOWN || sent(o.x, o.y)) continue;
-    people.push({ x: o.x + (still ? 0 : o.mx * 0.4), y: o.y + (still ? 0 : o.my * 0.4), much: (isBuilt(c, "barricade") ? 5 : still ? 3 : 1.8) * (o.hp < R.health / 2 ? 1.5 : 1) });
+    people.push({ x: o.x + (still ? 0 : o.mx * 0.4), y: o.y + (still ? 0 : o.my * 0.4), much: (!sim.clear(p.x, p.y, o.x, o.y, known) ? 3.5 : still ? 3 : 1.8) * (o.hp < R.health / 2 ? 1.5 : 1) });
   }
   const cores = sim.cave.cores.filter((q, t) => q && t && t !== p.team && sim.state.cores[t] > 0);
   // What is left of the pile and the bag is worth nothing after the last stand.
@@ -89,15 +90,48 @@ export function bombSpot(sim: BreachSim, p: Player, known: Uint8Array): { x: num
   return at;
 }
 
-/** Is there a turret of somebody else close enough to hit them here? */
-export function underFire(sim: BreachSim, p: Player, known: Uint8Array): boolean {
-  const { w } = sim.cave, far = Math.ceil(sim.rules.turretRange), px = Math.floor(p.x), py = Math.floor(p.y);
-  for (let y = -far; y <= far; y++) for (let x = -far; x <= far; x++) {
-    const c = known[(py + y) * w + px + x] ?? 0;
-    if (isBuilt(c, "turret") && teamOf(c) !== p.team && Math.hypot(x, y) < sim.rules.turretRange) return true;
+interface Spot { x: number; y: number }
+/** Where a barricade helps against somebody who comes for them: in a tunnel, where it stops them, or in the open when it stops their arrows. */
+export function plug(sim: BreachSim, p: Player, foe: Player, known: Uint8Array): Spot | undefined {
+  const { w } = sim.cave, dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy), shut = (x: number, y: number) => !passable(known[Math.floor(y) * w + Math.floor(x)]);
+  for (let far = 0.9; far < Math.min(d - 0.8, 2.4); far += 0.2) {
+    const x = Math.floor(p.x + dx / d * far) + 0.5, y = Math.floor(p.y + dy / d * far) + 0.5, along = Math.abs(dx) > Math.abs(dy);
+    const narrow = along ? shut(x, y - 1) && shut(x, y + 1) : shut(x - 1, y) && shut(x + 1, y);
+    if ((narrow || (foe.bow && d > 3.2)) && !sim.whyNot(p, "barricade", x, y)) return { x, y };
   }
-  return false;
+  return undefined;
 }
-/** Do they stand in a barricade of their own? */
-export const inCover = (sim: BreachSim, p: Player, known: Uint8Array): boolean => { const c = known[Math.floor(p.y) * sim.cave.w + Math.floor(p.x)]; return isBuilt(c, "barricade") && teamOf(c) === p.team; };
-export const onFloor = (sim: BreachSim, p: Player, known: Uint8Array): boolean => known[Math.floor(p.y) * sim.cave.w + Math.floor(p.x)] === CELL.FLOOR;
+/** Where a barricade stops the closest turret or bow that has them in sight, right next to them. */
+export function shield(sim: BreachSim, p: Player, known: Uint8Array, foes: Player[]): Spot | undefined {
+  const { w } = sim.cave, R = sim.rules, dangers: (Spot & { d: number })[] = [];
+  known.forEach((c, i) => {
+    if (!isBuilt(c, "turret") || teamOf(c) === p.team) return;
+    const x = i % w + 0.5, y = Math.floor(i / w) + 0.5, d = Math.hypot(x - p.x, y - p.y);
+    if (d < R.turretRange && openLine(known, w, x, y, p.x, p.y, (k) => stopsTurret(k, teamOf(c)))) dangers.push({ x, y, d });
+  });
+  for (const o of foes) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (o.bow && d > 2.5 && d < R.arrowRange && sim.clear(p.x, p.y, o.x, o.y, known)) dangers.push({ x: o.x, y: o.y, d }); }
+  // One of them is not worth the time, unless they are hurt already.
+  if (dangers.length < 2 && p.hp > R.health * 0.6) return undefined;
+  for (const q of dangers.sort((a, b) => a.d - b.d)) for (const far of [0.9, 1.2, 1.5]) {
+    if (far > q.d - 0.6) break;
+    const x = Math.floor(p.x + (q.x - p.x) / q.d * far) + 0.5, y = Math.floor(p.y + (q.y - p.y) / q.d * far) + 0.5;
+    if (!sim.whyNot(p, "barricade", x, y)) return { x, y };
+  }
+  return undefined;
+}
+/** A place around here to hold out: next to the turrets of the clan, out of sight of whoever is after them, and not next to them. Returns the block, or -1. */
+export function shelter(sim: BreachSim, p: Player, known: Uint8Array, { cost }: Way, foes: Player[], around: Spot, reach: number): number {
+  const { w, h } = sim.cave, guns: Spot[] = [], close = foes.filter((o) => Math.hypot(o.x - around.x, o.y - around.y) < reach + 6);
+  known.forEach((c, i) => { if (isBuilt(c, "turret") && teamOf(c) === p.team) guns.push({ x: i % w + 0.5, y: Math.floor(i / w) + 0.5 }); });
+  const mates = [...sim.state.players.values()].filter((o) => o !== p && o.alive && o.inGame && o.team === p.team);
+  let top = -Infinity, at = -1;
+  for (let y = Math.max(0, Math.floor(around.y - reach)); y <= Math.min(h - 1, around.y + reach); y++) for (let x = Math.max(0, Math.floor(around.x - reach)); x <= Math.min(w - 1, around.x + reach); x++) {
+    const i = y * w + x, c = known[i], X = x + 0.5, Y = y + 0.5;
+    if (!(cost[i] < 16) || !passable(c) || c === CELL.HAZARD || (isBuilt(c, "spikes") && teamOf(c) !== p.team) || !isSafe(X, Y, w, h, sim.state.safe - 0.06)) continue;
+    let like = -cost[i] * 0.25 + Math.min(2, guns.filter((q) => Math.hypot(q.x - X, q.y - Y) < 3).length) * 1.5;
+    for (const o of close) { const d = Math.hypot(o.x - X, o.y - Y); like += Math.min(4, d) * 0.4 + (sim.clear(X, Y, o.x, o.y, known) ? 0 : o.bow ? 1.6 : 0.8); }
+    if (mates.some((o) => Math.hypot(o.x - X, o.y - Y) < 0.6)) like -= 1;
+    if (like > top) { top = like; at = i; }
+  }
+  return at;
+}

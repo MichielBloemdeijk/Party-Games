@@ -134,6 +134,16 @@ test("a ridden cart runs over an enemy, a barricade stops it, and a sword throws
   expect(ann.riding).toBe(false); expect(cart.s).toBeGreaterThan(5.9);
 });
 
+test("an empty cart rolls through a barricade of its own clan, and one with somebody in it stops there", () => {
+  const { sim, ann, cart, run, way, put, open, board } = match();
+  run(3); open(); (sim as any).set(sim.rails[1][5].i, built(1, "barricade"));
+  put(ann, cart.s); board(ann, "ann", -1);
+  for (let t = 0; t < 3 && ann.riding; t += DT) run(DT, { ann: way(ann, -1) });
+  expect(ann.riding).toBe(false); expect(cart.s).toBeGreaterThan(5.9);
+  run(1); cart.iron = 5; cart.home = true; run(3);
+  expect(cart.iron).toBe(0);
+});
+
 test("the preview and the forge keep turrets off your own rails but allow them on enemy rails", () => {
   const { sim, ann, bob, open, put, rails } = match(12, (c) => { c.goods.turret.wood = c.goods.turret.stone = c.goods.turret.iron = 0; });
   open();
