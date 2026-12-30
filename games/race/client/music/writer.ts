@@ -3,11 +3,11 @@ import type { Mood } from "../music.ts";
 // Writes out the music of a cup. A cup has one tune, and every track of that cup has a band of its own to play it: other instruments, another bass and other
 // drums. All of that is data, see day.ts. The tracks of a cup without a tune still share the old one, in music.ts.
 
-export type Drum = "kick" | "snare" | "hat" | "clap" | "shaker" | "brush" | "rim" | "tom" | "splash";
+export type Drum = "kick" | "snare" | "hat" | "clap" | "shaker" | "brush" | "rim" | "tom" | "splash" | "sleigh" | "conga" | "bongo" | "bubble";
 export type Voice = "lead" | "answer" | "pad" | "pluck" | "bass" | Drum;
 export interface Note { at: number; pitch: number; long: number; voice: Voice; loud: number; /** Its own instrument, instead of the one that belongs to the voice. */ by?: Sound; /** Cents away from the pitch where it begins, before it slides there. */ bend?: number }
-export interface Piece { notes: Note[]; length: number; /** Where it begins again. */ from: number; /** Drums begin from silence. In the old tune one now and then ticks: its gain is still 1 in the first sample. */ clean?: true }
-export const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
+export interface Piece { notes: Note[]; length: number; /** Where it begins again. */ from: number }
+export const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11] };
 
 /** One instrument: how loud every overtone is, how loud all of it is, how it starts, and whether it holds. */
 export interface Sound {
@@ -24,11 +24,11 @@ export interface Sound {
  * tune, `s` and `t` have a soft one. `f` is the end on the podium.
  */
 type Part = "o" | "a" | "b" | "c" | "r" | "q" | "s" | "t" | "f";
-/** Eight bars of eight eighths. A digit is a step of the scale (a to f go on after 9), a point holds what sounds, and a line is silence. */
-export interface Tune { o: string; a: string; b: string; /** The last bar when it comes back. */ close: string; /** Fills the holes of the tune. */ reply: string; /** The tune in the sprint to the flag. */ dash: string; /** Three bars. */ end: string; roots: { a: number[]; b: number[]; end: number[] } }
+/** Eight bars of eight eighths, or of six for a waltz. A digit is a step of the scale (a to f go on after 9), a point holds what sounds, and a line is silence. */
+export interface Tune { o: string; a: string; b: string; /** The last bar when it comes back. */ close: string; /** Fills the holes of the tune. */ reply: string; /** The tune in the sprint to the flag. */ dash: string; /** Three bars. */ end: string; roots: { a: number[]; b: number[]; end: number[] }; /** How many eighths a bar has, 8 when it does not say. */ bar?: number; /** Another order of the parts. */ form?: Partial<Record<Mood, Part[]>> }
 interface Sing { in: string; by: Sound; /** Of the tune, or a line of its own. */ play?: "reply" | "a" | "b"; octave: number; loud?: number }
 /**
- * Something that goes on underneath, in bars of sixteen sixteenths. For drums and strums a digit says how loud. For a bass it is the step above the root of the chord (7 is
+ * Something that goes on underneath, in bars of sixteen sixteenths (twelve for a waltz). For drums and strums a digit says how loud. For a bass it is the step above the root of the chord (7 is
  * the octave), and for picking the tone of the chord. Several bars take turns.
  */
 interface Layer { in: string; by: Sound | Drum; as?: "strum" | "pick" | "bass" | "hold"; play?: string; /** Only for the last bar of a part. */ last?: string; /** The lowest note that it may play. */ low?: number; loud?: number }
@@ -50,7 +50,7 @@ export const line = (s: string): [at: number, step: number, long: number][] => {
 export const clock = (half: number, swing: number) => (e: number): number => { const pair = Math.floor(e / 2), r = e - pair * 2; return (pair * 2 + (r < 1 ? r * 2 * swing : 2 * swing + (r - 1) * 2 * (1 - swing))) * half; };
 
 export function arrange(tune: Tune, band: Band, mood: Mood, bpm: number): Piece {
-  const fast = mood === "last" || mood === "sprint", race = fast || mood === "race", key = band.key + (fast ? 2 : 0), scale = SCALES[band.scale], time = clock(30 / (bpm * band.tempo), band.swing), level = band.level[race ? 1 : 0] * (mood === "end" ? 0.88 : 1), notes: Note[] = [];
+  const fast = mood === "last" || mood === "sprint", race = fast || mood === "race", key = band.key + (fast ? 2 : 0), scale = SCALES[band.scale], time = clock(30 / (bpm * band.tempo), band.swing), bar = tune.bar ?? 8, level = band.level[race ? 1 : 0] * (mood === "end" ? 0.88 : 1), notes: Note[] = [];
   const pitch = (step: number) => key + 12 * Math.floor(step / 7) + scale[((step % 7) + 7) % 7];
   /** The same note, in the octave that starts at `low`. */
   const near = (p: number, low: number) => low + ((((p - low) % 12) + 12) % 12);
@@ -70,13 +70,13 @@ export function arrange(tune: Tune, band: Band, mood: Mood, bpm: number): Piece 
     });
   };
   const play = (part: Part, from: number, roots: number[]) => roots.forEach((root, b) => {
-    const at = from + b * 8;
+    const at = from + b * bar;
     for (const l of band.layers) {
       if (!l.in.includes(part)) continue; const loud = l.loud ?? 1, bars = l.play?.split(" ") ?? [];
       const steps = line(l.last !== undefined && b === roots.length - 1 ? l.last : bars[b % bars.length] ?? "");
       if (typeof l.by === "string") { for (const [e, n] of steps) add(l.by, undefined, at + e / 2, 50, 0.5, (loud * n) / 9); continue; }
       const low = l.low ?? 57, by = l.by, tones = [0, 2, 4].map((n) => near(pitch(root + n), low)).sort((a, b) => a - b);
-      if (l.as === "hold") for (const p of tones) add("pad", by, at, p, 7.9, loud);
+      if (l.as === "hold") for (const p of tones) add("pad", by, at, p, bar - 0.1, loud);
       // A hand goes over the strings, down on the beat and up after it.
       else if (l.as === "strum") for (const [e, n, long] of steps) tones.forEach((p, i) => { add("pluck", by, at + e / 2, p, long / 2, (loud * n) / 9); notes.at(-1)!.at += 0.011 * (e % 4 === 2 ? 2 - i : i); });
       else if (l.as === "pick") for (const [e, n, long] of steps) add("pluck", by, at + e / 2, tones[n % 3] + 12 * Math.floor(n / 3), long / 2, loud * (e % 4 ? 0.75 : 1));
@@ -84,11 +84,11 @@ export function arrange(tune: Tune, band: Band, mood: Mood, bpm: number): Piece 
     }
   });
   const roots = { a: band.roots?.a ?? tune.roots.a, b: band.roots?.b ?? tune.roots.b, c: band.solo.roots };
-  const start = mood === "end" ? 32 : 0, form = FORM[mood];
+  const start = mood === "end" ? 4 * bar : 0, form = tune.form?.[mood] ?? FORM[mood];
   // The tune climbs to the top and stays there. Then a small round of it, for as long as people look.
   if (mood === "end") { play("f", 0, tune.roots.end); for (const s of band.sings) if (s.in.includes("f")) sing(tune.end, 0, s.by, s.play ? "answer" : "lead", s.octave, s.loud ?? 1); }
   form.forEach((part, f) => {
-    const at = start + f * 64, dash = mood === "sprint", kind = part === "b" || part === "t" ? "b" : part === "c" ? "c" : "a", back = part === "r" && !dash;
+    const at = start + f * 8 * bar, dash = mood === "sprint", kind = part === "b" || part === "t" ? "b" : part === "c" ? "c" : "a", back = part === "r" && !dash;
     play(part, at, back ? [...roots.a.slice(0, 7), 0] : roots[kind]);
     let first = true;
     for (const s of band.sings) {
@@ -97,5 +97,5 @@ export function arrange(tune: Tune, band: Band, mood: Mood, bpm: number): Piece 
       const words = s.play === "reply" ? (dash ? "" : tune.reply) : own; sing(words, at, s.by, first && race && part !== "o" ? "lead" : "answer", s.octave, s.loud ?? 1); first = false;
     }
   });
-  notes.sort((a, b) => a.at - b.at); return { notes, length: time(start + form.length * 64), from: time(start), clean: true };
+  notes.sort((a, b) => a.at - b.at); return { notes, length: time(start + form.length * 8 * bar), from: time(start) };
 }

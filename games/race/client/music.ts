@@ -4,6 +4,7 @@ import type { RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { lapsOf } from "./hud/times.ts";
 import { DAY, DAY_BANDS } from "./music/day.ts";
+import { WILD, WILD_BANDS } from "./music/wild.ts";
 import { arrange, clock, line, SCALES, type Band, type Drum, type Note, type Piece, type Sound, type Tune, type Voice } from "./music/writer.ts";
 
 // All music, written out as notes. A cup has a tune, and each of its tracks a band that plays it (see music/). The cups that have none yet share the old tune, and then
@@ -39,12 +40,13 @@ const TUNE = "4.47.64. 5.42..4- 3.35.42. 1.24..-- 4.47.89. 8.75..45 7.54.23. 4..
 const SPRINT = "4.47.89. 7.64..47 5.57.98. 7..4--42 4.78.97. 5.54.24. 47.89.87 7...----";
 const BPM: Record<Mood, number> = { calm: 100, lights: 100, race: 132, last: 150, sprint: 168, after: 100, end: 116 };
 
-/** The tracks with a tune of their cup. */
-const CUPS: Record<string, [Tune, Band]> = Object.fromEntries(Object.entries(DAY_BANDS).map(([track, band]) => [track, [DAY, band]]));
+/** What every track plays: the tune of its cup, or one of its own. */
+const all = (tune: Tune, bands: Record<string, Band>): Record<string, [Tune, Band]> => Object.fromEntries(Object.entries(bands).map(([track, band]) => [track, [tune, band]]));
+export const SONGS: Record<string, [Tune, Band]> = { ...all(DAY, DAY_BANDS), ...all(WILD, WILD_BANDS) };
 
 /** Writes out one piece. */
 export function write(track: string, mood: Mood): Piece {
-  const own = CUPS[track]; if (own) return arrange(own[0], own[1], mood, BPM[mood]);
+  const own = SONGS[track]; if (own) return arrange(own[0], own[1], mood, BPM[mood]);
   const W = WAYS[track] ?? WAYS.harbour, scale = SCALES[W.scale], half = 30 / BPM[mood], notes: Note[] = [], up = mood === "last" || mood === "sprint" ? 2 : 0, loud = mood === "race" || mood === "last" || mood === "sprint";
   const pitch = (step: number) => W.key + up + 12 * Math.floor(step / 7) + scale[((step % 7) + 7) % 7], time = clock(half, W.swing);
   const add = (voice: Voice, at: number, p: number, long: number, l = 1) => notes.push({ at: time(at), pitch: p, long: time(at + long) - time(at), voice, loud: l });
@@ -84,9 +86,11 @@ const BAND: Record<Exclude<Voice, Drum>, Sound> = {
 const NOISE: Partial<Record<Drum, { type: BiquadFilterType; at: number; q: number; gain: number; attack: number; long: number }>> = {
   hat: { type: "highpass", at: 7200, q: 0.6, gain: 0.032, attack: 0.002, long: 0.045 }, snare: { type: "bandpass", at: 1900, q: 0.6, gain: 0.17, attack: 0.002, long: 0.15 }, clap: { type: "bandpass", at: 1300, q: 1.1, gain: 0.22, attack: 0.002, long: 0.13 },
   shaker: { type: "bandpass", at: 6000, q: 0.8, gain: 0.03, attack: 0.022, long: 0.07 }, brush: { type: "bandpass", at: 3000, q: 0.5, gain: 0.07, attack: 0.008, long: 0.09 }, splash: { type: "highpass", at: 5200, q: 0.4, gain: 0.03, attack: 0.004, long: 1.1 },
+  sleigh: { type: "highpass", at: 8200, q: 1, gain: 0.02, attack: 0.006, long: 0.08 },
 };
 const FALL: Partial<Record<Drum, { from: number; to: number; gain: number; long: number }>> = {
   kick: { from: 150, to: 48, gain: 0.24, long: 0.2 }, snare: { from: 260, to: 170, gain: 0.07, long: 0.09 }, tom: { from: 170, to: 82, gain: 0.2, long: 0.22 }, rim: { from: 900, to: 620, gain: 0.05, long: 0.04 },
+  conga: { from: 230, to: 165, gain: 0.17, long: 0.2 }, bongo: { from: 420, to: 330, gain: 0.11, long: 0.11 }, bubble: { from: 380, to: 950, gain: 0.06, long: 0.1 },
 };
 /** Seconds that a piece waits, because a jingle or the lights go first. */
 const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, sprint: 0.16, after: 2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 1.5, lights: 0.8, race: 0.62, last: 0.7, sprint: 0.7, after: 1, end: 2.1 }, AHEAD = 0.25;
@@ -132,7 +136,7 @@ export class RaceMusic {
   }
 
   private strike(c: AudioContext, n: Note, at: number): void {
-    const out = this.out!.bus, g = c.createGain(), clean = this.piece?.clean; if (clean) g.gain.value = 0; g.gain.setValueAtTime(0, at); g.connect(out);
+    const out = this.out!.bus, g = c.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0, at); g.connect(out);
     const hiss = NOISE[n.voice as Drum], fall = FALL[n.voice as Drum];
     if (hiss) {
       const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = this.noise; f.type = hiss.type; f.frequency.value = hiss.at; f.Q.value = hiss.q; s.connect(f).connect(g);
@@ -142,7 +146,7 @@ export class RaceMusic {
       g.gain.exponentialRampToValueAtTime(0.0006, at + hiss.long); s.start(at, Math.random() * Math.max(0, 0.98 - hiss.long), hiss.long + 0.02); s.onended = () => g.disconnect();
     }
     if (fall) {
-      const o = c.createOscillator(), k = c.createGain(); if (clean) k.gain.value = 0; o.frequency.setValueAtTime(fall.from, at); o.frequency.exponentialRampToValueAtTime(fall.to, at + 0.07); k.gain.setValueAtTime(fall.gain * n.loud, at); k.gain.exponentialRampToValueAtTime(0.0008, at + fall.long); o.connect(k).connect(out); o.start(at); o.stop(at + 0.24); o.onended = () => { k.disconnect(); if (!hiss) g.disconnect(); };
+      const o = c.createOscillator(), k = c.createGain(); k.gain.value = 0; o.frequency.setValueAtTime(fall.from, at); o.frequency.exponentialRampToValueAtTime(fall.to, at + 0.07); k.gain.setValueAtTime(fall.gain * n.loud, at); k.gain.exponentialRampToValueAtTime(0.0008, at + fall.long); o.connect(k).connect(out); o.start(at); o.stop(at + 0.24); o.onended = () => { k.disconnect(); if (!hiss) g.disconnect(); };
     }
     if (hiss || fall) return;
     const v = n.by ?? BAND[n.voice as keyof typeof BAND], end = at + n.long, peak = v.gain * n.loud, a = Math.min(v.attack, n.long * 0.4); let w = this.waves.get(v); if (!w) this.waves.set(v, (w = c.createPeriodicWave(new Float32Array(v.tones.length + 1), new Float32Array([0, ...v.tones]))));

@@ -1,4 +1,5 @@
-import type { Band, Sound, Tune } from "./writer.ts";
+import { BELL, DRIVE, DROPS, FLUTE, HAZE, HORN, KEYS, MANDOLIN, MUTED, NEON, NYLON, REED, ROUND, SPARK, STEEL, TWANG, UPRIGHT, WARM, WHISTLE } from "./sounds.ts";
+import type { Band, Tune } from "./writer.ts";
 
 // The One Day Cup. The tune falls down three steps, leaps up to the fifth and hangs there over the bar line. It is asked again higher, and the third time it goes on to the top.
 export const DAY: Tune = {
@@ -10,27 +11,6 @@ export const DAY: Tune = {
   end: "9..87.b. ..cdb.d. e.......",
   roots: { a: [0, 4, 5, 3, 0, 4, 3, 4], b: [3, 4, 2, 5, 3, 4, 1, 4], end: [0, 4, 0] },
 };
-
-// Instruments.
-const HORN: Sound = { tones: [1, 0.62, 0.42, 0.2, 0.1, 0.05], gain: 0.041, attack: 0.022, hold: true, wide: 5, vibrato: 9, slide: -60 };
-const FLUTE: Sound = { tones: [1, 0.22, 0.07, 0.02], gain: 0.054, attack: 0.03, hold: true, vibrato: 12 };
-const BELL: Sound = { tones: [1, 0, 0.05, 0.28, 0, 0, 0, 0.05], gain: 0.078, attack: 0.003, ring: 0.7 };
-const DROPS: Sound = { tones: [1, 0.08, 0.16], gain: 0.03, attack: 0.004, ring: 0.2 };
-const WARM: Sound = { tones: [1, 0.35, 0.16, 0.08], gain: 0.011, attack: 0.16, hold: true, wide: 5 };
-const ROUND: Sound = { tones: [1, 0.6, 0.3, 0.14], gain: 0.105, attack: 0.008 };
-const MANDOLIN: Sound = { tones: [1, 0.7, 0.45, 0.3, 0.16, 0.1], gain: 0.1, attack: 0.003, ring: 0.2, bite: [3800, 1100], tremolo: true };
-const NYLON: Sound = { tones: [1, 0.55, 0.25, 0.12, 0.05], gain: 0.085, attack: 0.004, ring: 0.6, bite: [2600, 600] };
-const REED: Sound = { tones: [1, 0.3, 0.4, 0.12, 0.12], gain: 0.032, attack: 0.05, hold: true, wide: 6 };
-const UPRIGHT: Sound = { tones: [1, 0.55, 0.18, 0.06], gain: 0.12, attack: 0.01, slide: -40 };
-const TWANG: Sound = { tones: [1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12], gain: 0.088, attack: 0.003, ring: 0.75, bite: [3000, 700], slide: -90, vibrato: 14 };
-const MUTED: Sound = { tones: [1, 0.7, 0.4, 0.2], gain: 0.075, attack: 0.003, ring: 0.16, bite: [1800, 400] };
-const WHISTLE: Sound = { tones: [1, 0.05, 0.015], gain: 0.046, attack: 0.04, hold: true, vibrato: 22, slide: -160 };
-const STEEL: Sound = { tones: [1, 0.5, 0.4, 0.25, 0.12], gain: 0.046, attack: 0.003, ring: 0.3, bite: [2800, 900] };
-const NEON: Sound = { tones: [1, 0.42, 0.24, 0.1, 0.05], gain: 0.043, attack: 0.02, hold: true, wide: 9, vibrato: 11, glide: true };
-const KEYS: Sound = { tones: [1, 0.3, 0.02, 0.1], gain: 0.068, attack: 0.005, ring: 0.8 };
-const SPARK: Sound = { tones: [1, 0.3, 0.02, 0.1], gain: 0.028, attack: 0.005, ring: 0.3 };
-const HAZE: Sound = { tones: [1, 0.5, 0.25, 0.12, 0.06], gain: 0.0115, attack: 0.3, hold: true, wide: 10 };
-const DRIVE: Sound = { tones: [1, 0.8, 0.5, 0.3, 0.16], gain: 0.17, attack: 0.005, bite: [1900, 420] };
 
 export const DAY_BANDS: Record<string, Band> = {
   // Six in the morning: a horn over a wide chord, bells that sparkle on the wet runway, and a bass in steady steps.
