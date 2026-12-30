@@ -7,6 +7,7 @@ import { nearest } from "../../track.ts";
 import { CRATERS, SKY } from "../../tracks/moon.ts";
 import { Canvases, earth, Glow, milkyWay, Plywood, ridges } from "./moonpaint.ts";
 import { Kit, lamplit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { filmFloor } from "./moonfloor.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { dot, paper, plain, poly, signs, type Cell } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -137,6 +138,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; { const land = yield* landOf({ xs: lines(-324, 396, 8, 60), zs: [SKY, ...lines(18, 394, 8, 0)], high, color, style: 1, light: y.light, edge: { deep: 5, color: WOOD[0], cap: WOOD[1] } }); for (const m of land) m.material = moonMaterial(); y.extra.push(...land); }
   const glow = software ? null : new Glow();
   yield* stars(y); yield* shed(y); yield; lights(y, inside, lip, glow);
+  if (!software) { const lamps: V3[] = []; for (let s = inside + 16; s < lip - 26; s += 25) { const q = y.at(s, 0); lamps.push([q.x, q.y + 12.5, q.z]); } y.extra.push(filmFloor(t, y.moving, lamps)); }
 
   // Along the road on the Moon.
   yield; for (let s = 16, n = 0; s < L; s += 44, n++) { if (s > inside - 34 && s < lip + 70) continue; y.post(s, n % 2 ? 1 : -1, "#dfeaff", { pole: "#aab0c6", power: 1, reach: 17 }); }
