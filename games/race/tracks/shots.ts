@@ -14,14 +14,19 @@ const MOST = 150_000;
 
 interface Cost { calls: number; triangles: number }
 interface Place { name: string; path: number; s: number }
-interface Rig { places(count: number): Place[]; go(p: Place): void; above(): void; cost(): Cost; build(id: string): Promise<number[]> }
+/** In ms, the one in the middle of many pictures: what our own code takes, what the graphics chip takes (null where the browser won't say), and the time between two pictures. */
+interface Time { code: number; chip: number | null; gap: number }
+interface Rig { time(): Time; places(count: number): Place[]; go(p: Place): void; above(): void; cost(): Cost; build(id: string): Promise<number[]> }
 
 /** Runs in the page. The match goes on behind it: only what is drawn is about one car that stands where we want it, and that looks as if it drives. */
 const RIG = `(() => {
   const { view } = window.race, draw = view.update.bind(view), render = view.studio.render.bind(view.studio), info = view.renderer.info;
   let at = null, high = false, cost = { calls: 0, triangles: 0 };
+  const gl = view.renderer.getContext(), timer = gl.getExtension("EXT_disjoint_timer_query_webgl2"), middle = (a) => (a.length ? Math.round(a.sort((x, y) => x - y)[a.length >> 1] * 100) / 100 : null);
+  let code = [], chip = [], gap = [], asked = [], last = 0;
   const TOP = 46, near = (p, s) => Math.max(0, Math.min(p.n - 1, Math.round(s / p.step)));
-  view.update = (state, content, list, dt) => {
+  view.update = (...all) => { const from = performance.now(); if (last) gap.push(from - last); last = from; show(...all); code.push(performance.now() - from); };
+  const show = (state, content, list, dt) => {
     const mine = list.find((o) => o.mine); if (!at || !mine) return draw(state, content, list, dt, false);
     const t = view.track, path = t.paths[at.path], i = near(path, at.s), a = path.a[i], slope = path.hole[i] ? 0 : (path.z[Math.min(path.n - 1, i + 1)] - path.z[Math.max(0, i - 1)]) / (2 * path.step);
     const now = { x: path.x[i], y: path.y[i], z: path.z[i], aim: a, vx: Math.cos(a) * TOP, vy: Math.sin(a) * TOP, path: at.path, s: at.s, lat: 0, yaw: 0, air: 0, back: 0, spin: 0, drift: 0, time: 0, boosting: false, kick: 0, lost: 0 };
@@ -37,7 +42,10 @@ const RIG = `(() => {
       if (fog) { fog.near = 1e5; fog.far = 2e5; } cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     }
     // The film draws a picture in several rounds, shadows included, and this counts all of them.
+    let q = null; if (timer && asked.length < 8) { q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); }
     info.autoReset = false; info.reset(); render(dt);
+    if (q) { gl.endQuery(timer.TIME_ELAPSED_EXT); asked.push(q); }
+    while (asked.length && gl.getQueryParameter(asked[0], gl.QUERY_RESULT_AVAILABLE)) { const a = asked.shift(); if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) chip.push(gl.getQueryParameter(a, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(a); }
     // The shadows are not drawn again in every picture, so the dearest one since the car came here counts.
     if (info.render.triangles > cost.triangles) cost = { calls: info.render.calls, triangles: info.render.triangles };
   };
@@ -47,7 +55,8 @@ const RIG = `(() => {
       t.paths.slice(1).forEach((p, n) => { for (const part of [0.12, 0.5, 0.85]) all.push({ name: "cut" + (n + 1), path: n + 1, s: p.length * part }); });
       return all;
     },
-    go: (p) => { high = false; at = p; cost = { calls: 0, triangles: 0 }; view.chase.cut(); },
+    time: () => ({ code: middle(code), chip: middle(chip), gap: middle(gap) }),
+    go: (p) => { high = false; at = p; code = []; chip = []; gap = []; cost = { calls: 0, triangles: 0 }; view.chase.cut(); },
     above: () => { high = true; },
     cost: () => cost,
     // On the processor only, all at once. The first time also makes what all places share.
@@ -90,12 +99,18 @@ try {
       costs.push({ at: name, ...await page.evaluate(() => (window as unknown as Window_).rig.cost()) });
       if (graphics === "max") await page.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 88 });
     }
+    // How long a picture takes with the processor four times slower. That does not slow down the graphics chip.
+    const slow = await context.newCDPSession(page), times: (Time & { at: number })[] = [];
+    await slow.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    for (const i of [1, 4, 7, 10]) { const p = places[Math.floor((i / 14) * COUNT)]; await page.evaluate((o) => (window as unknown as Window_).rig.go(o), p); await frames(page, 150); times.push({ at: Math.round(p.s), ...await page.evaluate(() => (window as unknown as Window_).rig.time()) }); }
+    await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     // Low gets a few pictures too, because it has other materials.
     if (graphics === "low") for (const p of [places[0], places[Math.floor(COUNT / 2)]]) { await page.evaluate((o) => (window as unknown as Window_).rig.go(o), p); await frames(page, 24); await page.screenshot({ path: `${out}/low-${Math.round(p.s)}m.jpg`, type: "jpeg", quality: 88 }); }
     await page.evaluate(() => (window as unknown as Window_).rig.above()); await frames(page, 8); await page.screenshot({ path: `${out}/${graphics === "low" ? "low-" : ""}above.jpg`, type: "jpeg", quality: 88 });
     const build = (await page.evaluate((t) => (window as unknown as Window_).rig.build(t), id)).map(Math.round), sum = (k: "calls" | "triangles") => Math.round(costs.reduce((a, c) => a + c[k], 0) / costs.length), most = (k: "calls" | "triangles") => costs.reduce((a, c) => (c[k] > a[k] ? c : a));
-    numbers[graphics] = { calls: { average: sum("calls"), most: most("calls").calls, at: most("calls").at }, triangles: { average: sum("triangles"), most: most("triangles").triangles, at: most("triangles").at }, build, places: costs, errors: [...new Set(wrong)] };
+    numbers[graphics] = { calls: { average: sum("calls"), most: most("calls").calls, at: most("calls").at }, triangles: { average: sum("triangles"), most: most("triangles").triangles, at: most("triangles").at }, build, times, places: costs, errors: [...new Set(wrong)] };
     console.log(`${id}, ${graphics}: draw calls ${sum("calls")} on average, ${most("calls").calls} at most (${most("calls").at}). Triangles ${(sum("triangles") / 1000).toFixed(0)}k on average, ${(most("triangles").triangles / 1000).toFixed(0)}k at most (${most("triangles").at}). Build ${build.join(", ")} ms`);
+    console.log(`  With the processor 4 times slower: ${times.map((t) => `${t.at}m code ${t.code} ms, chip ${t.chip ?? "?"} ms, a picture every ${t.gap} ms`).join("; ")}`);
     for (const e of new Set(wrong)) console.log(`  ! ${e}`);
     if (wrong.length) process.exitCode = 1;
     // Whoever comes in during a match only watches, so the next page needs an empty lobby.

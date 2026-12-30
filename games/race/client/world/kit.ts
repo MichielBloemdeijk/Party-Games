@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { software, solid } from "../../../../core/client/device.ts";
-import { patch } from "../../../../core/client/shade.ts";
+import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { paper, type Cell } from "./paper.ts";
 
 // Everything along the road that stands still goes into a few large shapes, one for each piece of the world, so that what is behind you costs
@@ -11,7 +11,7 @@ export type RGB = readonly [number, number, number];
 export type V3 = readonly [number, number, number];
 interface Lit { x: number; y: number; z: number; c: RGB; reach: number }
 /** How a piece looks: a colour, how much it gives light itself, and how dark its foot is. */
-export interface Paint { color: string; /** 1 is a lit window, 2 and more glows. */ glow?: number; foot?: number; /** Part of the picture with boards. */ cell?: Cell }
+export interface Paint { color: string; /** 1 is a lit window, 2 and more glows. */ glow?: number; foot?: number; /** Part of the picture with boards. */ cell?: Cell; /** Only for balls: the colour where the sun falls on it. */ sun?: string }
 
 /** Work in small steps: it stops after each of them, so that a world can be built while the last one is still on the screen. */
 export type Steps<T = void> = Generator<void, T, void>;
@@ -61,6 +61,11 @@ export const lamplit = <M extends THREE.Material>(m: M): M => patch(m, { key: "l
 let one: THREE.Material | null = null;
 export const kitMaterial = (): THREE.Material => (one ??= lamplit(solid({ vertexColors: true, map: paper().texture, roughness: 0.72 })));
 
+let grained: THREE.Material | null = null;
+/** The same, with soft spots of light and dark and of warm and cool in every colour, as if it was painted by hand. The spots are measured in the world, so they never stretch. On Low it is the same as the other. */
+const grainMaterial = (): THREE.Material => (grained ??= patch(lamplit(solid({ vertexColors: true, map: paper().texture, roughness: 0.8 })), { key: "grain", uniforms: { noise: noiseUniform }, head: "varying vec3 vSpot; uniform sampler2D noise;", vertex: "vSpot = (modelMatrix * vec4(transformed, 1.)).xyz;",
+  color: "float a = texture2D(noise, vSpot.xz * .031 + vSpot.y * vec2(.043, .027)).r, b = texture2D(noise, vec2(vSpot.x + vSpot.z * .7, vSpot.y * 1.3) * .17).g; diffuseColor.rgb *= (.62 + .4 * a + .36 * b) * mix(vec3(.93, 1.02, 1.05), vec3(1.07, 1., .9), smoothstep(.3, .7, a));" }));
+
 /** Builds shapes. `put` says where, and everything after it is measured from there: x along, y up, z to the right. */
 export class Kit {
   private bags = new Map<number, [Bag, Bag]>(); private bag = new Bag(); private big = this.bag; private fine: Bag | null = null;
@@ -69,6 +74,7 @@ export class Kit {
   /** Everything into one shape, for things that move. */
   private single: boolean;
   /** Do thin things throw a shadow? Only where there is sun. */ thinShadow = false;
+  /** Colours that look painted instead of flat, for a whole kit. */ grain = false;
   constructor(light = new Light(), single = false) { this.light = light; this.single = single; }
 
   put(x: number, y: number, z: number, turn = 0, size = 1): this {
@@ -124,8 +130,8 @@ export class Kit {
   pole(x: number, y: number, z: number, r: number, h: number, q: Paint, sides = 6, r2 = r): void { this.round(x, y, z, [[r, 0], [r2, h]], sides, q); }
   /** A ball of a few flat sides, for leaves, balloons and lamps. */
   ball(x: number, y: number, z: number, r: number, q: Paint, high = 1, detail = 1, under = 0.62): void {
-    const g = ball(software && r * this.k < 1.2 ? 0 : detail), col = rgb(q.color), glow = q.glow ?? 0, [u, v] = paper().blank; this.thin(q.glow ? r * 3 : r * 1.2); const first = this.bag.n;
-    for (let i = 0; i < g.at.length; i += 3) { const [a, b, c] = [g.at[i], g.at[i + 1], g.at[i + 2]]; this.p(x + a * r, y + b * r * high, z + c * r, a, b, c, col, under + (1 - under) * (b * 0.5 + 0.5), u, v, glow); }
+    const g = ball(software && r * this.k < 1.2 ? 0 : detail), col = rgb(q.color), sun = q.sun === undefined ? null : rgb(q.sun), glow = q.glow ?? 0, [u, v] = paper().blank; this.thin(q.glow ? r * 3 : r * 1.2); const first = this.bag.n;
+    for (let i = 0; i < g.at.length; i += 3) { const [a, b, c] = [g.at[i], g.at[i + 1], g.at[i + 2]], t = sun ? Math.max(0, b * 0.75 + 0.25) ** 1.5 : 0; this.p(x + a * r, y + b * r * high, z + c * r, a, b, c, sun ? [col[0] + (sun[0] - col[0]) * t, col[1] + (sun[1] - col[1]) * t, col[2] + (sun[2] - col[2]) * t] : col, under + (1 - under) * (b * 0.5 + 0.5), u, v, glow); }
     for (const i of g.index) this.bag.index.push(first + i); this.bag = this.big;
   }
   /** A board with a picture that looks towards +z. */
@@ -142,7 +148,7 @@ export class Kit {
   /** The shapes, one for each piece of the world. */
   meshes(shadow = true): THREE.Object3D[] { const g = this.pieces(shadow); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
   *pieces(shadow = true): Steps<THREE.Object3D[]> {
-    const out: THREE.Object3D[] = [], make = (b: Bag) => { const m = new THREE.Mesh(b.shape(this.light), kitMaterial()); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; return m; };
+    const out: THREE.Object3D[] = [], make = (b: Bag) => { const m = new THREE.Mesh(b.shape(this.light), this.grain ? grainMaterial() : kitMaterial()); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; return m; };
     if (this.single) { if (this.bag.n) out.push(make(this.bag)); return out; }
     for (const [big, fine] of this.bags.values()) {
       yield; if (big.n) out.push(make(big)); if (!fine.n) continue; yield;
