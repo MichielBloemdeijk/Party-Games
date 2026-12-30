@@ -532,6 +532,12 @@ inOrder("a sideways guest can see everyone above the ready and host controls", a
     await page.getByRole("button", { name: "For the host" }).tap();
     await page.locator("#menu .hosting").waitFor();
     expect(await page.getByRole("button", { name: "One more bot" }).count()).toBe(0);
+    const expert = page.getByRole("button", { name: "Expert bots", exact: true });
+    expect(await expert.getAttribute("aria-pressed")).toBe("false");
+    for (const value of ["true", "false"]) {
+      await expert.tap();
+      await expect.poll(() => expert.getAttribute("aria-pressed")).toBe(value);
+    }
     expect(errors).toEqual([]);
   } finally {
     await phone.close();

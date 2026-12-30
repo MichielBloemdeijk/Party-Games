@@ -350,13 +350,20 @@ const timerLabel = el("span"), timerHint = el("p", { className: "note2", id: "ti
 const timerSwitch = el("button", { className: "switch", ariaLabel: "Turn timer", onclick: () =>
   session?.console.edit({ op: "set", group: "world", id: "main", key: "turnTimer", value: !content!.world.main.turnTimer }) }, timerLabel, el("i"));
 timerSwitch.setAttribute("aria-describedby", timerHint.id);
+const expertLabel = el("span"), expertHint = el("p", { className: "note2", id: "expert-hint" },
+  battle ? "Bots plan attacks and defend their planets. The same ships and rules for everyone."
+    : "Bots plan purchases, guard planets and fight smarter in the Last Battle. Minigames keep their own difficulty.");
+const expertSwitch = el("button", { className: "switch", ariaLabel: "Expert bots", onclick: () =>
+  session?.console.edit({ op: "set", group: "world", id: "main", key: "expert", value: !content!.world.main.expert }) }, expertLabel, el("i"));
+expertSwitch.setAttribute("aria-describedby", expertHint.id);
+const difficulty = el("div", {}, expertSwitch, expertHint);
 const gamesWindow = session && !battle ? new GamesWindow((key, value) => session.console.edit({ op: "set", group: "world", id: "main", key, value }), (changes, own) => {
   for (const [key, value] of Object.entries(changes)) session.console.edit({ op: "set", group: "modes", id: "own", key, value });
   if (!own) { played = "own"; session.console.match({ mode: "own" }); }
 }) : null;
 /** The war that was chosen last. Whoever picks their own one gets the window to set it up. */
 let played = "";
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", minutes: battle ? undefined : (m: Content["modes"][string]) => minutesOf(m, content!.world.main.bigGames), help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [] : [el("div", {}, timerSwitch, timerHint), el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint)], map: levelMap as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", minutes: battle ? undefined : (m: Content["modes"][string]) => minutesOf(m, content!.world.main.bigGames), help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [difficulty] : [el("div", {}, timerSwitch, timerHint), el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint), difficulty], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -485,10 +492,13 @@ function explain(eco: boolean, pairs: boolean, tech = eco, leaders = eco): HelpP
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const { turnTimer, choose, think, without, bigGames } = c.world.main, mode = c.modes[state.mode], turns = Number(mode?.turns ?? 6), tech = eco && !!mode?.tech, leaders = eco && !!mode?.leaders;
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think, without, bigGames, mode]);
+  const { expert, turnTimer, choose, think, without, bigGames } = c.world.main, mode = c.modes[state.mode], turns = Number(mode?.turns ?? 6), tech = eco && !!mode?.tech, leaders = eco && !!mode?.leaders;
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, expert, turnTimer, choose, think, without, bigGames, mode]);
   if (key === menuKey) return;
   menuKey = key;
+  expertSwitch.classList.toggle("on", expert);
+  expertSwitch.setAttribute("aria-pressed", String(expert));
+  setText(expertLabel, expert ? "Expert bots on" : "Expert bots off");
   if (!battle) {
     if (mode) gamesWindow?.update({ without, bigGames, turns }, { setup: mode, id: state.mode, name: mode.name, lobby });
     if (lobby && self.host && played && played !== state.mode && state.mode === "own") gamesWindow?.open();
