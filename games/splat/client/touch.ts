@@ -1,6 +1,6 @@
 import type { Heli, Player } from "../schema.ts";
 import { ABILITY_NAMES, abilityOf } from "../abilities.ts";
-import { classFor } from "../goals.ts";
+import { classFor, refills } from "../goals.ts";
 import { RIDE } from "../move.ts";
 import { HELD, REWARD_NAMES, canExitHeli, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
@@ -112,11 +112,12 @@ export class Touch {
     // The thumb can start anywhere on the left. Keep the indicator clear of the buttons.
     const travel = 28;
     knob.style.translate = m ? `${(m.x / d) * travel}px ${(m.y / d) * travel}px` : "";
-    const size = w?.magazine ? magazineOf(self, w, second, content.streaks.main) : 0;
+    const size = w?.magazine ? magazineOf(self, w, second, content.streaks.main) : 0, canReload = !!size && refills(content, self);
     this.show("a", size ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", size ? self.a.ammo / size : 1);
     this.buttons.a.classList.toggle("low", !!size && self.a.ammo <= size / 4);
-    this.buttons.reload.hidden = !size;
-    this.buttons.reload.classList.toggle("needed", !!size && self.a.reload <= 0 && self.a.ammo <= size / 4);
+    this.buttons.reload.hidden = !canReload;
+    this.buttons.reload.classList.toggle("needed", canReload && self.a.reload <= 0 && self.a.ammo <= size / 4);
+    this.buttons.dash.classList.toggle("needed", !!size && !canReload && !self.a.ammo && self.dashCd <= 0);
     this.show("b", second ? second.name.split(" ").pop()! : "", second && !self.extra ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
     this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
