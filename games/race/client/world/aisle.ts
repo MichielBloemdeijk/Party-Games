@@ -8,7 +8,7 @@ import { dot, fill, paper, plain, poly, signs, words, type Cell, type Draw } fro
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import { room, sock, string } from "./shapes.ts";
-import { bigTrolley, doughnut, HALL, iceCave, LAMPS, melon, neon, shopFloor, shopRoad, shopWalls, type Ring } from "./nightshop.ts";
+import { bigTrolley, doughnut, HALL, iceCave, LAMPS, melon, neon, receipt, shopFloor, shopRoad, shopWalls, type Ring } from "./nightshop.ts";
 import { dice } from "../../../../core/client/nature.ts";
 
 // A supermarket after closing time, seen by somebody of ten centimetres: trolleys as high as houses, hills of oranges, shelves up to the ceiling with a
@@ -173,7 +173,8 @@ function* night(y: Yard): Steps<[Ring, Ring]> {
   { const q = y.at((OVER.trolley[0] + OVER.trolley[1]) / 2, 0); bigTrolley(y.kit, q.x, q.y, q.z, q.turn); yield; shopping(y.kit); y.light.add(q.x, q.y + 12, q.z, "#ffd9a0", 1.4, 26); } yield;
   for (const [x, z, size, c] of [[-268, -124, 1.3, 0], [-300, -140, 1.6, 1], [-366, -88, 1.7, 2], [-366, -30, 1.5, 0], [-364, 10, 1.7, 1], [-286, -36, 1.2, 2], [-262, -30, 0.95, 1]] as const) cake(y, x, z, size, c);
   const face = (s: number, up: number) => { const q = y.at(s, 0, up); return { x: q.x, y: q.y, z: q.z, turn: q.turn + Math.PI / 2 }; };
-  neon(y, [{ text: "JUICY CORNER", color: "#ff4a6a", ...face(286, 47), wide: 74 }, { text: "BREAD AHEAD", color: "#ff8a2a", x: X0 + 3, y: 42, z: -60, turn: -Math.PI / 2, wide: 120 }, { text: "BRRR!", color: "#4aa8ff", ...face(1163, 24), wide: 46 }, { text: "PAY HERE", color: "#b06aff", ...face(1932, 32), wide: 56 }]);
+  neon(y, [{ text: "JUICY CORNER", color: "#ff4a6a", ...face(286, 47), wide: 74 }, { text: "BREAD AHEAD", color: "#ff8a2a", x: X0 + 3, y: 42, z: -60, turn: -Math.PI / 2, wide: 120 }, { text: "BRRR!", color: "#4aa8ff", ...face(1163, 24), wide: 46 }]);
+  receipt(y, -122, 4, 50, 23, 71);
   const parts = { wood: 236, tiles: metres(y, 262, -246), toys: metres(y, -82, -223), ice: 1164, wet: 1326, waffle: 1662, belt: metres(y, -232, 0), end: metres(y, -104, 0), length: y.main.length }; y.extra.push(shopRoad(y, parts, M, N)); return [M, N];
 }
 /** What lies in the large trolley. The frame of the kit is still that of the trolley. */
@@ -337,11 +338,11 @@ function tills(y: Yard, b: Boards): void {
   k.put(-188, FLOOR, 4); k.box(0, 12.4, 0, 1.5, 1.2, 50, { color: "#f4f8fb" }, { under: true }); for (const z of [-21, 24]) k.box(0, 0, z, 1.5, 12.6, 1.5, { color: "#8fa6b8" }); for (const z of [-8, 5.6]) k.pole(0, 2.4, z, 0.4, 10.2, { color: "#8fa6b8" });
   for (const [n, path] of [[0, 2], [1, 3], [2, 0]] as const) { const q = over(path, -188), color = n === 2 ? RED : "#2fe07a"; k.put(-188, FLOOR, q.z); k.box(0, 7.4, 0, 1.2, 5.6, 6.6, { color: "#ffffff", foot: 1 }, { under: true }); for (const e of [-1, 1]) k.quad([e * 0.64, 7.7, -e * -3], [e * 0.64, 7.7, -e * 3], [e * 0.64, 12.7, -e * 3], [e * 0.64, 12.7, -e * -3], { color: "#ffffff", cell: part(b.tills, n), glow: 1 }); k.ball(0, 15.2, 0, 1.7, { color, glow: 3.2 }); y.lamp(-189.5, 15, q.z, color, { size: 6, power: 1.8, reach: 26, bright: 0.7, floor: 0 });
     for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const x = -186 + i * 7, w = over(path, x), half = path ? 4.4 : 5.4; k.put(x, FLOOR, w.z + e * half); if (y.free(x, w.z + e * (half + 0.6)) > -0.6) k.box(0, 1.1, 0, 3.6, 0.22, 0.22, { color, glow: 2.6 }); } }
-  y.arch(2112, b.bag, { high: 8, tall: 2.6, color: "#8fa6b8", lamp: RED, glow: 1 }); hang(k, -226, 17, 27, Math.PI / 2, 34, 8.5, b.till, 0.9);
+  y.arch(2112, b.bag, { high: 8, tall: 2.6, color: "#8fa6b8", lamp: RED, glow: 1 }); if (software) hang(k, -226, 17, 27, Math.PI / 2, 34, 8.5, b.till, 0.9);
   // Shopping on the belts, one shape for all of them.
   if (belts.length) { const q = new Kit(y.light, true); q.put(0, 0, 0); belts.forEach((t, n) => { for (let i = 0; i < 4; i++) { const x = t.x - 15 + i * 8, h = FLOOR + 3.05; if (i % 3 === 0) tin(q, x, h, t.z, "#d8323f", 0.6, false); else if (i % 3 === 1) q.box(x, h, t.z, 1.6, 2.6, 0.9, { color: ["#ff8a1f", "#7a3fd0", "#1f9e6a", "#e8323f"][n] }); else q.ball(x, h + 0.9, t.z, 0.9, { color: "#ffe14a" }); } }); const m = q.whole(false); y.extra.push(m); y.moving.push((t) => { m.position.x = (t * 1.6) % 8; }); }
   for (let i = 0; i < 40; i++) { const x = -250 + i * 3.7 + rnd() * 1.4, z = 31.5 + (i % 2) * 2.4 + rnd(); if (y.free(x, z) > 0.8) y.people.add(x, FLOOR, z, 1 + rnd() * 0.25, { close: i % 2 === 0, flag: rnd() < 0.1 }); }
-  string(k, [-196, 21, -24], [-128, 21, 30], 3, [RED, YELLOW, "#2ec4c6"], 3, 0.4);
+  if (software) string(k, [-196, 21, -24], [-128, 21, 30], 3, [RED, YELLOW, "#2ec4c6"], 3, 0.4);
 }
 
 /** Where the lamps hang that moths come to. */
