@@ -47,6 +47,10 @@ const shore = (x: number, z: number): number => { const wild = 7 * Math.sin(x * 
 /** The parts of the lap that are the roofs of houses. */
 const ROOFS: [number, number, number][] = [[0, 1052, 1070], [0, 1079, 1270], [0, 1279, 1504], [0, 1518, 1531], [1, 0, 115], [1, 124, 262]];
 const FLOORS = 9;
+/** Blue domes beside the roofs: where along the lap, which side, how wide, and how far above the road they start. */
+const DOMES: [number, number, number, number][] = [[1094, -1, 4.6, 0.6], [1108, -1, 3, -0.6], [1228, 1, 4.4, 0.2], [1296, 1, 5.2, 0.8], [1312, 1, 3.2, -0.4], [1428, -1, 4.8, 0.6], [1444, -1, 3.2, 0]];
+/** Mills: x, z, size and which way they look. Those by the fish steps are not there on Low. */
+const MILLS: [number, number, number, number][] = [[-452, 2, 1.15, 0.5], [-428, 15, 1, 0.2], [-478, -16, 1, 0.9], ...(software ? [] : [[-138, 236, 1, 2.6], [-141, 262, 1.15, 2.9]] as [number, number, number, number][])];
 
 function shapeOf(t: Track): (x: number, z: number) => number {
   const at: [number, number, number, number][] = []; t.paths.forEach((p, n) => { for (let i = 0; i < p.n; i += 2) { const s = i * p.step, roof = n > 0 || (s > 1062 && s < 1512), wide = p.half[i] + Math.max(p.left[i], p.right[i]); at.push([p.x[i], p.y[i], roof ? (n ? 21 : s < 1275 ? 22.5 : 18.5) - FLOORS : Math.min(p.z[i], p.z[(i + 1) % p.n], p.z[(i + p.n - 1) % p.n]) - Math.abs(p.tilt[i]) * wide, wide]); } });
@@ -110,7 +114,7 @@ function house(k: Kit, rnd: () => number, x: number, y: number, z: number, turn:
   k.put(x, y, z, turn); k.soft = o.near && extra() < 0.6 ? 0.3 : 0; k.box(0, foot, 0, w, h - foot, d, wall, { top: { color: terrace ? "#dcae7c" : kind >= 0.36 && extra() < 0.4 ? "#c8663c" : "#efdcc0" } }); k.soft = 0;
   if (terrace) rooftop(k, w, h, d, extra);
   if (kind < 0.2) k.box(0, h, 0, w + 0.7, 1.7, d + 0.7, { color: CLAY, foot: 0.9 }, { tip: 0.12, tipX: 0.55 }); else if (kind < 0.36) { const r = Math.min(w, d) * 0.36; k.round(0, h, 0, [[r, 0], [r * 0.93, r * 0.45], [r * 0.62, r * 0.82], [0, r]], o.near ? 10 : 7, { color: BLUE, foot: 0.85 }); if (o.near) k.ball(0, h + r + 0.15, 0, 0.22, { color: LEMON }, 1, 0); }
-  else if (!software && !terrace && form < 0.34) { for (let i = 0; i < 5; i++) rnd(); vault(k, 0, h, 0, w, d, Math.min(2.6, w * 0.32), wall); }
+  else if (!software && !terrace && form < 0.34) { for (let i = 0; i < 5; i++) rnd(); vault(k, 0, h, 0, w, d, Math.min(2.6, w * 0.32), wall, o.near ? 7 : 4); }
   else { const s = 0.3 + rnd() * 0.25; k.box((rnd() - 0.5) * w * 0.4, h, (rnd() - 0.5) * d * 0.3, w * s, 1.4 + rnd() * 1.4, d * s, wall, { top: { color: rnd() < 0.6 ? BLUE : "#efdcc0" } }); }
   if (!o.near) {
     // From far away a window or two is enough to see that somebody lives here.
@@ -196,6 +200,8 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   // Room for Dave, the van, the grannies and the fish stalls, which come after the houses.
   for (const [s, side, off, r] of [[212, -1, 2.4, 4], [372, -1, 6.6, 9], [1560.4, -1, 1.7, 7], [1905, 1, 4.4, 5], [1915, 1, 4.4, 5], [1952, 1, 4.4, 5], [1964, 1, 4.4, 5], [1978, 1, 4.4, 5]] as const) { const w = by(s, side, off); keep(w.x, w.z, r); }
 
+  for (const [x, z, size] of MILLS) keep(x, z, 5 * size); if (!software) for (const [s, side, r] of DOMES) { const q = by(s, side, r + 1.3); keep(q.x, q.z, r * 1.15); }
+
   // Rows along the road. Beside the roofs they are not higher than the road, so that you look over all of them.
   for (let s = 0, row = 0; s < main.length; s += 6, row++) for (const side of [-1, 1]) {
     if (!(row & 3)) yield; const roof = s > 1048 && s < 1530, steps = s > 255 && s < 700, w = 7 + rnd() * 4, d = 6.5 + rnd() * 3, quay = s > 2090 || s < 130; if (s > 740 && s < 1040 && side < 0) continue; if (s > 1420 && s < 1532 && side > 0) continue;
@@ -207,9 +213,9 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   }
   // The village climbs the hill behind the bay in rows, all with their windows to the sun, up to the monastery on its top.
   { const x = -118, z = -548, h = high(x, z); keep(x, z, 30); k.put(x, h, z); k.box(-8, -22, 6, 62, 30, 44, { color: "#e8cfa4" }); church(k, x, h + 8, z, -0.12, 2); }
-  for (let row = 0; row < (software ? 7 : 15); row++) { yield; for (let x = -290 + rnd() * 6; x < 4; ) { const w = 7 + rnd() * 5, d = 7 + rnd() * 3, z = -322 - row * (software ? 26 : 14.5) - rnd() * 5, turn = (rnd() - 0.5) * 0.3; if (rnd() < 0.86 && fits(x + w / 2, z, turn, w, d, 3)) house(k, rnd, x + w / 2, high(x + w / 2, z), z, turn, { w, d, h: 5.5 + rnd() * 6, near: false, sink: 7, tall: true }); x += w * (software ? 2.4 : 1) + 0.6 + (rnd() < 0.2 ? 6 : 0); } }
+  for (let row = 0; row < (software ? 7 : 15); row++) { yield; for (let x = -290 + rnd() * 6; x < 4; ) { const w = 7 + rnd() * 5, d = 7 + rnd() * 3, z = -322 - row * (software ? 26 : 14.5) - rnd() * 5, turn = (rnd() - 0.5) * 0.3; if (rnd() < 0.86 && fits(x + w / 2, z, turn, w, d, 3)) house(k, rnd, x + w / 2, high(x + w / 2, z), z, turn, { w, d, h: 5.5 + rnd() * 6, near: false, sink: 7, tall: true }); x += w * (software ? 2.9 : 1) + 0.6 + (rnd() < 0.2 ? 6 : 0); } }
   // And the rest of the hill, thinner towards its top.
-  for (let i = 0, n = software ? 270 : 620; i < n; i++) { if (!(i & 15)) yield; const x = -690 + rnd() * 700, z = -640 + rnd() * 660, w = 7 + rnd() * 5, d = 7 + rnd() * 4; if (Math.sin(x * 0.02) * Math.sin(z * 0.023 + 1) < -0.45 || (z > -46 && x > -345 && x < -205) || !fits(x, z, 0, w, d, 9)) continue; const g = high(x, z); house(k, rnd, x, g, z, (rnd() - 0.5) * 0.5, { w, d, h: 5 + rnd() * 5, near: false, sink: 6 }); }
+  for (let i = 0, n = software ? 205 : 430; i < n; i++) { if (!(i & 15)) yield; const x = -690 + rnd() * 700, z = -640 + rnd() * 660, w = 7 + rnd() * 5, d = 7 + rnd() * 4; if (Math.sin(x * 0.02) * Math.sin(z * 0.023 + 1) < -0.45 || (z > -46 && x > -345 && x < -205) || !fits(x, z, 0, w, d, 9)) continue; const g = high(x, z); house(k, rnd, x, g, z, (rnd() - 0.5) * 0.5, { w, d, h: 5 + rnd() * 5, near: false, sink: 6 }); }
 
   yield; roofs(y); yield; terrace(y, high, green); yield; quay(y, high); yield; street(y, high);
 
@@ -233,15 +239,15 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
 
   // Cypresses and olive trees wherever there is room on the hill.
   const own = dice(97), built = taken(all.map(([a, b, q]) => [a, b, q * 0.8] as const)), free = (x: number, z: number, r: number) => shore(x, z) > 5 && !built.in(x, z, r) && y.free(x, z) > 3, floor = floorOf(XS, ZS, high);
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 430; i++) {
     if (!(i & 63)) yield; const s = own() * main.length, side = own() < 0.5 ? -1 : 1, q = by(s, side, 3 + own() ** 1.5 * 75); if (!free(q.x, q.z, 1.4)) continue; const h = floor(q.x, q.z), size = 0.8 + own() * 0.6; built.add(q.x, q.z, 1.2); k.put(q.x, h, q.z, own() * 6.3, size);
     if (own() < 0.4) green.ball(k, 0, 3, 0, 0.95, { color: "#1f4f34", sun: "#4f8a3a" }, 3.4, 0, 0.45); else { k.pole(0, -0.3, 0, 0.22, 1.5, { color: "#6a5038" }, 4, 0.12); green.ball(k, 0, 2.1, 0, 1.4, { color: "#56744a", sun: "#aabc72" }, 0.75, 0, 0.5); if (own() < 0.3) green.ball(k, 0.9, 1.7, 0.4, 0.9, { color: "#62805a", sun: "#bcc884" }, 0.8, 0, 0.55); }
   }
   // Cats on little walls, where you slow down.
   yield; for (const [s, side] of [[96, 1], [268, -1], [455, 1], [636, -1], [930, 1], [1622, 1], [1885, -1], [2080, -1]] as const) { const q = by(s, side, 1.1); if (y.blocks(q.x, q.z, q.y, main, 0.6)) continue; k.put(q.x, q.y, q.z, q.turn); k.soft = 0.2; k.box(0, -4, 0, 2.2, 5.35, 0.7, { color: "#fffaf2" }, { top: { color: "#f0dcbc" } }); k.soft = 0; kitten(k, q.x, q.y + 1.35, q.z, q.turn + own() * 0.8, ["#e8903a", "#3f4258", "#f4ead8", "#8a6a50"][Math.floor(own() * 4)]); }
-  yield* green.bake(y, 3.8, [70, 160]);
+  yield* green.bake(y, 3.8, [60, 135]);
   for (const [a, b, q] of all) built.add(a, b, q * 0.25);
-  yield* verge(y, { floor, ok: (x, h, z) => h > LOW + 0.8 && shore(x, z) > 5 && !built.in(x, z), grass: 4.5, flowers: 2.5, far: 70, size: 4.5, look: { color: "#8c8634", tip: "#f0d474" }, colors: ["#e8432f", "#ffd84a", "#fff8ec", "#9a5ad0", "#ff7ab8"] });
+  yield* verge(y, { floor, ok: (x, h, z) => h > LOW + 0.8 && shore(x, z) > 5 && !built.in(x, z), grass: 3.8, flowers: 2.2, far: 70, size: 4.5, look: { color: "#8c8634", tip: "#f0d474" }, colors: ["#e8432f", "#ffd84a", "#fff8ec", "#9a5ad0", "#ff7ab8"] });
   drift(y, ["#ff5cae", "#e83e8c", "#ff9ac8", "#fff0d8"], { many: 45, size: 0.11, fall: 0.6, along: 2 });
   y.extra.push(gulls([[60, 16, 200], [48, 13, 20], [-200, 24, 110], [-300, 40, 122], [-420, 40, -180], [-150, 30, -120]]));
 }
@@ -285,9 +291,9 @@ function roofs(y: Yard): void {
 /** What makes the roofs a place of their own: blue domes that rise beside the road, wooden frames with flowers over it, and mills on the cape that sleep too. */
 function terrace(y: Yard, high: (x: number, z: number) => number, green: Leaves): void {
   const { kit: k } = y;
-  for (const [x, z, size, turn] of [[-452, 2, 1.15, 0.5], [-428, 15, 1, 0.2], [-478, -16, 1, 0.9]] as const) mill(k, x, high(x, z), z, size, turn);
+  for (const [x, z, size, turn] of MILLS) mill(k, x, high(x, z), z, size, turn);
   if (software) return; bellGate(y, 862); bellGate(y, 262);
-  for (const [s, side, r, up] of [[1094, -1, 4.6, 0.6], [1108, -1, 3, -0.6], [1228, 1, 4.4, 0.2], [1296, 1, 5.2, 0.8], [1312, 1, 3.2, -0.4], [1428, -1, 4.8, 0.6], [1444, -1, 3.2, 0]] as const) { const q = y.at(s, side * (y.wall(s, side) + r + 1.3)); if (y.blocks(q.x, q.z, q.y, y.main, r)) continue; bigDome(k, q.x, q.y + up, q.z, r, FLOORS + 5); }
+  for (const [s, side, r, up] of DOMES) { const q = y.at(s, side * (y.wall(s, side) + r + 1.3)); if (y.blocks(q.x, q.z, q.y, y.main, r)) continue; bigDome(k, q.x, q.y + up, q.z, r, FLOORS + 5); }
   for (const [from, to] of [[1116, 1130], [1236, 1252], [1394, 1410], [1452, 1464]] as const) pergola(y, green, from, to);
 }
 
