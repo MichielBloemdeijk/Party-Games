@@ -6,14 +6,15 @@ import { buzz, Feel } from "../../../core/client/feel.ts";
 import type { Look } from "../../../core/client/light.ts";
 import { feet } from "../../../core/client/nature.ts";
 import { Studio } from "../../../core/client/studio.ts";
-import { braking, buttonAt, groundOf, halfOf, poleNear, polesOf, seatAt, type Mover } from "../move.ts";
+import { braking, buttonAt, groundOf, halfOf, polesOf, seatAt, type Mover } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx, type Player } from "../schema.ts";
-import { caseNear, isFinal, rideLength, rulesOf } from "../sim.ts";
+import { isFinal, rideLength, rulesOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { FLIGHTS, SLIDES, Scratches, angry, brace, fine, flat, flying, follow, laugh, panic, sliding, staggering, sulk, triumph, waiting, type Flight, type Slide } from "./acts.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus, FLOOR } from "./bus.ts";
 import { Crowd } from "./crowd.ts";
+import { suitcaseToGrab } from "./cues.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { Junk } from "./junk.ts";
 import { Land } from "./land.ts";
@@ -159,7 +160,7 @@ export class View {
     const dx = this.mid.x - this.last.x, dz = this.mid.z - this.last.z; this.last.copy(this.mid);
     if (!this.fresh && Math.hypot(dx, dz) < 5) { const f = this.fx as unknown as Record<string, { x: number; z: number }[]>; for (const k of ["puffs", "bits", "flakes", "balls"]) for (const p of f[k]) { p.x += dx; p.z += dz; } }
     this.drawPeople(state, content, pos, own, dt, now);
-    const self = state.players.get(me), m = own ?? self; this.bag = self && m && self.alive && riding && !self.seat && !self.bag && !m.held && poleNear(m, G) < 0 ? caseNear(state, m, W.reach, self.place > 1) : -1;
+    const self = state.players.get(me), m = own ?? self; this.bag = self && m ? suitcaseToGrab(state, self, m, G) : -1;
     this.guides.update(m ?? null, this.guide, dt, now); this.scratches.update(dt); this.luggage.update(state, this.bag, (id) => { const a = this.actors.get(id); return a ? { x: a.root.position.x + Math.cos(a.aim) * 0.6, y: a.root.position.z + Math.sin(a.aim) * 0.6, h: a.root.position.y + 0.52, aim: a.aim } : null; }, (id) => { const p = state.players.get(id); return p ? colorOf(p) : "#ffffff"; }, this.fx, (x, y, h) => this.place(x, y, h), dt, now); this.junk.update(dt, state.long, state.wide, this.bus.leaning, brake);
     if (this.speed > 3 && Math.random() < dt * 14) { this.v.set(-state.long / 2 - 0.2, -0.95, (Math.random() - 0.5) * state.wide); this.bus.obj.localToWorld(this.v); this.out.smoke(this.v.x, this.mid.y + 0.25, this.v.z, 1, "#b9a796", { speed: 0.5, up: 0.5, size: 0.5, life: 0.7, alpha: 0.22 }); }
     if (brake && this.speed > 1) for (const z of [-1, 1]) { this.v.set(this.bus.frontWheel.x, 0.1, z * this.bus.frontWheel.y); this.bus.obj.localToWorld(this.v); if (Math.random() < 0.6) this.out.smoke(this.v.x, this.v.y, this.v.z, 1, "#d8d2dc", { speed: 0.9, up: 0.7, size: 0.8, life: 0.8, alpha: 0.4 }); this.out.sparks(this.v.x, this.v.y, this.v.z, 1, "#ffb45a"); }
