@@ -20,13 +20,20 @@ function council(c: Campaign, side: number): void {
   const s = c.state, x = s.sides[side];
   if (!x.leader && x.leaders.length) c.pickLeader(side, leaders.find((l) => x.leaders.includes(l)) ?? x.leaders[0]);
   if (x.event) {
-    // Take the minerals from a wreck or the ducks. A purchase also gets any fleet discounts and free copies.
     const options: readonly Choice[] = EVENTS[x.event].choices;
+    // Compare the price plus the salvage we give up with a regular purchase. Keep energy for orders.
+    const fleet = () => {
+      const r = s.rules, n = x.fleets.length;
+      const wanted = x.people.length * r.help.raid + Number(c.knows(side, "cannons")) + 1;
+      if (n >= Math.min(wanted, r.maxFleets) || (c.knows(side, "copy") && n + 1 < r.maxFleets)) return false;
+      const cost = (options[0].pay?.minerals ?? 0) + (options[1].get?.minerals ?? 0);
+      return c.fleetCost(side) > cost && x.goods.energy >= (options[0].pay?.energy ?? 0) + c.upkeep(side) + r.cost.gate;
+    };
     const train = x.fleets.length >= 3 && x.crew.some((crew) => !c.rank(crew));
     const first = {
-      sheep: train, wreck: false, show: true, egg: x.fleets.length < 2, casino: false, strike: true, machine: true,
+      sheep: train, wreck: x.event === "wreck" && fleet(), show: true, egg: x.fleets.length < 2, casino: false, strike: true, machine: true,
       birthday: !remaining(s), wormhole: !remaining(s), teacher: studying(x) && c.ideaCost(side) > 2 * s.rules.cost.fleet,
-      gnome: false, duckling: false, toilet: train, crab: true,
+      gnome: false, duckling: x.event === "duckling" && fleet(), toilet: train, crab: true,
     };
     c.answer(side, first[x.event] && c.canPay(side, options[0].pay) ? 0 : options.length - 1);
   }

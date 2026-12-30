@@ -118,3 +118,17 @@ test("quick, custom and paired campaigns finish with legal destinations, escorts
     expect(s.phase).toBe("finale");
   }
 });
+
+test.each(["duckling", "wreck"] as const)("Expert compares %s with buying a fleet and keeping the change", (event) => {
+  function pick(energy: number, copy: boolean) {
+    const c = game(), x = c.state.sides[0];
+    x.event = event;
+    x.goods = { energy, minerals: 4, science: 0 };
+    if (copy) x.ideas.push("copy");
+    decideExpert(c, 0, rngFrom(235));
+    return x.outcome?.pick;
+  }
+  expect(pick(14, false)).toBe(0);
+  expect(pick(event === "duckling" ? 3 : 5, false)).toBe(1);
+  expect(pick(14, true)).toBe(1);
+});
