@@ -185,6 +185,7 @@ export class Menu {
     steer({
       // The rules stay open over the game after the menu has closed.
       root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : modal() ?? invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
+      pad: () => document.querySelector<HTMLElement>("#admin:not([hidden])"),
       first: () => (modal() ? modal()!.querySelector<HTMLElement>("[aria-pressed=true]:not(:disabled)") ?? modal()!.querySelector<HTMLElement>("button:not(:disabled)") : rules() ? rules()!.querySelector<HTMLElement>("[autofocus]") ?? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
       way: (w) => (!modal() && this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
       back: () => { const m = modal(); if (m) { if (m.dispatchEvent(new Event("cancel", { cancelable: true }))) m.close(); } else if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
@@ -205,7 +206,10 @@ export class Menu {
   }
 
   /** Another page over the lobby or in the pause menu. */
-  private turn(page: Page, came = false): void { if (page === this.page) page = ""; this.page = page; this.sure = ""; this.root.dataset.page = page; this.lounge?.dress(page === "dress"); if (page === "match") this.picker.open(came); if (page && document.body.classList.contains("steered")) setTimeout(() => (page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(page === "host" ? ".host button" : page === "settings" ? ".you button" : ".look.on"))?.focus()); }
+  private turn(page: Page, came = false): void { if (page === this.page) page = ""; const from = this.page; this.page = page; this.sure = ""; this.root.dataset.page = page; this.lounge?.dress(page === "dress"); if (page === "match") this.picker.open(came); if (page && document.body.classList.contains("steered")) setTimeout(() => (page === "match" ? this.picker.first : [...this.root.querySelectorAll<HTMLElement>(page === "host" ? ".host button" : page === "settings" ? ".you button" : ".look.on")].find((e) => e.checkVisibility()))?.focus());
+    // Back to the button of that page in the pause menu.
+    else if (from && this.kind === "pause" && this.open && document.body.classList.contains("steered")) setTimeout(() => { if (!this.page) this.root.querySelector<HTMLElement>(`.pause [data-to="${from}"]`)?.focus(); });
+  }
 
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
     const p = this.parts[id], k = JSON.stringify(key);
@@ -357,7 +361,7 @@ export class Menu {
     // ---- pause
     this.part("pause", [pause, self.host, self.owner, canEdit, this.sure, this.page], () => {
       if (!pause) return [];
-      const to = (label: string, page: Page) => el("button", { className: "candy" + (this.page === page ? " on" : ""), onclick: press(() => this.turn(page)) }, label);
+      const to = (label: string, page: Page) => { const b = el("button", { className: "candy" + (this.page === page ? " on" : ""), onclick: press(() => this.turn(page)) }, label); b.dataset.to = page; return b; };
       return [el("button", { className: "candy gold big", onclick: () => { this.open = false; } }, "Resume"),
         ...(this.opts.help ? [el("button", { className: "candy", onclick: press(() => { this.open = false; this.opts.help!(); }) }, "How to play")] : []),
         to("Settings", "settings"),

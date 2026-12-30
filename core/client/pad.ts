@@ -140,17 +140,18 @@ export const orMouse = (key: string, mouse: string): string => (using ? hint(key
 export const hintsNow = (): string => `${using ? index : "keys"} ${changes}`;
 /** The left stick, at most 1 long, or null when nobody touches it. */
 export function stick(): { x: number; y: number } | null {
-  if (!using) return null;
+  if (!using || lent()) return null;
   const now = navigator.getGamepads()[index]; if (!now) return null;
-  const { x, y } = read(now); return past(x, y);
+  const { x, y } = read(now); return pushed(x, y);
 }
 /** The right stick, the same way. */
 export function aimStick(): { x: number; y: number } | null {
-  if (!using) return null;
+  if (!using || lent()) return null;
   const now = navigator.getGamepads()[index]; if (!now) return null;
-  const { aimX, aimY } = read(now); return past(aimX, aimY);
+  const { aimX, aimY } = read(now); return pushed(aimX, aimY);
 }
-function past(x: number, y: number): { x: number; y: number } | null {
+/** Without the middle, where a stick is that nobody touches: from 0 to 1, or null. */
+export function pushed(x: number, y: number): { x: number; y: number } | null {
   const d = Math.hypot(x, y);
   if (d < DEAD) return null;
   const k = Math.min(1, (d - DEAD) / (0.95 - DEAD)) / d;
@@ -158,6 +159,10 @@ function past(x: number, y: number): { x: number; y: number } | null {
 }
 /** A menu is open and reads the controller itself. Call it every frame. */
 export function menuHasPad(): void { menu = true; }
+/** The same, and the sticks are for the menu too: a game under it gets none, or it would walk while you scroll. */
+export function menuHasSticks(): void { menu = sticks = true; }
+let sticks = false, before = false;
+const lent = (): boolean => sticks || before;
 /** The browser can't shake a Switch 2 Pro Controller, but pad-usb.ts can. */
 export const cable: { buzz: (() => void) | null } = { buzz: null };
 /** Shakes the controller, when somebody plays with one. */
@@ -185,7 +190,7 @@ function press(button: number): void {
 }
 function poll(): void {
   requestAnimationFrame(poll);
-  const quiet = menu; menu = false;
+  const quiet = menu; menu = false; before = sticks; sticks = false;
   const pad = findPad();
   // A page inside this one has the controller when it has the focus.
   if (!pad || document.hidden || !document.hasFocus() || document.activeElement instanceof HTMLIFrameElement) { fresh = true; for (const b of [...down.keys()]) letGo(b); return; }
