@@ -232,7 +232,8 @@ export class Getaway {
   }
   switchLane(p: Player): void {
     const i = p.seat - 1, c = this.sim.state.cars[i];
-    this.cars[i].switchTo = c.side >= 0 ? -1 : 1;
+    // Double taps and late inputs should finish lining up, even if the first tap already crossed the centre.
+    this.cars[i].switchTo = c.lane || (c.side >= 0 ? -1 : 1);
   }
   openGate(id: string, p: Player): void {
     const c = this.sim.state.cars[p.seat - 1];

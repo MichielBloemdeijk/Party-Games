@@ -216,6 +216,23 @@ test("a lookout can open a gate only in the marked lane, and the driver must sta
   }
 });
 
+test("a delayed second tap keeps the car in gold, then Switch works normally after the gate", () => {
+  const { car, step, board, leave } = job();
+  board(); leave();
+  car.gate = car.s + 13; car.lane = -1; car.side = 0.95;
+  step({ a: true });
+  for (let i = 0; i < TICK_RATE / 2; i++) step();
+  expect(car.side).toBeLessThan(-0.4);
+  step({ a: true }, { c: true });
+  expect(car.open).toBe(true);
+  for (let i = 0; i < 2 * TICK_RATE && !car.passed; i++) step();
+  expect(car.cleared).toBe(1);
+  expect(car.lane).toBe(0);
+  step({ a: true });
+  for (let i = 0; i < TICK_RATE / 2; i++) step();
+  expect(car.side).toBeGreaterThan(0.4);
+});
+
 test("an empty car can still earn a shared payout, and the next gate cannot erase or multiply it", () => {
   const { sim, a, b, car, s, step, board, leave } = job();
   board(); leave();

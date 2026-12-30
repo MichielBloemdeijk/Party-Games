@@ -35,7 +35,7 @@ Walk and steer with WASD or the arrows. E also works for Space. Open Help with H
 
 **The chase.** The police give chase as soon as your car moves. Once the last cars leave, you have 34 seconds of driving. The final jump out of town secures your escape.
 
-- **Driver.** Follow the gold arrows. Tap **Switch** to change lanes. Stay on green until you pass the gate. Dodge bins between gates.
+- **Driver.** Tap **Switch** to line up with the gold arrows. Extra taps keep you on target. Stay on green until you pass the gate. Between gates, each tap switches lanes to dodge bins.
 - **Lookout.** Wait for the driver to line up, then tap **Open** when prompted. Throw junk to keep police back. Time **Guard** to stop one hit from spilling loot or damaging the last items.
 - **Larger crews.** Everyone seated can steer, throw and open gates. Anyone left behind can grab a bumper, lean away from bins, brace against a kick, throw cones or collect fallen loot. Use **Shortcut** once to get ahead of a car.
 
