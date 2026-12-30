@@ -175,7 +175,7 @@ export class TooSlowStage extends Stage {
     const S = this.k.state(), all = [...S.players].filter(([, p]) => p.inGame).sort((a, b) => b[1].score - a[1].score), n = this.frame++ % 3, best = all[0], liar = [...all].sort((a, b) => b[1].meter - a[1].meter)[0];
     if (S.phase !== "playing" || !best || (n !== 1 && best[1].score < 1)) this.tell(this.frame % 2 ? "HIGH FIVE!" : "TOO SLOW!", this.frame % 2 ? "#3fa86a" : "#c93f6e", all[0] && [all[(this.frame * 2) % all.length][0], "smile", 0], all[1] && [all[(this.frame * 2 + 1) % all.length][0], this.frame % 2 ? "smile" : "laugh", this.frame % 2 ? 0 : 0.9]);
     else if (n === 1 && liar?.[1].meter > 0.2) this.tell("DO NOT TRUST", "#8f3fae", [liar[0], "smile", liar[1].meter * 1.7]);
-    else this.tell(S.beat ? "ALL DOUBLE!" : "IN THE LEAD", S.beat ? "#d8662f" : "#3f6fd0", [best[0], "smile", 0]);
+    else this.tell(S.beat ? "FINALE!" : "IN THE LEAD", S.beat ? "#d8662f" : "#3f6fd0", [best[0], "smile", 0]);
   }
 
   // ---------------------------------------------------------------- every frame
@@ -288,6 +288,13 @@ export class TooSlowStage extends Stage {
         this.k.marks.ring(other.x, other.y, reach, this.inReach ? "#ffcf4d" : "#fcfaff", { width: this.inReach ? 0.14 : 0.07 });
       }
       this.k.marks.spot(self.x, self.y, 0.84, this.inReach ? "#ffcf4d" : "#7afaff", me.barrierCd, { width: 0.08 });
+    } else if (on && me?.alive && !me.tag) {
+      // Show the defender how long they have to answer the other hand.
+      const t = spotOf(s, this.k.me);
+      if (t && !t.z) {
+        const id = otherOf(t, this.k.me), foe = s.players.get(id), other = this.k.actor(id);
+        if (foe?.tag === HAND && other) this.k.marks.spot(other.x, other.y, 0.84, "#ff6a5a", foe.barrierCd, { width: 0.1 });
+      }
     }
     // Ropes: somebody hangs in them, or was just thrown back.
     for (const r of this.ropes) r.side = 0;
@@ -313,7 +320,15 @@ export class TooSlowStage extends Stage {
     if (p.stun > 0 || p.dashCd > 0 || p.tag === PULLED) return "";
     if (this.inReach) return "High five or let go!";
     if (s.timer < 3.6) return "";
-    if (s.beat) { const t = spotOf(s, this.k.me); return t && !t.z && !up ? "Hand up!" : ""; }
+    if (s.beat) {
+      const t = spotOf(s, this.k.me);
+      if (!t || t.z) return "";
+      const other = s.players.get(otherOf(t, this.k.me));
+      if (!up) return other?.tag === HAND ? "Hand up or they score!" : "Hand up!";
+      if (!other || other.tag) return "";
+      if (other.meter >= T.red) return "Slap the red nose!";
+      return p.barrierCd < 1 ? "Fill the ring and tag them!" : "Full hand! Tag them!";
+    }
     if (p.meter >= T.red) say("red", "Red nose! Run, or hand up");
     else if ([...s.players].some(([id, q]) => id !== this.k.me && q.alive && q.meter >= T.red && !q.tag && q.stun <= 0)) say("slap", "A red nose! Slap it");
     if (foe) say("duel", "Gold ring? Let go to trick!"); else if (up) say("look", "Walk to another hand"); else say("hand", "Hold your hand up");
@@ -350,7 +365,7 @@ export class TooSlowStage extends Stage {
     const now = this.words.find((q) => q.t < 0.8); if (now && now.own && !own) return; if (!own && rival(this.k.state(), this.k.me)) return; for (const q of this.words) q.t = Math.max(q.t, 1);
     const up = innerHeight > innerWidth, o = sprite(0.01), R = Math.max(1, this.k.state().r - (up ? 3.4 : 1.8)); o.material = shout(text, color); o.renderOrder = 8; o.position.set(Math.max(-R, Math.min(R, x)), 2.7, Math.max(-R * 0.45, y - 0.4)); this.root.add(o); this.words.push({ o, t: -late, size: size * (up ? 0.85 : 1), own });
   }
-  private pairs: string[] = [];
+  private pairs: { names: string; myBonus: number }[] = [];
   override event(f: Fx): boolean {
     if (f.k !== "do" && f.k !== "greet") return false;
     const F = this.k.fx, me = this.k.me, mine = f.id === me, near = this.k.near(f.x, f.y), S = this.k.state(), a = this.k.actor(f.id);
@@ -365,14 +380,27 @@ export class TooSlowStage extends Stage {
         // Two names on the big screen, and in the middle of yours.
         noise("bell", 1); setTimeout(() => noise("bell", 1), 220); this.fans.cheer(0.8);
         const t = spotOf(S, f.id), foe = t ? otherOf(t, f.id) : S.players.get(f.id)?.hold ?? "", last = !!t && t.n === t.a;
+        let myBonus = 0;
         const names = [f.id, foe].map((id, i) => {
-          const name = id === me ? "You" : S.players.get(id)?.name ?? "";
-          return name && f.a ? `${name} ×${f.a === (i ? -1 : 1) ? 1 : 2}` : name;
+          const name = id === me ? "You" : S.players.get(id)?.name ?? "", bonus = f.a === (i ? -1 : 1) ? 1 : 2;
+          if (id === me) myBonus = bonus;
+          return name && f.a ? `${name} ×${bonus}` : name;
         }).filter(Boolean);
         if (!this.pairs.length) setTimeout(() => { const all = this.pairs; this.pairs = []; if (this.k.state().phase !== "playing") return;
-          // The names are on the big screen. Below it there is only what this turn is about.
-          const mine = all.some((n) => n.includes("You")); this.board.call("", all.length > 1 ? all.join(", ") : mine ? "Your turn! Double points" : f.a ? "Two turns split the bonus" : last ? "The top two!" : "Finale! Double points", "", 1.5); }, 60);
-        this.pairs.push(names.join(" vs ")); this.show.until = this.time + 2.6; this.tell(names.length > 1 ? names.join(" vs ") : "FACE OFF!", "#d8662f", [f.id, "smile", 0], foe ? [foe, "smile", 0] : undefined);
+          // Show the right bonus even when one player gets two turns. Leave
+          // room for the hand prompt as soon as the pair lands.
+          const own = all.find((pair) => pair.myBonus);
+          const call = own ? `Your turn! ×${own.myBonus}` : all.length > 1 || f.a ? all.map((pair) => pair.names).join(", ") : last ? "The top two!" : "Finale! Double points";
+          this.board.call("", call, "", own ? this.k.content().tooslow.main.hop : 1.5); }, 60);
+        const title = names.join(" vs ");
+        this.pairs.push({ names: title, myBonus }); this.show.until = this.time + 2.6; this.tell(names.length > 1 ? title : "FACE OFF!", "#d8662f", [f.id, "smile", 0], foe ? [foe, "smile", 0] : undefined);
+      }
+      if (f.what === "freeFive") {
+        const t = spotOf(S, f.id), other = t ? otherOf(t, f.id) : "", own = mine || other === me;
+        if (a) { a.own.slap = 1; a.own.glad = 1.2; }
+        sound("slap", own ? 1 : near * 0.5); clap(0.7, "#7afaff"); this.fans.cheer(0.75);
+        this.word(`${other === me ? "THEY SCORE" : "TAG!"} ${signed(f.n)}`, other === me ? "#ff6a5a" : "#7afaff", f.x, f.y, 0.9, 0, own);
+        this.show.until = this.time + 2.3; this.tell("TOO SLOW!", "#3f6fd0", [f.id, "laugh", 0], other ? [other, "shock", 0] : undefined);
       }
       if (f.what === "slapped") {
         this.slapped = { id: f.id, lost: f.n };

@@ -73,7 +73,7 @@ export const tileMoves: Moves = {
   ground: (s) => { const g = gateOf(s); return { r: s.r, hx: 40, hy: g ? g.n * TILE : 400, edge: "open" }; },
 };
 
-interface Note { row: number; col: number; owner: string; t: number; seen: Map<string, boolean>; saved: boolean; fooled: boolean }
+interface Note { row: number; col: number; owner: string; t: number; seen: Set<string>; saved: boolean; bluff?: Thing }
 
 /** Fake tiles that only the others can see, and gates that keep everybody together. */
 export class Tiles extends Mini {
@@ -146,8 +146,15 @@ export class Tiles extends Mini {
     if (safeRow(row, this.rows) || row < this.size!.r || col < 0 || col >= ACROSS) return false;
     const m = middle(row, col), old = this.at("no", row, col);
     if (old) this.sim.remove(old[1]);
-    this.sim.add("no", { x: m.x, y: m.y, v: this.T.warn, owner: id, target: who });
-    this.notes.push({ row, col, owner: id, t: this.T.warn + 1.5, seen: new Map(), saved: false, fooled: false });
+    const sign = this.sim.add("no", { x: m.x, y: m.y, v: this.T.warn, owner: id, target: who });
+    const note: Note = { row, col, owner: id, t: this.T.warn + 1.5, seen: new Set(), saved: false };
+    // Anyone can heed a true warning. A bluff needs a runner clearly in this lane.
+    const runner = this.s.players.get(who);
+    if (runner && this.sure(runner, row - 1, col)) {
+      for (const n of this.notes) if (n.bluff?.target === who) n.bluff = undefined;
+      if (!this.fake(runner, row, col) && !this.at("hole", row, col)) note.bluff = sign;
+    }
+    this.notes.push(note);
     this.sim.do("no", id, m.x, m.y);
     return true;
   }
@@ -169,12 +176,17 @@ export class Tiles extends Mini {
   private earn(id: string, points: number, what: string, other: string): void { const p = this.s.players.get(id), q = this.s.players.get(other); if (!p?.inGame || !q) return; this.sim.give(id, points); this.sim.say(q.x, q.y, { saved: "Saved!", fooled: "Fooled!", shoved: "Pushed!" }[what] ?? "", what === "saved", other); this.sim.do(what, id, q.x, q.y, q.tag, points); }
 
   /** Somebody stands on another row than before, or falls. Was that because of what somebody shouted? */
-  private heard(id: string, row: number, fell: boolean): void {
+  private heard(id: string, row: number, col: number, outcome: "safe" | "trap" | "drop"): void {
     for (const n of this.notes) {
-      const fake = n.seen.get(id); if (fake === undefined || n.owner === id) continue;
-      if (fell && !fake && !n.fooled && row === n.row) { n.fooled = true; this.earn(n.owner, this.T.lied, "fooled", id); }
-      if (!fell && fake && !n.saved && row >= n.row) { n.saved = true; this.earn(n.owner, this.T.saved, "saved", id); }
-      if (row >= n.row) n.seen.delete(id);
+      if (n.bluff?.target === id && (row >= n.row || outcome !== "safe")) {
+        // A bluff must send them onto a different, fresh trap while this NO is still visible.
+        const turned = outcome === "trap" && row === n.row && col !== n.col;
+        if (turned && this.at("no", row, n.col)?.[1] === n.bluff && !this.at("hole", row, n.col)) this.earn(n.owner, this.T.lied, "fooled", id);
+        n.bluff = undefined;
+      }
+      if (row < n.row || !n.seen.has(id)) continue;
+      n.seen.delete(id);
+      if (outcome === "safe" && !n.saved) { n.saved = true; this.earn(n.owner, this.T.saved, "saved", id); }
     }
   }
   private get over_(): number { return Math.min(3, Math.max(1, this.sim.all().length - 1)); }
@@ -213,7 +225,7 @@ export class Tiles extends Mini {
     // Nobody stays behind on the first roof when the way to the others is gone.
     if (now > this.fallAt && now <= this.end) for (const [id, p] of all) if (!p.hold && p.z >= 0 && rowAt(p.y) < 0 && this.fallTo < this.rows) { S.do("lift", id, p.x, p.y); this.lift(id, p, this.fallTo, { x: p.x, y: p.y, z: 0 }, T.lift); }
     for (let r = was; r < Math.floor(size.r); r++) S.do("break", "", 0, middle(r, 2).y, 0, r);
-    for (const n of this.notes) for (const [id, p] of all) if (id !== n.owner && p.z >= 0 && rowAt(p.y) === n.row - 1) { const far = Math.abs(colAt(p.x) - n.col), fake = this.fake(p, n.row, n.col); if (fake ? far < 1 : far < 2) n.seen.set(id, fake); }
+    for (const n of this.notes) for (const [id, p] of all) if (id !== n.owner && p.z >= 0 && rowAt(p.y) === n.row - 1 && colAt(p.x) === n.col && this.fake(p, n.row, n.col)) n.seen.add(id);
     // Whoever fell with the bridge climbs out on the other side, to clap for the winner.
     if (now > this.end + T.show - 0.1) for (const [, p] of all) if (!p.hold) { p.hold = "late"; Object.assign(p, { x: (this.rng() - 0.5) * 11, y: -this.rows * TILE - 4 - this.rng() * 3, z: 0, vz: 0, vx: 0, vy: 0, mx: 0, my: 0, aim: Math.PI / 2 }); }
     // Everybody who crosses the line on this tick shares the same place.
@@ -248,7 +260,8 @@ export class Tiles extends Mini {
         const push = this.shoved.get(id);
         if (gone || open) S.do("drop", id, p.x, p.y);
         else { S.add("hole", { x: m.x, y: m.y, v: T.open, r: TILE / 2 }); S.do("fall", id, m.x, m.y); }
-        if (push) { this.shoved.delete(id); if (!gone) this.earn(push.by, T.shove, "shoved", id); } else if (!gone) this.heard(id, row, true);
+        if (push) { this.shoved.delete(id); if (!gone) this.earn(push.by, T.shove, "shoved", id); }
+        this.heard(id, row, col, push || gone || open ? "drop" : "trap");
         continue;
       }
       if (row > p.meter) {
@@ -256,7 +269,7 @@ export class Tiles extends Mini {
         const g = [...this.kind("gate")].find(([, t]) => t.n - 1 > p.meter && t.n - 1 <= row)?.[1]; p.meter = Math.min(this.rows, row);
         if (g && !g.a) { const points = Math.max(1, T.first + 1 - gatePlace); this.owed.set(id, points); S.do("there", id, p.x, p.y, gatePlace, points); }
       }
-      if (this.notes.length && this.sure(p, row, col)) this.heard(id, row, false);
+      if (this.notes.length && this.sure(p, row, col)) this.heard(id, row, col, "safe");
       if (row >= this.rows && now > this.end) p.hold = "late";
       else if (row >= this.rows) {
         p.hold = "done"; this.done++;

@@ -206,6 +206,25 @@ describe("Armed Sheep", () => {
     expect(did("nobody")).toBe(1); expect(a.stun).toBeGreaterThan(0.5); expect(flock[0].target).toBe("f0");
     run(0.6); expect(Math.abs(flock[0].a)).toBeGreaterThan(0.8);
   });
+  it.each([
+    { sheep: "eating", state: EATS, heard: true },
+    { sheep: "watching", state: CALM, heard: true },
+    { sheep: "about to shoot", state: SCARED, heard: true },
+    { sheep: "reloading", state: EMPTY, heard: false },
+    { sheep: "out of earshot", state: CALM, heard: false, distance: 4 },
+  ])("only restarts the quiet timer for a heard shout when the sheep is $sheep", ({ state, heard, distance = 1.7 }) => {
+    const { s, content, people: [a, b, c], run, flock, did } = field(4, distance);
+    put(a, 4, 0); put(b, -4, 2); put(c, -4, -2);
+    // A distant sheep is watching as you shout just before the quiet timer runs out.
+    content.sheep.main.quiet = 2; s.timer = content.sheep.main.quiet - DT / 2;
+    flock[0].target = "f0";
+    for (const t of flock.slice(1)) Object.assign(t, { n: EMPTY, v: 9 });
+    Object.assign(flock[1], { n: state, v: 0.2 });
+    run(DT * 2, undefined, [{ a: true }]);
+    expect(did("shout")).toBe(heard ? 1 : 0);
+    expect(did("nobody")).toBe(heard ? 0 : 1);
+    expect(flock[0].n).toBe(heard ? CALM : SCARED);
+  });
   it("sheep never stand inside each other or inside the hay for long", () => {
     const { run, flock, things } = field(0.2, 0.1); Object.assign(things("bale")[0], { x: 0, y: 0.9 }); run(1.5);
     for (const t of flock.slice(0, 2)) for (const b of things("bale")) expect(Math.hypot(t.x - b.x, t.y - b.y)).toBeGreaterThan(1.4);
