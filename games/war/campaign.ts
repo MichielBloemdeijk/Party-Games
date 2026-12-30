@@ -4,12 +4,12 @@ import type { Guest } from "./deck.ts";
 import type { Fight, Force, Reason } from "./fight.ts";
 import { KINDS, buildMap, homeAt, type Building, type Find, type Kind, type Planet } from "./map.ts";
 import { ABOUT_TECH, EVENTS, EVENT_IDS, FLEET_NAMES, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, type Also, type Branch, type Choice, type EventId, type Idea, type Leader, type Mood, type Motion, type Part, type Plan, type Title, type Wonder } from "./deck.ts";
-import { bigTurn, BUILDINGS, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
+import { bigTurn, BUILDINGS, FULL_FLEET_ENERGY, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
 
 /** A fleet has a name for life, and learns from what it wins. */
 export interface Crew { name: number; xp: number }
 /** What came of an event. */
-export interface Outcome { event: EventId; pick: number; won: boolean }
+export interface Outcome { event: EventId; pick: number; won: boolean; fleetEnergy?: number }
 
 /** One person, or a few who win and lose together. */
 export interface Side {
@@ -416,20 +416,34 @@ export class Campaign {
 
   canPay(side: number, part: Part = {}): boolean { return KINDS.every((k) => this.state.sides[side].goods[k] >= (part[k] ?? 0)); }
   private add(side: number, part: Part = {}, times = 1): void { const g = this.state.sides[side].goods, most = this.store(side); for (const k of KINDS) if (part[k]) g[k] = Math.max(0, Math.min(Math.max(most, g[k]), g[k] + part[k]! * times)); }
+  /** Energy instead of a fleet. Paying for the choice first can make room in the store. */
+  fleetEnergy(side: number, choice: Choice): number | undefined {
+    const x = this.state.sides[side];
+    if (choice.also !== "fleet" || x.fleets.length < this.state.rules.maxFleets) return;
+    const afterPay = Math.max(0, x.goods.energy - (choice.pay?.energy ?? 0));
+    return Math.max(0, Math.min(FULL_FLEET_ENERGY, this.store(side) - afterPay));
+  }
   /** Answers the event of a side. What comes of it happens right away. */
   answer(side: number, n: number): boolean {
     const s = this.state, x = s.sides[side], id = x?.event, c: Choice | undefined = id ? (EVENTS[id].choices as readonly Choice[])[n] : undefined;
     // What costs more than you have only takes what is there, but only for the last choice, because that one is always possible.
     if (!id || !c || s.phase !== "choose" || (!this.canPay(side, c.pay) && n < EVENTS[id].choices.length - 1)) return false;
+    const fleetEnergy = this.fleetEnergy(side, c);
     this.add(side, c.pay, -1);
     const won = c.luck === undefined || this.rng() < c.luck;
-    if (won) { this.add(side, c.get); if (c.also) this.also(side, c.also); } else this.add(side, c.oops, -1);
     x.outcome = { event: id, pick: n, won }; x.event = "";
+    if (won) {
+      this.add(side, c.get);
+      if (fleetEnergy !== undefined) {
+        this.add(side, { energy: fleetEnergy });
+        x.outcome.fleetEnergy = fleetEnergy;
+      } else if (c.also) this.also(side, c.also);
+    } else this.add(side, c.oops, -1);
     return true;
   }
   private also(side: number, what: Also): void {
     const s = this.state, x = s.sides[side];
-    if (what === "fleet") { if (!this.launch(side)) this.add(side, { energy: 4 }); }
+    if (what === "fleet") this.launch(side);
     if (what === "train") for (const c of x.crew) this.train(side, c);
     if (what === "star") x.stars += this.prize(1);
     if (what === "mine") { const own = this.owned(side), i = own.find((j) => !s.planets[j].building) ?? own.find((j) => s.planets[j].building === "mine" && s.planets[j].level < s.rules.maxLevel); if (i === undefined) this.add(side, { minerals: 6 }); else { const p = s.planets[i]; p.level = p.building ? p.level + 1 : 1; p.building = "mine"; } }

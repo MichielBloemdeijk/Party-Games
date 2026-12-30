@@ -10,7 +10,7 @@ import type { Source } from "../campaign.ts";
 import { ABOUT_TECH, BRANCHES, EVENTS, GUESTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
 import { GOALS, LIMITS, MINUTES_PER_TURN, TITLES, TWISTS, planetName, type Goal, type Law, type Twist } from "../spec.ts";
-import { art, chips, dot, face, goods, halves, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
+import { art, chips, dot, face, goods, halves, honour, node, outcome, techAbout, terms, tile, tip, traits } from "./cards.ts";
 import { amount, icon, type Icon } from "./icons.ts";
 import type { Context, PanelId } from "./hud.ts";
 import { tone } from "./sounds.ts";
@@ -95,8 +95,8 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
     const { S } = x, now = S.event || S.outcome?.event;
     if (!now) return [];
     const e = EVENTS[now], done = S.event ? null : S.outcome!;
-    if (done) { const c = e.choices[done.pick] as Choice, all = outcome(c, done.won); return question(now, c.luck === undefined ? c.say : done.won ? "It worked!" : "It went wrong", all.length ? all : [c.luck !== undefined && !done.won ? "Nothing happened. At least you tried." : "Done. Life goes on."], [b("Go on", () => x.close(), "main")]); }
-    return question(now, e.name, [e.text], (e.choices as readonly Choice[]).map((c, i) => b([el("b", {}, c.say), el("span", { className: "terms" }, ...terms(c))], () => { x.send({ k: "event", n: i }); tone(c.luck === undefined ? "deal" : "gamble"); }, "choice", i < e.choices.length - 1 && !x.c.canPay(x.side, c.pay))));
+    if (done) { const c = e.choices[done.pick] as Choice, all = outcome(c, done.won, done.fleetEnergy); return question(now, c.luck === undefined ? c.say : done.won ? "It worked!" : "It went wrong", all.length ? all : [c.luck !== undefined && !done.won ? "Nothing happened. At least you tried." : "Done. Life goes on."], [b("Go on", () => x.close(), "main")]); }
+    return question(now, e.name, [e.text], (e.choices as readonly Choice[]).map((c, i) => b([el("b", {}, c.say), el("span", { className: "terms" }, ...terms(c, x.c.fleetEnergy(x.side, c)))], () => { x.send({ k: "event", n: i }); tone(c.luck === undefined ? "deal" : "gamble"); }, "choice", i < e.choices.length - 1 && !x.c.canPay(x.side, c.pay))));
   },
   vote(x) {
     const { war, S, side } = x;
@@ -106,12 +106,12 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
   },
   ideas(x) {
     const { S, c, side, war } = x, price = c.ideaCost(side), have = S.goods.science, more = c.yields(side).science, wait = Math.ceil((price - have) / Math.max(1, more)), can = have >= price;
-    const card = (i: Idea) => { const t = TECHS[i]; return el("button", { className: `tech ${t.branch}${can ? "" : " poor"}`, tip: { name: t.name, stats: `${price} science`, text: t.about, warning: can ? undefined : `Need ${price - have} more science` }, onclick: () => { if (!can) return tone("no", 0.4); x.send({ k: "learn", idea: i }); tone("learn"); } }, el("div", { className: "frame" }, art(i), el("i", { className: "tag" }, BRANCHES[t.branch]), el("i", { className: "tech-steps" }, ...[1, 2, 3].map((n) => el("u", { className: n <= t.tier ? "on" : "" })))), el("b", {}, t.name), el("span", {}, t.about), el("em", {}, ...(can ? ["Learn this ", amount(price, "science")] : [`${wait} more ${wait === 1 ? "turn" : "turns"}`]))); };
+    const card = (i: Idea) => { const t = TECHS[i], about = techAbout(i, war.rules.star.masterpiece); return el("button", { className: `tech ${t.branch}${can ? "" : " poor"}`, tip: { name: t.name, stats: `${price} science`, text: about, warning: can ? undefined : `Need ${price - have} more science` }, onclick: () => { if (!can) return tone("no", 0.4); x.send({ k: "learn", idea: i }); tone("learn"); } }, el("div", { className: "frame" }, art(i), el("i", { className: "tag" }, BRANCHES[t.branch]), el("i", { className: "tech-steps" }, ...[1, 2, 3].map((n) => el("u", { className: n <= t.tier ? "on" : "" })))), el("b", {}, t.name), el("span", {}, about), el("em", {}, ...(can ? ["Learn this ", amount(price, "science")] : [`${wait} more ${wait === 1 ? "turn" : "turns"}`]))); };
     const meter = el("div", { className: "meter" }, el("i")); (meter.firstChild as HTMLElement).style.width = `${Math.min(100, have / price * 100)}%`;
     return [title(x, "Technology", [el("span", { className: "progress" }, icon("science"), el("b", {}, `${have} of ${price}`), meter, el("small", {}, `+${more} every turn`)), ...(S.ideas.length ? [] : [el("span", { className: "first" }, "Spend science on a card. You keep its power for the rest of the war.")])]),
       body("ideas", el("div", { className: "techs" }, ...S.cards.map(card)),
-        el("p", { className: "note" }, S.cards.length ? "Glowing cards are on offer. Learn one card in a branch to unlock tier 2, and two in that branch to unlock tier 3." : "You know everything there is to know."),
-        el("div", { className: "tree" }, ...(Object.keys(BRANCHES) as Branch[]).map((br) => { const known = S.ideas.filter((i) => TECHS[i].branch === br).length; return el("div", { className: `branch ${br}` }, el("b", {}, BRANCHES[br], el("small", {}, String(known))), ...[1, 2, 3].map((n) => el("div", { className: `tier${known >= n - 1 ? " open" : ""}` }, ...IDEA_IDS.filter((i) => TECHS[i].branch === br && TECHS[i].tier === n).map((i) => node(i, S.ideas.includes(i) ? "known" : S.cards.includes(i) ? "card" : known >= n - 1 ? "open" : "shut"))))); })),
+        el("p", { className: "note" }, S.cards.length ? "Glowing cards are on offer. In one branch, learn one card to unlock tier 2 and two to unlock tier 3. " : "You know every card. ", `Each tier 3 card earns ${war.rules.star.masterpiece} base stars per chapter.`),
+        el("div", { className: "tree" }, ...(Object.keys(BRANCHES) as Branch[]).map((br) => { const known = S.ideas.filter((i) => TECHS[i].branch === br).length; return el("div", { className: `branch ${br}` }, el("b", {}, BRANCHES[br], el("small", {}, String(known))), ...[1, 2, 3].map((n) => el("div", { className: `tier${known >= n - 1 ? " open" : ""}` }, ...IDEA_IDS.filter((i) => TECHS[i].branch === br && TECHS[i].tier === n).map((i) => node(i, S.ideas.includes(i) ? "known" : S.cards.includes(i) ? "card" : known >= n - 1 ? "open" : "shut", war.rules.star.masterpiece))))); })),
         ...(S.cards.length ? [b(["Shuffle cards ", amount(war.rules.cost.shuffle, "science")], () => { x.send({ k: "shuffle" }); tone("card"); }, "", have < war.rules.cost.shuffle)] : []))];
   },
   wonders(x, m) {
@@ -135,7 +135,7 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
       el("div", {}, el("div", { className: "score" }, icon("star"), el("b", {}, String(s.stars)), el("span", {}, `${place(x.order.indexOf(i) + 1)} place`), el("em", {}, `+${whole.reduce((a, n) => a + n, 0)}`, el("small", {}, "at the end of this chapter"))),
         el("div", { className: "sources" }, ...src.map(([k], at) => el("div", {}, icon(SOURCES[k][0]), el("span", {}, SOURCES[k][1]), el("b", {}, `+${whole[at]}`))), ...(src.length ? [] : [el("p", { className: "note" }, "No stars yet. Get a planet, a title or a wonder.")])),
         el("h3", {}, "Titles"), el("div", { className: "titles" }, ...TITLE_IDS.filter((t) => war.rules.tech || !ABOUT_TECH.titles.includes(t)).map((t: Title) => { const o = war.titles[t], best = o >= 0 ? c.score(o, t) : 0; return el("div", { className: `honour-line${o === i ? " on" : ""}` }, honour(t), el("span", {}, el("b", {}, HONOURS[t].name), el("small", {}, HONOURS[t].about)), el("em", {}, ...(o < 0 ? ["free"] : [face(war.sides[o].leader, x.colors[o]), String(best)]), ...(o === i ? [] : [el("small", {}, `${own ? "you" : "they"} ${c.score(i, t)}`)]))); })),
-        ...(war.rules.tech ? [el("h3", {}, "Technologies"), el("div", { className: "known" }, ...(s.ideas.length ? s.ideas.map((k) => node(k, "known")) : [el("small", { className: "note" }, "None yet")]))] : []),
+        ...(war.rules.tech ? [el("h3", {}, "Technologies"), el("div", { className: "known" }, ...(s.ideas.length ? s.ideas.map((k) => node(k, "known", war.rules.star.masterpiece)) : [el("small", { className: "note" }, "None yet")]))] : []),
         ...(own || !x.choosing || seen.stage !== "choose" ? [] : [el("div", { className: "two-buttons" }, b([icon("deal"), "Make a deal"], () => { m.deal.to = i; x.open("trade"); }), b([icon("map"), "Show on the map"], () => { x.close(); x.does.focus(i); }))]))))];
   },
   trade(x, m) {

@@ -219,6 +219,10 @@ describe.concurrent.each(all)("%s", (id) => {
       await tech.tap();
       await page.getByRole("heading", { name: "Technology tree" }).waitFor();
       expect(await page.locator("#help .war-branches b").allTextContents()).toEqual(["Fists", "Machines", "Friends"]);
+      expect(await page.locator("#help .war-tech .tech-stars").textContent()).toBe("2");
+      await expect.poll(() => page.locator("#help .war-branches img").evaluateAll((icons) =>
+        icons.filter((icon) => (icon as HTMLImageElement).naturalWidth > 0).length)).toBe(3);
+      await page.screenshot({ animations: "disabled", path: `test-results/war-${width}-tech-help.png` });
       await help.tap();
       // One tap ends the flight to your home, and the screen has to stay free for a while.
       let free = 0;
@@ -250,6 +254,7 @@ describe.concurrent.each(all)("%s", (id) => {
         await page.locator(`#panel.window-${name}`).waitFor();
         await page.waitForTimeout(300);
         if (name === "ideas") {
+          expect(await page.locator("#panel").innerText()).toMatch(/2 base stars per chapter/i);
           const clear = await page.locator("#panel .branch > b small").evaluateAll((counts) => counts.map((count) => {
             const r = count.getBoundingClientRect();
             return r.width > 0 && r.right <= count.closest(".branch")!.querySelector(".node")!.getBoundingClientRect().left;

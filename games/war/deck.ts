@@ -110,7 +110,7 @@ export interface Event { name: string; text: string; choices: Choice[] }
 /** The last choice is what happens when somebody does not answer. */
 export const EVENTS = {
   sheep: { name: "A sheep on the radar", text: "It floats past your window and it looks hungry. Your crew wants to keep it.", choices: [{ say: "Welcome aboard", pay: { energy: 3 }, also: "train" }, { say: "Sell the wool", get: { minerals: 3 } }] },
-  wreck: { name: "The old wreck", text: "A ship without a crew. The coffee is still warm.", choices: [{ say: "Fix it up", pay: { energy: 5 }, also: "fleet" }, { say: "Take it apart", get: { minerals: 5 } }] },
+  wreck: { name: "The old wreck", text: "A ship without a crew. The coffee is still warm.", choices: [{ say: "Fix it up", pay: { energy: 5 }, also: "fleet" }, { say: "Take it apart", get: { minerals: 3 } }] },
   show: { name: "You are on TV", text: "A camera crew follows you today. They want a hero. Or a good disaster.", choices: [{ say: "Watch me win", also: "dare" }, { say: "Sell the rights", get: { energy: 4 } }] },
   egg: { name: "A very big egg", text: "It is warm, and something knocks from the inside.", choices: [{ say: "Hatch it", luck: 0.5, also: "fleet", oops: { minerals: 3 } }, { say: "Omelette", get: { energy: 4 } }] },
   casino: { name: "Casino Moon", text: "The lights blink, the drinks are free, and the crocodile deals the cards.", choices: [{ say: "Play", pay: { energy: 4 }, luck: 0.5, get: { energy: 12 } }, { say: "Only the buffet", get: { energy: 1, minerals: 1, science: 1 } }] },
@@ -120,7 +120,7 @@ export const EVENTS = {
   wormhole: { name: "A hole in space", text: "It leads anywhere. The last person who tried came back with a different hat.", choices: [{ say: "Jump in", also: "gate" }, { say: "Measure it", get: { science: 5 } }] },
   teacher: { name: "The substitute teacher", text: "She knows everything, and she wants it quiet.", choices: [{ say: "Do the homework", pay: { minerals: 4 }, also: "sale" }, { say: "Copy the answers", get: { science: 3 } }] },
   gnome: { name: "The gnome", text: "It was not there yesterday. It points at the stars, and it winks.", choices: [{ say: "Follow the finger", pay: { science: 2 }, also: "look" }, { say: "Do not look back", get: { minerals: 3 } }] },
-  duckling: { name: "A thousand ducks", text: "Your harbour is full of rubber ducks. All of them are staring at you.", choices: [{ say: "Teach them to fly", pay: { minerals: 6 }, also: "fleet" }, { say: "Sell them", get: { energy: 2, minerals: 2 } }] },
+  duckling: { name: "A thousand ducks", text: "Your harbour is full of rubber ducks. All of them are staring at you.", choices: [{ say: "Teach them to fly", pay: { minerals: 2 }, also: "fleet" }, { say: "Sell them", get: { energy: 2, minerals: 2 } }] },
   toilet: { name: "Out of order", text: "The only toilet on your best ship is broken. Morale is low.", choices: [{ say: "A golden one", pay: { minerals: 5 }, also: "train" }, { say: "Hold it in", pay: { energy: 2 } }] },
   crab: { name: "The crab lawyer", text: "He found a mistake in your contract. Sideways, of course.", choices: [{ say: "See you in court", luck: 0.55, get: { energy: 5, minerals: 5 }, oops: { energy: 3, minerals: 3 } }, { say: "Pay the crab", pay: { energy: 1, minerals: 1 } }] },
 } as const satisfies Record<string, Event>;
