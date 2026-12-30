@@ -1,4 +1,4 @@
-import { duelOf, goalOrder, payOf, takerOf, type Came, type Goal, type RoundRanks, type Stake } from "../shared/round.ts";
+import { duelOf, goalOrder, goalWords, payOf, takerOf, type Came, type Goal, type RoundRanks, type Stake } from "../shared/round.ts";
 import { ranksOf } from "./session.ts";
 import { el } from "./dom.ts";
 import { earnedRoom } from "./earned.ts";
@@ -116,7 +116,8 @@ export class Ending {
   private duel(g: Goal, me: Someone, done: Someone[], gap: (foe?: Someone) => string, order: Came[], individual?: string): void {
     const { won, tied, level, foe } = duelOf(g, me.id, order), other = done.find((p) => p.id === foe);
     const place = (p: Someone) => order.find((q) => q.id === p.id)?.place ?? p.place!, better = other && place(other) < place(me);
-    const says = ((won ? g.won : tied ? g.tied : g.lost) ?? (won ? "You did it!" : tied ? "Nothing changed" : "Not this time")).replace("{foe}", other?.name ?? "them"), close = level && g.ties?.[foe] ? g.ties[foe] : individual ? `Team ${nth(me.place!)} · ${individual} ${nth(place(me))}` : !won && me.place! > 1 && (!other || better) ? gap(other) : "";
+    const message = (won ? g.won : tied ? g.tied : g.lost) ?? (won ? "You did it!" : tied ? "Nothing changed" : "Not this time");
+    const says = goalWords(message, g, me.id, order, other?.name), close = level && g.ties?.[foe] ? g.ties[foe] : individual ? `Team ${nth(me.place!)} · ${individual} ${nth(place(me))}` : !won && me.place! > 1 && (!other || better) ? gap(other) : "";
     // A lower place can still win the goal. Compare the places and leave the verdict to the goal.
     const versus = this.ranks?.final ? "vs" : other && place(other) === place(me) ? "level" : better ? "lost to" : "beat";
     const e = el("div", { className: `gh-duel ${won ? "won" : tied ? "tied" : "lost"}` },
