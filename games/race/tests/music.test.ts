@@ -27,3 +27,7 @@ test.each(Object.keys(TRACKS))("%s keeps its key and quickens the opening phrase
   expect(sprint[1].at).toBeLessThan(last[1].at);
   expect(sprint.some((n) => n.at >= 9)).toBe(true);
 });
+test("every track has its own way to play the tune", () => {
+  const known = new Map<string, string>();
+  for (const id of Object.keys(TRACKS)) { const notes = JSON.stringify(write(id, "race").notes); expect(known.get(notes), id).toBeUndefined(); known.set(notes, id); }
+});
