@@ -11,6 +11,7 @@ import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type V3, type Ste
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper, plain, poly, dot, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
+import { piste } from "./piste.ts";
 import type { Site } from "./place.ts";
 import { boat, string, tube } from "./shapes.ts";
 
@@ -224,7 +225,7 @@ function* build(y: Yard, high: (x: number, z: number) => number, land: (x: numbe
   yield; for (let i = 0; i < 130; i++) { if (!(i & 15)) yield; const a = rnd() * 6.283, d = 1.11 + rnd() ** 1.5 * 0.32, x = LAKE.x + Math.cos(a) * LAKE.w * d, z = LAKE.z + Math.sin(a) * LAKE.d * d; if (shore(x, z) > 1.09 && bare(x, z) && ok(x, z, 1.8)) { fir(k, pines, rnd, x, high(x, z), z, 7 + rnd() * 7, 5); claim(x, z, 1.6); } }
   yield; for (let i = 0; i < 400; i++) { if (!(i & 15)) yield; const x = -330 + rnd() * 830, z = -300 + rnd() * 790; if (shore(x, z) < 1.14 || !bare(x, z) || y.free(x, z) < 34 || !ok(x, z, 3)) continue; fir(k, pines, rnd, x, high(x, z), z, 10 + rnd() * 6, 5); }
   if (!software) { yield; yield* banks(y, floor_, door, soft, puffs); yield; fight(y, floor_, puffs); yield; yield* pines.bake(y); yield* soft.bake(y); y.extra.push(puffs.mesh()); }
-  if (!software) { yield; y.extra.push(flakes()); }
+  if (!software) { yield; y.extra.push(flakes(), piste(y)); }
   y.extra.push(skyline("mountains", { ...LOOKS.day, ...LOOK }, { near: 1000, far: 1200, high: 210, foot: -30, layers: 2, color: "#8fb0dc", seed: 3 }));
 }
 
