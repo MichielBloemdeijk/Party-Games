@@ -26,7 +26,7 @@ import { joinInTime, roundGone, STUCK } from "./join.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { knowMe } from "./login.ts";
 import { playerCode, save, saved } from "./player.ts";
-import { cameWith } from "./split-bar.ts";
+import { cameWith } from "./choose.ts";
 import { keepDiary } from "./trouble.ts";
 import { teamsSeen } from "../shared/split.ts";
 import "./zoom.ts";

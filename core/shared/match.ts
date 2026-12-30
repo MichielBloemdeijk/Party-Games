@@ -2,10 +2,13 @@ import { mixed } from "./outfit.ts";
 import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
 import type { Gone, MatchResult } from "./result.ts";
 import type { Slot } from "./schema.ts";
+import { goesWith } from "./plan.ts";
 import { MOST_TEAMS, SPLIT, allows, offers, teamsIn, type Sided } from "./split.ts";
 
 /** The settings a mode needs for the rounds below. Games can add their own. */
 export interface MatchMode extends Sided {
+  /** The only level that it is played on. */
+  level?: string;
   respawn?: boolean; friendlyFire?: boolean; winBy: string; koTarget: number; timeLimit: number;
   winsNeeded: number; countdown: number; resultsTime: number;
 }
@@ -472,6 +475,10 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     return { mode: s.mode, level: s.level, seconds: this.played, teams: this.teams > 0, players: players.sort((a, b) => a.place - b.place || b.score - a.score), left };
   }
 
+  /** Can this mode be played on this level? */
+  protected fits(mode: string, level: string): boolean { return goesWith(this.content.modes, mode, level); }
+  /** Every level that goes with the mode and the teams that are chosen now. */
+  get fitting(): string[] { return Object.keys(this.content.levels).filter((l) => this.fits(this.state.mode, l) && this.teamHomes(l) >= this.state.split); }
   /** How many teams have a place to start on this level. */
   protected teamHomes(_level: string): number { return MOST_TEAMS; }
   /** Can this be played like that at all, with some mode on some level? */
