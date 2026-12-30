@@ -4,8 +4,10 @@ import { el } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { face } from "../../../core/client/portraits.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import { LAWS, planetName } from "../spec.ts";
+import { PLANS, type Plan } from "../deck.ts";
+import { LAWS } from "../spec.ts";
 import { dutiesOf, dutyWords } from "./aim.ts";
+import { art } from "./cards.ts";
 import type { Seen } from "../schema.ts";
 import { helmTone } from "./helm-sounds.ts";
 import type { WarView } from "./view.ts";
@@ -18,14 +20,14 @@ interface World { view: WarView; me: string; color(id: string): string; skin(id:
 interface Way { id: string; from: number; to: number; at: number; line: SVGPathElement; glow: SVGPathElement; head: SVGCircleElement; done: boolean }
 const NS = "http://www.w3.org/2000/svg", clamp = (v: number) => Math.min(1, Math.max(0, v)), ease = (t: number) => t * t * (3 - 2 * t);
 /** When what happens, in seconds. `flies` is how long one route takes, `own` and `red` how long you read about your own fight and an attack on you. */
-const TIMES = { first: 0.25, routes: 0.7, flies: 0.45, light: 0.35, dive: 0.6, own: 1.25, red: 1.5, game: 0.5, law: 0.25, last: 1.3 } as const;
+const TIMES = { first: 0.25, routes: 0.7, flies: 0.45, light: 0.35, dive: 0.6, own: 1.25, red: 1.5, tactics: 0.6, tactic: 0.22, read: 0.9, game: 0.5, law: 0.25, last: 1.3 } as const;
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 
 export class Bell {
-  private box = el("div", { id: "bell", hidden: true }); private night = el("div", { className: "night" }); private svg = document.createElementNS(NS, "svg"); private says = el("div", { className: "says" });
+  private box = el("div", { id: "bell", hidden: true }); private night = el("div", { className: "night" }); private svg = document.createElementNS(NS, "svg"); private says = el("div", { className: "says" }); private secrets = el("div", { className: "secrets" });
   private ways: Way[] = []; private t = 0; private on = false; private seen: Seen | null = null; private beats: { at: number; run(): void }[] = []; private host = -1; private lit = 0; /** When the camera left for this planet. */ private left = 0; private slow = 1; private a = new THREE.Vector3(); private b = new THREE.Vector3();
   private readonly w: World;
-  constructor(w: World) { this.w = w; this.box.append(this.night, this.svg, this.says); document.body.append(this.box); }
+  constructor(w: World) { this.w = w; this.box.append(this.night, this.svg, this.secrets, this.says); document.body.append(this.box); }
   /** `left` is how many seconds there are. In the last battle there are no routes: it only says what comes. */
   start(seen: Seen, left: number, battle: boolean): void {
     this.stop(); const r = seen.round; if (!r) return;
@@ -40,7 +42,7 @@ export class Bell {
       return { id: x.id, from: -1 - x.side, to: x.to, at: TIMES.first + i * gap, line, glow, head, done: false };
     });
     this.lit = battle || !go.length ? 0.4 : TIMES.first + go.length * gap + TIMES.flies;
-    // One thing after another: your own planet, everybody who comes for you, the game, and the laws.
+    // One thing after another: your own planet, everybody who comes for you, the tactics, the game, and the laws.
     let at = this.lit; this.beats = [];
     const name = (k: number) => (k === side ? "You" : war.sides[k].people.map((id) => seen.people[id]?.name ?? "").join(" and ")), people = (id: string) => (id === this.w.me ? "You" : seen.people[id]?.name ?? "somebody");
     for (const d of duties.slice(0, 3)) {
@@ -48,9 +50,23 @@ export class Bell {
       this.beats.push({ at, run: () => this.tell(d.planet, w, who) }); at += w.danger ? TIMES.red : TIMES.own;
     }
     if (duties.length && !told.some((d) => d.how === "defend")) this.beats.push({ at: this.lit + 0.45, run: () => this.says.querySelector(".duty")?.append(el("p", { className: "calm" }, "Nobody attacks you.")) });
+    const cards = battle ? [] : this.tactics(seen, side);
+    if (cards.length) {
+      this.beats.push({ at, run: () => { this.box.classList.remove("danger"); this.secrets.append(...cards); this.says.replaceChildren(el("p", { className: "tactics" }, "The tactics")); this.w.tone("take"); } }); at += TIMES.tactics;
+      cards.forEach((e, i) => this.beats.push({ at: at + i * TIMES.tactic, run: () => { e.classList.add("open"); this.w.tone("law"); } })); at += cards.length * TIMES.tactic + TIMES.read;
+    }
     this.beats.push({ at, run: () => this.game() }); at += TIMES.game;
     r.laws.forEach((_, i) => this.beats.push({ at: at + i * TIMES.law, run: () => this.law(i, battle) }));
     this.slow = Math.max(1, (at + r.laws.length * TIMES.law + TIMES.last) / Math.max(2.5, left));
+  }
+  /** What everybody plans, face down. Yours first, then whoever has something against you. */
+  private tactics(seen: Seen, side: number): HTMLElement[] {
+    const { sides } = seen.war, about = (k: number) => (k === side ? 0 : sides[k].plan === "feud" && sides[k].foe === side ? 1 : 2);
+    return sides.flatMap((s, k) => (s.plan && s.people.some((id) => id in seen.choices) ? [k] : [])).sort((p, q) => about(p) - about(q)).slice(0, 8).map((k) => {
+      const s = sides[k], id = s.people[0], plan = s.plan as Plan, foe = plan === "feud" ? sides[s.foe] : undefined, you = about(k) === 1;
+      const e = el("div", { className: `secret${k === side ? " me" : ""}${you ? " danger" : ""}` }, el("div", {}, el("i", { className: "back" }), el("i", { className: "front" }, art(plan), el("b", {}, PLANS[plan].name), ...(foe ? [el("small", {}, you ? "against you!" : `against ${seen.people[foe.people[0]]?.name ?? ""}`)] : []))), face(this.w.color(id), this.w.skin(id)), el("em", {}, k === side ? "You" : s.people.map((p) => seen.people[p]?.name ?? "").join(" and ")));
+      e.style.setProperty("--own", this.w.color(id)); return e;
+    });
   }
   /** One planet that is about you, with the camera on its way to it. */
   private tell(planet: number, w: ReturnType<typeof dutyWords>, who: string[]): void {
@@ -58,7 +74,7 @@ export class Bell {
     const faces = who.slice(0, 6).map((id) => { const f = face(this.w.color(id), this.w.skin(id)); f.style.borderColor = this.w.color(id); return f; });
     this.says.replaceChildren(el("div", { className: `duty${w.danger ? " red" : ""}` }, ...(faces.length ? [el("div", { className: "faces" }, ...faces)] : []), el("h2", {}, w.text), el("p", {}, w.more)));
   }
-  stop(): void { if (!this.on) return; this.on = this.w.view.hush = false; this.beats = []; this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out", "danger", "hit"); document.body.classList.remove("belling"); this.w.view.rush = 0; }
+  stop(): void { if (!this.on) return; this.on = this.w.view.hush = false; this.beats = []; this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.secrets.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out", "danger", "hit"); document.body.classList.remove("belling"); this.w.view.rush = 0; }
   /** The game loads: it goes away softly. */
   end(): void { if (!this.on || this.box.classList.contains("out")) return; this.box.classList.add("out"); setTimeout(() => { if (this.box.classList.contains("out")) this.stop(); }, 450); }
   private game(): void {

@@ -12,11 +12,13 @@ Everything works by touch and with a mouse. Tap a planet to read about it, and t
 
 **Your first turn.** When you start a War from the lobby, three drawings explain how to choose a planet, which game everyone plays and how to earn stars. Tap **Got it** to play or **All the rules** for more. In a War with resources, **See tech tree** explains the three branches, upgrades and costs. The guide opens once on this browser, and once more if you move from Quick war to a War with resources. Reopen it with **?** or **H**. Joining a game in progress or watching on TV skips the guide.
 
-**Turn timer.** The host can switch it on or off under **For the host** in the lobby or **Menu → Bots and rules** on the map. The setting stays in effect for future Wars. With the timer on, multiplayer planning lasts up to one minute in Quick war or two minutes with resources by default. If time runs out the game picks a planet for anyone who hasn't chosen, preferring one they own. With it off you have as long as you like. Everyone picks a planet and, in games with resources, taps **End turn**. When everyone is ready, the bell rings after a short countdown. Switching the timer back on resumes the time left. Playing alone with bots gives you unlimited planning time either way. The other games and the last battle keep their clocks.
+**Turn timer.** The host can switch it on or off under **For the host** in the lobby or **Menu → Bots and rules** on the map. The setting stays in effect for future Wars. With the timer on, multiplayer planning lasts up to one minute in Quick war or two minutes with resources by default. If time runs out the game picks a planet for anyone who hasn't chosen, preferring one they own. With it off you have as long as you like. Everyone picks a planet and taps **End turn**. When everyone is ready, the bell rings after a short countdown. Switching the timer back on resumes the time left. Playing alone with bots gives you unlimited planning time either way. The other games and the last battle keep their clocks.
 
-**The bell.** The map goes dark, everybody's choice shoots out one by one, and the camera dives to the busiest planet. There you read which game it is and who fights for the planet. The secret plans turn over, a card says what you need yourself, and then come the laws.
+**Which games.** The host taps **Pick the games** under **For the host** in the lobby or **Menu → Bots and rules** on the map. Tap a game to leave it out or bring it back, and choose with − and + how many turns of a chapter have a big game, from none to all. The numbers show which turns those are. At least one small and one big game always stay. During a war it counts from the next turn, and the choice stays for future Wars. New games take part by themselves. The settings are `without` and `bigGames` in `world` in `spec.ts`.
 
-**During the game** a small sign on top of it says what you fight for, like "Mopsy, 2nd or better". It is green when you would have it now and red when you would not. Crossed swords mark the people that you fight.
+**The bell.** The map goes dark, everybody's choice shoots out one by one, and the camera dives to your own fights. Then everybody's tactics turn over, a grudge against you in red, and after that come the game and the laws.
+
+**During the game** a small sign on top of it says what you fight for, like "Mopsy, 2nd or better". It is green when you would have it now and red when you would not. Your tactic hangs under it, green when it works right now and red when it does not. Crossed swords mark the people that you fight.
 
 **Rivals.** Playing in pairs keeps duels and finishes against your partner out of the count, even when a round gives you separate places. Open **Leaderboards** and choose **Rivals** to compare your duels and finishes with other players.
 
@@ -132,6 +134,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/sounds.ts` | A tap on the map, the push of departing ships and a different call for each type of unit |
 | `client/music.ts` | Music for the map and countdown |
 | `client/hud.ts`, `client/destinations.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |
+| `client/games.ts` | The window in which the host picks the games of the war |
 | `client/windows.ts`, `client/windows.css` | The windows: technology, wonders, your empire, deals, fleets, events, votes, laws |
 | `client/report.ts` | What the last turn brought, in short |
 | `worlds.ts` | What kind of world a planet is and its two colours, the same on the map, in a round and in the result |
@@ -164,14 +167,19 @@ Everything happens at the same time and in secret, until the bell. The big butto
 1. Tap a planet with four arrows around it, or tap **Choose a planet** to compare the games, the income and your Power against each Defence. The window of a planet shows both numbers next to each other, and which place takes it. Tap **Attack**, **Go here** or **Stay and defend**. Other players can still send guards, and unexplored planets can surprise you.
    A red ring with small swords marks a planet of yours that somebody can reach. It says what is possible, not what others chose.
 2. The same window then has your fleets: take some along, or tap a planet of your own and leave guards there. **Other planet** lets you choose again.
-   **Secret bet** is a bet on yourself for this turn, if you like. Nobody sees it until the result.
-   - **Big Mouth:** say you end in the top third. Right brings four of everything, wrong costs two of everything.
-   - **Grudge:** end above one person and take from them, or give it to them. The leader at the bell has the most to lose.
-   - **Take Notes:** end better than you usually do for eight science. Otherwise you get two.
-   - **All In:** pay four energy. Take a planet from somebody, or be there and hold yours when somebody attacks, for a star at once.
-   - **Day Off:** get two of each resource, or four in the top half. You take and defend no planets yourself. Your guards do.
-3. Build, learn or make a deal, see [Resources](#resources). Then **End turn** says in one line what you do, and which of your planets have no guards.
-4. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
+   Then comes a **tactic**, one extra goal for the next game, if you like. The cards say which place you need. It stays secret until the bell. A card that can't work this turn is grey and says why.
+
+   | Tactic | What you do | With resources | Quick war |
+   | --- | --- | --- | --- |
+   | **Big Mouth** | End in the top third | 4 of everything, or lose 2 of everything | 1 star, or lose half a star |
+   | **Grudge** | End above one person | Take 4 from them, 7 from the leader, or give them 4 | Half a star from them, a whole one from the leader, or give them half |
+   | **Take Notes** | End better than you usually do | 8 science, otherwise 2 | 1 star, otherwise nothing |
+   | **All In** | Take a planet from somebody, or be there and hold yours when somebody attacks | 1 star, costs 4 energy | 1 star, or lose half a star |
+   | **Day Off** | You take and defend no planets yourself. Your guards do | 2 of everything, or 4 in the top half | Half a star, or a whole one in the top half |
+
+   Nobody ends below zero stars. The numbers are `plans` and `bets` in `spec.ts`.
+3. In a war with resources, build, learn or make a deal, see [Resources](#resources). Then **End turn** says in one line what you do, and which of your planets have no guards.
+4. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is a big game, without laws, unless the host chose another number of them.
 5. The finishing order settles all planets, with **Power** against **Defence**. See [Who gets a planet](#who-gets-a-planet). Whoever stayed at a planet that nobody attacked works there, and earns more with a better place.
    At the bell you see your own fights first: where you attack, and who comes for a planet of yours with how many fleets. Before the round you read what it is about for you, such as "Take Mopsy! Beat Defence 3", and a small sign keeps both numbers in sight while you play.
    In a quick war, whoever stayed at a planet that was attacked and kept it gets two stars, and more in the second chapter.

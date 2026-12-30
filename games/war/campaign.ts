@@ -4,7 +4,7 @@ import type { Guest } from "./deck.ts";
 import type { Fight, Force, Reason } from "./fight.ts";
 import { KINDS, buildMap, homeAt, type Building, type Find, type Kind, type Planet } from "./map.ts";
 import { EVENTS, EVENT_IDS, FLEET_NAMES, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, type Also, type Branch, type Choice, type EventId, type Idea, type Leader, type Mood, type Motion, type Part, type Plan, type Title, type Wonder } from "./deck.ts";
-import { BUILDINGS, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
+import { bigTurn, BUILDINGS, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
 
 /** A fleet has a name for life, and learns from what it wins. */
 export interface Crew { name: number; xp: number }
@@ -59,6 +59,7 @@ export interface WarState {
   games: string[]; works: Record<string, Law[]>;
   /** Long games. The last turn of every chapter is one of these. */
   bigs?: string[];
+  /** How many turns of a chapter have a big game. One when it is not here. */ often?: number;
   /** How often each game was played, so that everything gets its turn. */
   played?: Record<string, number>;
   /** People that the computer plays for. They never have to be waited for, and don't vote. */
@@ -199,7 +200,15 @@ export class Campaign {
   }
 
   /** The long game that is played this turn, wherever people go. "" in all other turns. */
-  get big(): string { const { bigs = [], phase, turn, rules, chapter } = this.state; return bigs.length && turn >= rules.turns && ["choose", "play"].includes(phase) ? bigs[(chapter - 1) % bigs.length] : ""; }
+  get big(): string { const { bigs = [], phase, turn } = this.state; return bigs.length && this.isBig(turn) && ["choose", "play"].includes(phase) ? bigs.reduce((a, b) => (this.timesPlayed(b) < this.timesPlayed(a) ? b : a)) : ""; }
+  /** If this turn of a chapter has a big game. */
+  isBig(turn: number): boolean { return bigTurn(turn, this.state.rules.turns, this.state.often ?? 1); }
+  /** Other games from now on. A planet whose game is gone gets a new one. */
+  play(games: string[], works: Record<string, Law[]>, bigs: string[], often: number): void {
+    const s = this.state, old = s.bigs ?? [];
+    Object.assign(s, { games, works, often, bigs: [...old.filter((g) => bigs.includes(g)), ...bigs.filter((g) => !old.includes(g))] });
+    s.planets.forEach((p, i) => { if (!games.includes(p.game)) this.newGame(i); });
+  }
   timesPlayed(game: string): number { return this.state.played?.[game] ?? 0; }
   countGame(game: string): void { (this.state.played ??= {})[game] = this.timesPlayed(game) + 1; }
 
@@ -207,7 +216,6 @@ export class Campaign {
   has(t: Twist): boolean { return this.state.twists.includes(t); }
   owned(side: number): number[] { return this.state.planets.flatMap((p, i) => p.owner === side ? [i] : []); }
   sideOf(id: string): number { return this.state.sides.findIndex((s) => s.people.includes(id)); }
-  /** What a chapter is worth compared to the first. */
   /** Stars are always whole. */
   private prize(stars: number): number { return Math.round(stars * this.worth()); }
   worth(chapter = this.state.chapter): number { return 1 + (chapter - 1) * this.state.rules.growth; }
@@ -382,10 +390,10 @@ export class Campaign {
   /** What the game of this turn means for this side. "" takes it back. */
   setPlan(side: number, plan: Plan | "", foe = -1): boolean {
     const s = this.state, x = s.sides[side];
-    if (!x || x.away || s.phase !== "choose" || !s.rules.economy || (plan && !Object.hasOwn(PLANS, plan))) return false;
+    if (!x || x.away || s.phase !== "choose" || (plan && !Object.hasOwn(PLANS, plan))) return false;
     if (plan === "feud" ? !s.sides[foe] || foe === side || s.sides[foe].away : false) return false;
     if (plan === "dayoff" && !this.owned(side).length) return false;
-    if (plan === "allin" && x.goods.energy < s.rules.plans.allin) return false;
+    if (plan === "allin" && s.rules.economy && x.goods.energy < s.rules.plans.allin) return false;
     x.plan = plan; x.foe = plan === "feud" ? foe : -1;
     return true;
   }
@@ -646,7 +654,7 @@ export class Campaign {
     s.sides.forEach((x, i) => {
       if (x.event) this.answer(i, EVENTS[x.event].choices.length - 1);
       if (s.rules.economy && !x.leader && x.leaders.length) this.pickLeader(i, x.leaders[0]);
-      if (x.plan === "allin" && !this.pay(i, "energy", s.rules.plans.allin)) x.plan = "";
+      if (x.plan === "allin" && s.rules.economy && !this.pay(i, "energy", s.rules.plans.allin)) x.plan = "";
     });
     if (s.motion) s.doubleVote = this.behind();
     this.recall();
@@ -761,13 +769,14 @@ export class Campaign {
     s.writer = Object.keys(s.choices).filter((id) => s.choices[id] === s.host).sort((a, b) => (places[b] ?? count + 1) - (places[a] ?? count + 1))[0] ?? "";
     s.cards = dealLaws(s.works, s.planets[s.host].laws, s.planets[s.host].game, this.rng);
     s.sides.forEach((x, i) => { if (played.has(i)) { x.there++; if (economy) this.harvest(i, this.knows(i, "night") && raw[i] <= half ? 1 : 0); } x.orders = [...x.fleets]; x.gate = -1; x.safe = x.away; });
+    if (!economy) s.sides.forEach((_, i) => { if (played.has(i) && raw[i] <= count) { this.payPlan(i, raw, count, fought.has(i), lead); this.remember(i, raw[i], count); } });
     if (economy) {
       s.sides.forEach((x, i) => {
         if (!played.has(i) || raw[i] > count) return;
         if (raw[i] === 1 && this.owns(i, "disco")) this.add(i, { energy: 3, minerals: 3, science: 3 });
         if (x.dare) { const ok = raw[i] <= half; if (ok) x.stars += this.prize(1); s.news.push({ k: "dare", side: i, ok }); }
         this.payPlan(i, raw, count, fought.has(i), lead);
-        if (count > 1) { const at = (raw[i] - 1) / (count - 1); x.points += 1 - at; x.form = [(x.form?.[0] ?? 0) + at, (x.form?.[1] ?? 0) + 1]; }
+        this.remember(i, raw[i], count);
       });
       if (s.comet >= 0) { const o = s.planets[s.comet].owner; if (o >= 0) { s.sides[o].stars += this.prize(star.comet); s.news.push({ k: "comet", side: o, planet: s.comet }); } }
       // Pirates steal from everybody next door, from what their planet is made of.
@@ -862,11 +871,16 @@ export class Campaign {
   }
   /** The place somebody has to reach to do better than they usually do. For whoever always wins, that is first again. */
   usual(side: number, count: number): number { const [sum, games] = this.state.sides[side].form ?? [0, 0]; return Math.max(1, Math.min(count, Math.ceil(1 + (games ? sum / games : 0.5) * (count - 1)) - 1)); }
+  private remember(side: number, place: number, count: number): void {
+    const x = this.state.sides[side]; if (count < 2) return;
+    const at = (place - 1) / (count - 1); x.points += 1 - at; x.form = [(x.form?.[0] ?? 0) + at, (x.form?.[1] ?? 0) + 1];
+  }
   /** What the result meant for somebody with a plan. */
   private payPlan(side: number, raw: number[], count: number, fought: boolean, lead: number): void {
     const s = this.state, x = s.sides[side], { plans, star } = s.rules, all = (n: number): Part => ({ energy: n, minerals: n, science: n });
     if (!x.plan) return;
     let ok = true, n = 0;
+    if (!s.rules.economy) return this.payBet(side, raw, count, fought, lead);
     if (x.plan === "boast") { ok = raw[side] <= Math.ceil(count / 3); n = ok ? plans.boast : -plans.shame; this.add(side, all(n)); }
     if (x.plan === "study") { ok = raw[side] <= this.usual(side, count); n = ok ? plans.notes : plans.scribble; this.add(side, { science: n }); }
     if (x.plan === "dayoff") { ok = raw[side] <= Math.ceil(count / 2); n = (ok ? plans.rest + plans.tan : plans.rest) * (this.led(side, "sunny") ? 2 : 1); this.add(side, all(n)); }
@@ -877,6 +891,23 @@ export class Campaign {
       if (raw[side] !== raw[x.foe]) { const most = ok && x.foe === lead ? plans.feudLeader : plans.feud; for (let k = 0; k < most; k++) { const g = s.sides[lose].goods, rich = [...KINDS].sort((a, b) => g[b] - g[a])[0]; if (g[rich] < 1) break; g[rich]--; this.add(win, { [rich]: 1 }); n++; } }
     }
     s.news.push({ k: "plan", side, plan: x.plan, ok, n, foe: x.foe });
+  }
+  /** The same in a war without resources, where it is about stars. Nobody ends below zero. */
+  private payBet(side: number, raw: number[], count: number, fought: boolean, lead: number): void {
+    const s = this.state, x = s.sides[side], { bets } = s.rules, plan = x.plan as Plan;
+    let ok = true, n = 0;
+    if (plan === "boast") { ok = raw[side] <= Math.ceil(count / 3); n = ok ? bets.boast : -Math.min(x.stars, bets.shame); }
+    if (plan === "study") { ok = raw[side] <= this.usual(side, count); n = ok ? bets.notes : 0; }
+    if (plan === "dayoff") { ok = raw[side] <= Math.ceil(count / 2); n = ok ? bets.rest + bets.tan : bets.rest; }
+    if (plan === "allin") { ok = fought; n = ok ? bets.allin : -Math.min(x.stars, bets.stake); }
+    if (plan === "feud") {
+      if (raw[x.foe] > count) return;
+      ok = raw[side] < raw[x.foe];
+      const foe = s.sides[x.foe];
+      // Whoever wins it always gets it, also from somebody without stars.
+      if (raw[side] !== raw[x.foe]) { n = ok && x.foe === lead ? bets.feudLeader : bets.feud; const [up, down] = ok ? [x, foe] : [foe, x]; up.stars += n; down.stars = Math.max(0, down.stars - n); }
+    } else x.stars += n;
+    s.news.push({ k: "plan", side, plan, ok, n, foe: x.foe });
   }
   /** The council. More votes for than against, or it is a no. */
   private decide(raw: number[], lead: number): void {

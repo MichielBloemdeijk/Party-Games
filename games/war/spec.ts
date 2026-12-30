@@ -8,6 +8,8 @@ export type { Idea } from "./deck.ts";
 export const SPEC = {
   world: {
     turnTimer: fair(anyway, bool(true, "Limit planning time. Turn it off to wait for everyone to pick a planet and, in games with resources, end their turn.")),
+    without: fair(anyway, text("", "Games that the war leaves out, with commas between them, like minigames/chairs. Everything new takes part by itself", true)),
+    bigGames: fair(anyway, num(1, 0, 8, "Big games in a chapter, spread over its turns. The last turn is one of them. 0 = only small games")),
     choose: num(60, 5, 600, "Seconds to choose a planet. Somebody who plays with bots only has no clock at all"),
     think: num(60, 0, 600, "Seconds more when there are resources to spend"),
     warn: num(20, 5, 60, "At this many seconds before the end of a turn the clock gets clearer"),
@@ -112,6 +114,8 @@ export interface WarRules {
   tough: { monster: number; cheese: number };
   /** What a fleet must have done for each rank. */
   escort: { learn: number[] };
+  /** The tactics in a war without resources, in stars. `stake` is what All In costs when it fails. For the others see `plans`. */
+  bets: { boast: number; shame: number; feud: number; feudLeader: number; notes: number; rest: number; tan: number; allin: number; stake: number };
   /** Winning or losing a bet on yourself, a grudge, what notes give when you beat your usual place and when you don't, a day off and what the top half gets on top, and what all in costs. */
   plans: { boast: number; shame: number; feud: number; feudLeader: number; notes: number; scribble: number; rest: number; tan: number; allin: number };
   /** What a failed attack teaches: this much science. */
@@ -137,7 +141,7 @@ export const defaultRules = (): WarRules => ({
   gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
   maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, help: { least: 1, most: 3 }, spread: { free: 3, each: 1 }, tough: { monster: 1, cheese: 2 }, escort: { learn: [1, 3, 6] },
-  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, lesson: 2, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, hold: 0, acts: 4, shipGift: 2,
+  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, bets: { boast: 1, shame: 0.5, feud: 0.5, feudLeader: 1, notes: 1, rest: 0.5, tan: 0.5, allin: 1, stake: 0.5 }, lesson: 2, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, hold: 0, acts: 4, shipGift: 2,
 });
 /** What you can pick when you start a war. */
 export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
@@ -184,3 +188,9 @@ export type Goal = keyof typeof GOALS;
 /** So that people can say where they go. */
 export const PLANETS = ["Wobble", "Blob", "Grumble", "Noodle", "Fudge", "Bonk", "Mopsy", "Crumpet", "Zonk", "Tumble", "Peanut", "Gloop", "Waffle", "Snooze", "Bramble", "Hiccup", "Doodle", "Pickle", "Muffin", "Twang", "Plop", "Jelly", "Nutmeg", "Bobbin", "Squeak", "Turnip"] as const;
 export const planetName = (i: number): string => PLANETS[i % PLANETS.length];
+
+/** Which turns of a chapter have a big game. They are spread out, and the last turn always is one, unless there are none. */
+export function bigTurn(turn: number, turns: number, often: number): boolean {
+  const n = Math.min(turns, Math.max(0, often)), upTo = (t: number) => Math.floor((t * n) / turns);
+  return turn >= turns ? n > 0 : upTo(turn) > upTo(turn - 1);
+}

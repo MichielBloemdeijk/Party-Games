@@ -59,6 +59,7 @@ import { initTones, tone } from "./sounds.ts";
 import { Victory } from "./victory.ts";
 import { Ceremony } from "./ceremony.ts";
 import { Reveal } from "./reveal.ts";
+import { GamesWindow } from "./games.ts";
 import { GoalSign } from "./goal.ts";
 import { WarView } from "./view.ts";
 import { Television } from "./television.ts";
@@ -349,7 +350,8 @@ const timerLabel = el("span"), timerHint = el("p", { className: "note2", id: "ti
 const timerSwitch = el("button", { className: "switch", ariaLabel: "Turn timer", onclick: () =>
   session?.console.edit({ op: "set", group: "world", id: "main", key: "turnTimer", value: !content!.world.main.turnTimer }) }, timerLabel, el("i"));
 timerSwitch.setAttribute("aria-describedby", timerHint.id);
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [] : [el("div", {}, timerSwitch, timerHint)], map: levelMap as (l: never) => SVGSVGElement });
+const gamesWindow = session && !battle ? new GamesWindow((key, value) => session.console.edit({ op: "set", group: "world", id: "main", key, value })) : null;
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [] : [el("div", {}, timerSwitch, timerHint), el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint)], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -460,8 +462,9 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
     ["The black hole", ["The black hole eats the planets with striped rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]], ["Coming back", [HOLD]]];
   return [["Your first turn", []],
     ["The idea", ["Take planets by playing minigames. Hold them to earn stars at the end of each chapter. The game saves after every step.", `<b>Two winners</b> can claim victory. Collect the most stars by the end of the last chapter, or win the final battle.${pairs ? " You and your partner share an empire and win together." : ""}`]],
-    ["Every turn", [`Pick a planet with arrows.${eco ? " Tap <b>End turn</b> when you’re ready." : ""} Your choice stays secret until the bell. The host can switch the <b>Turn timer</b> off under <b>Menu → Bots and rules</b>.`,
+    ["Every turn", [`Pick a planet with arrows, then a <b>tactic</b> if you like, and tap <b>End turn</b>. All of it stays secret until the bell. The host can switch the <b>Turn timer</b> off under <b>Menu → Bots and rules</b>.`,
       "The busiest planet decides the minigame. <b>Everyone plays</b>, even if they chose a different planet.",
+      "A <b>tactic</b> is one extra goal for the next game, like ending above somebody. At the bell everybody’s tactic turns over, and during the game a small sign says if yours works right now.",
       "<b>Power</b> is 1 for everybody you beat in the minigame, and 1 for every fleet that goes with you. Every planet shows its <b>Defence</b>. Come with more Power and the planet is yours. On a tie the owner keeps it.",
       "Guards and forts add Defence. If the owner is there too, their own result counts when it is higher. A free, empty planet goes to the highest Power.",
       "Finish last among the players on the busiest planet and you write a <b>law</b> for that planet."]],
@@ -477,16 +480,17 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const { turnTimer, choose, think } = c.world.main;
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think]);
+  const { turnTimer, choose, think, without, bigGames } = c.world.main, turns = Number(c.modes[state.mode]?.turns ?? 6);
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think, without, bigGames, turns]);
   if (key === menuKey) return;
   menuKey = key;
   if (!battle) {
+    gamesWindow?.update({ without, bigGames, turns });
     timerSwitch.classList.toggle("on", turnTimer);
     timerSwitch.setAttribute("aria-pressed", String(turnTimer));
     setText(timerLabel, turnTimer ? "Turn timer on" : "Turn timer off");
     setText(timerHint, turnTimer ? `Up to ${choose + (eco ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.`
-      : eco ? "Play starts when everyone picks a planet and taps End turn." : "Play starts when everyone picks a planet.");
+      : "Play starts when everyone picks a planet and taps End turn.");
   }
   help?.set(explain(eco, pairs).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
   partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));

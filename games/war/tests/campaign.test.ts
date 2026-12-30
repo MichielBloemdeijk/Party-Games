@@ -2,9 +2,10 @@ import { describe, expect, test } from "vitest";
 import { quorum } from "../../../core/shared/long.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { Campaign } from "../campaign.ts";
+import type { Plan } from "../deck.ts";
 import { Finale, UNIT_IDS, armyOf, sizeOf } from "../finale.ts";
 import { playWar } from "../simulate.ts";
-import { LAWS, TWISTS, type Twist, type WarRules } from "../spec.ts";
+import { LAWS, TWISTS, bigTurn, type Twist, type WarRules } from "../spec.ts";
 
 const people = [["ann"], ["bob"], ["cat"], ["dan"]];
 const start = (rules: Partial<WarRules> = {}, twists: Twist[] = []) => { const c = Campaign.start(rngFrom(5), people, rules); c.state.twists = twists; plain(c); return c; };
@@ -280,4 +281,26 @@ test("the last turn of a chapter is a long game, and every short game comes alon
   }
   expect(long).toEqual(["breach", "flare", "breach"]);
   expect(new Set(seen).size).toBe(seen.length);
+});
+
+describe("tactics without resources", () => {
+  const play = (plan: Plan, order: string[], foe = -1, stars = 0) => { const c = start({ economy: false }); c.state.planets[9].owner = 0; expect(c.owned(0)).toEqual([9]); c.state.sides.forEach((x) => { x.stars = stars; }); expect(c.setPlan(0, plan, foe)).toBe(true); turn(c, { ann: 1, bob: 2, cat: 3, dan: 5 }, order); return c.state.sides.map((x) => x.stars); };
+  const first = ["ann", "bob", "cat", "dan"], last = ["bob", "cat", "dan", "ann"];
+  test("each pays in stars, and nobody ends below zero", () => {
+    expect([play("boast", first)[0], play("boast", last)[0], play("boast", last, -1, 2)[0]]).toEqual([1, 0, 1.5]);
+    expect([play("study", first)[0], play("study", last, -1, 2)[0]]).toEqual([1, 2]);
+    expect([play("dayoff", first)[0], play("dayoff", last)[0]]).toEqual([1, 0.5]);
+    expect([play("allin", first)[0], play("allin", first, -1, 2)[0]]).toEqual([0, 1.5]);
+    expect(play("feud", ["bob", "ann", "cat", "dan"], 2).slice(0, 3)).toEqual([0.5, 0, 0]);
+    expect(play("feud", last, 2, 2).slice(0, 3)).toEqual([1.5, 2, 2.5]);
+  });
+  test("all in pays for a planet taken from somebody", () => {
+    const c = start({ economy: false }); c.state.planets[4].owner = 1; c.setPlan(0, "allin"); turn(c, { ann: 4, bob: 5, cat: 6, dan: 7 });
+    expect([c.state.planets[4].owner, c.state.sides[0].stars]).toEqual([0, 1]);
+  });
+});
+
+test("big games are spread over a chapter and end it", () => {
+  const all = (often: number, turns = 6) => Array.from({ length: turns }, (_, i) => i + 1).filter((t) => bigTurn(t, turns, often));
+  expect([all(0), all(1), all(2), all(3), all(6), all(9), all(2, 8)]).toEqual([[], [6], [3, 6], [2, 4, 6], [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6], [4, 8]]);
 });

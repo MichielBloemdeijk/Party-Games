@@ -1,6 +1,6 @@
 import { el } from "../../../core/client/dom.ts";
 import { Campaign } from "../campaign.ts";
-import { fleetName } from "../deck.ts";
+import { fleetName, type Plan } from "../deck.ts";
 import { REASONS, type Fight, type Force, type Raid, type Reason } from "../fight.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
@@ -138,4 +138,22 @@ export function standing(seen: Seen, me: string, place: (id: string) => number):
   if (p.owner === side) return { mine: defence, theirs: most(raids), ahead: defence >= most(raids) };
   const mine = raids.find((r) => r.k === side)?.n ?? 0, theirs = Math.max(defence, most(raids.filter((r) => r.k !== side)));
   return { mine, theirs, ahead: mine > theirs };
+}
+
+/** How a tactic stands when the game would end like this. The same rules as in Campaign.payPlan. `ok` is null as long as nobody can tell. */
+export function tacticNow(seen: Seen, me: string, place: (id: string) => number, name: (side: number) => string): { plan: Plan; text: string; ok: boolean | null } | null {
+  const c = atBell(seen), side = c.sideOf(me), x = c.state.sides[side], count = c.crowd(); if (!x?.plan) return null;
+  const best = (k: number) => Math.min(Infinity, ...(c.state.sides[k]?.people ?? []).map(place)), mine = best(side), known = Number.isFinite(mine);
+  const aim = aimOf(c, side, x.plan, x.foe, name);
+  if (x.plan === "feud") return { plan: x.plan, text: aim.short, ok: known && Number.isFinite(best(x.foe)) && mine !== best(x.foe) ? mine < best(x.foe) : null };
+  if (x.plan === "allin") { const d = dutyAt(c, seen.choices[me], side), now = known ? standing(seen, me, place) : null; return { plan: x.plan, text: aim.short, ok: now && (d.how === "defend" || (d.how === "take" && c.state.planets[d.planet].owner >= 0)) ? now.ahead : null }; }
+  return { plan: x.plan, text: aim.short, ok: known ? mine <= aim.place : null };
+}
+/** What you have to do for a tactic, with the real number: `place` is the last place that is good enough. */
+export function aimOf(c: Campaign, side: number, plan: Plan, foe: number, name: (side: number) => string): { long: string; short: string; place: number } {
+  const count = c.crowd(), top = (n: number) => (n <= 1 ? "Win the game" : `End in the top ${n}`), small = (n: number) => (n <= 1 ? "come first" : `top ${n}`);
+  if (plan === "feud") return { long: foe >= 0 ? `End above ${name(foe)}` : "End above somebody you pick", short: foe >= 0 ? `beat ${name(foe)}` : "", place: 0 };
+  if (plan === "allin") return { long: "Win a fight: take a planet from somebody, or keep yours", short: "win your fight", place: 0 };
+  const n = plan === "boast" ? Math.ceil(count / 3) : plan === "study" ? c.usual(side, count) : Math.ceil(count / 2);
+  return { long: plan === "dayoff" ? "You don’t fight this turn" : top(n), short: small(n), place: n };
 }

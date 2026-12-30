@@ -2,8 +2,9 @@ import "./goal.css";
 import { el, setText } from "../../../core/client/dom.ts";
 import { duelOf } from "../../../core/shared/round.ts";
 import type { Seen } from "../schema.ts";
+import { PLANS } from "../deck.ts";
 import { planetName } from "../spec.ts";
-import { dutiesOf, standing, type Duty } from "./aim.ts";
+import { dutiesOf, standing, tacticNow, type Duty } from "./aim.ts";
 import { art } from "./cards.ts";
 import { icon } from "./icons.ts";
 
@@ -16,8 +17,8 @@ function read(d: Document): Row[] {
 
 /** A small sign on top of the game that everybody plays: your planet, and your number against theirs if it would end now. */
 export class GoalSign {
-  private title = el("b"); private text = el("span"); private view = el("i", { className: "wg-view" });
-  private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text));
+  private title = el("b"); private text = el("span"); private view = el("i", { className: "wg-view" }); private bet = el("p", { hidden: true });
+  private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text), this.bet);
   private goal: Duty | null = null; private against: string[] = []; private key = ""; private looked = 0; private since = 0; private state = ""; private late = false; private low = 0; private stood = new Map<Element, string>();
   constructor() { document.body.append(this.root); }
   update(seen: Seen | null, me: string, frame: HTMLIFrameElement | null, now: number): void {
@@ -43,12 +44,15 @@ export class GoalSign {
     const open = !quiet && places.has(me) && rows.some((r) => r.place > 1), count = open ? standing(seen, me, place) : null, stake = seen.round?.stake?.goals?.[me];
     const state = !count ? "wait" : (stake ? duelOf(stake, me, rows).won : count.ahead) ? "good" : "bad";
     this.root.classList.toggle("counts", !!count); setText(this.text, count ? `${count.mine} against ${count.theirs}` : g.how === "rest" ? "Your day off" : g.how === "calm" ? "It is safe" : g.how === "defend" ? "Defend it" : "Take it");
+    // Your tactic hangs under it, with its own colour.
+    const names = (k: number) => seen.war.sides[k].people.map((id) => seen.people[id]?.name ?? "").join(" and "), bet = tacticNow(seen, me, rows.some((r) => r.place > 1) ? place : () => Infinity, names);
+    this.bet.hidden = !bet; if (bet) { setText(this.bet, `${PLANS[bet.plan].name}: ${bet.text}`); this.bet.className = bet.ok === null ? "" : bet.ok ? "good" : "bad"; }
     if (state !== this.state) { const old = this.state; this.state = state; this.root.classList.remove("good", "bad", "wait", "turned"); this.root.classList.add(state); if (old && old !== "wait") { void this.root.offsetWidth; this.root.classList.add("turned"); } }
     const late = !!d.querySelector(".gh-clock.late"); if (late !== this.late) { this.late = late; this.root.classList.toggle("late", late); }
   }
   /** How far down it has to go to leave the panels of the game itself free. Only things that stand still count, and it never goes back up in the same round. */
   private below(d: Document, from: number): number {
-    const x = this.root.offsetLeft, w = this.root.offsetWidth, h = this.root.offsetHeight, most = innerHeight * 0.32, was = this.stood, boxes: DOMRect[] = []; this.stood = new Map();
+    const x = this.root.offsetLeft, w = this.root.offsetWidth, h = this.root.offsetHeight + (this.bet.hidden ? 0 : this.bet.offsetHeight + 4), most = innerHeight * 0.32, was = this.stood, boxes: DOMRect[] = []; this.stood = new Map();
     for (const e of d.body.querySelectorAll<HTMLElement>("div, p, span, b, button")) {
       const r = e.getBoundingClientRect(); if (!r.width || r.height < 8 || r.height > 130 || r.top > most || r.left > x + w || r.right < x || e.closest(".gh-stake, .gh-feed, .gh-calls, .gh-count, .gh-card, .gh-end, .gh-tag") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const at = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.bottom)}`; this.stood.set(e, at); if (was.get(e) === at && (e.textContent || getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)")) boxes.push(r);
