@@ -40,17 +40,28 @@ export function tagged(button: HTMLButtonElement, key: string) {
   return button;
 }
 
-/** What to do first in a battle, as one order: take the free planet next to you, and then bring the big fleet. Null once you know how it goes. A fleet that you picked yourself comes first. */
-export function firstOrders(front: Front, side: number, sent: number, picked = -1): { from: number; to: number; text: string } | null {
+/** Take a free planet and bring the fleet from home, in either order. A fleet you picked yourself comes first. */
+export function firstOrders(front: Front, side: number, sent: number, picked = -1, lastLaunch = -1): { from: number; to: number; text: string } | null {
   if (side < 0 || sent > 1 || front.act > 1 || front.pause > 0 || front.phase !== "map") return null;
   const { nodes } = front, ships = (i: number) => sizeOf(nodes[i]?.armies[side]);
-  const ways = (i: number, own: boolean) => nodes[i].next.filter((k) => { const v = nodes[k]; return !v.home && !v.gone && (own ? v.owner === side : v.owner < 0 && !Object.values(v.armies).some(sizeOf)); }).sort((a, b) => Number(nodes[a].doomed) - Number(nodes[b].doomed));
-  const order = (i: number, own: boolean) => { const to = ways(i, own)[0]; return to === undefined ? null : { from: i, to, text: own ? "Bring your fleet here" : "Take this one, it is free" }; };
+  const order = (from: number, own: boolean) => {
+    const ways = nodes[from].next.filter((k) => {
+      const v = nodes[k];
+      return !v.home && !v.gone && (own ? v.owner === side : v.owner < 0 && !Object.values(v.armies).some(sizeOf));
+    }).sort((a, b) => Number(nodes[a].doomed) - Number(nodes[b].doomed));
+    if (!ways.length) return null;
+    if (own) return { from, to: ways[0], text: "Bring your fleet here" };
+    const clear = ways.find((k) => !front.moves.some((m) => m.to === k));
+    return { from, to: clear ?? ways[0], text: clear === undefined ? "Ships are heading here too" : "Take this one, it is free" };
+  };
   if (ships(picked) >= 1) return order(picked, false) ?? order(picked, true);
   const fleets = nodes.map((_, i) => i).filter((i) => ships(i) >= 1).sort((a, b) => ships(b) - ships(a));
-  if (!sent) for (const i of fleets) { const free = order(i, false); if (free) return free; }
+  if (!sent || nodes[lastLaunch]?.home) {
+    for (const i of fleets) { const free = order(i, false); if (free) return free; }
+    return null;
+  }
   const home = fleets.find((i) => nodes[i].home);
-  return sent && home !== undefined ? order(home, true) : null;
+  return home === undefined ? null : order(home, true);
 }
 
 /** The same for a controller. */

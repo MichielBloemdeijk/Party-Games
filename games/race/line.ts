@@ -13,8 +13,10 @@ export interface Line {
   /** The same for somebody who drifts. */
   slide: Float64Array;
   corners: Corner[];
-  /** The fastest speed on every shortcut, along its middle. */
+  /** The fastest speed on every shortcut, along its middle and without drifting. */
   cuts: Float64Array[];
+  /** How many metres every shortcut runs over the lap before it leaves it. */
+  leaves: number[];
 }
 /** A place where the line really bends. */
 export interface Corner {
@@ -27,6 +29,8 @@ export interface Corner {
   /** The most it bends: 1 / radius. */
   tight: number;
 }
+/** Bots never drift on a shortcut, and there is little room to slide on it. */
+const CUT = 1.1;
 /** Keep this far from the edge: half a car and a little. */
 const MARGIN = 1.7;
 
@@ -50,12 +54,27 @@ function ideal(p: Path): Float64Array {
   return lat;
 }
 
-/** How fast you can be everywhere, when you can slow down by `brake` per second. */
-function speeds(p: Path, bend: Float64Array, grip: number, top: number, brake: number): Float64Array {
+/** The fastest you can leave this edge and still be slow enough for the road where you come down. With some room, because you often hop once more. */
+function leap(p: Path, v: Float64Array, edge: number, top: number, gravity: number): number {
+  const up = (p.z[edge] - p.z[Math.max(0, edge - 1)]) / p.step;
+  for (let go = top; go > 20; go -= 1) {
+    let i = edge + 1; const high = (d: number) => p.z[edge] + up * d - (gravity / 2) * (d / go) ** 2;
+    while (i < p.n - 1 && (p.hole[i] || high((i - edge) * p.step) > p.z[i])) i++;
+    let ok = true; for (let k = i; k < p.n && (k - i) * p.step < go * 0.6; k++) if (v[k] < go * 1.25) ok = false;
+    if (ok) return go;
+  }
+  return 20;
+}
+
+/** How fast you can be everywhere, when you can slow down by `brake` per second. With `gravity`, a leap is also no faster than what comes after the landing allows. */
+function speeds(p: Path, bend: Float64Array, grip: number, top: number, brake: number, gravity = 0): Float64Array {
   const n = p.n, v = new Float64Array(n), air = new Uint8Array(n);
   // Nobody brakes in the air, and you land a good bit after the hole.
   for (let i = 0; i < n; i++) if (p.hole[i]) for (let k = 0; k * p.step < 16; k++) air[p.closed ? (i + k) % n : Math.min(n - 1, i + k)] = 1;
   for (let i = 0; i < n; i++) v[i] = Math.min(top, Math.sqrt((grip * bank(p, i)) / Math.max(1e-6, Math.abs(bend[i]))));
+  // Come out of a bend slowly when a leap follows, so that there is time to get to the middle.
+  if (gravity) for (let i = 1; i < n; i++) if (p.hole[i] && !p.hole[i - 1]) for (let k = 1; k * p.step < 32 && k < i; k++) if (v[i - k] < top) v[i - k] *= 0.8;
+  if (gravity) for (let i = 1; i < n; i++) if (p.hole[i] && !p.hole[i - 1]) v[i - 1] = Math.min(v[i - 1], leap(p, v, i - 1, top, gravity));
   for (let k = p.closed ? 2 * n - 1 : n - 2; k >= 0; k--) { const i = k % n, j = (i + 1) % n; v[i] = Math.min(v[i], p.hole[j] || air[j] ? v[j] : Math.sqrt(v[j] ** 2 + 2 * brake * p.step)); }
   return v;
 }
@@ -79,14 +98,25 @@ function cornersOf(p: Path, bend: Float64Array): Corner[] {
   return out;
 }
 
+/** Where the middle of a shortcut is no longer on the road of the lap. */
+function leaves(main: Path, q: Path, from: number): number {
+  let at = nearest(main, from);
+  for (let i = 0; i < q.n; i++) {
+    const far = (k: number) => Math.hypot(main.x[k] - q.x[i], main.y[k] - q.y[i]);
+    while (far((at + 1) % main.n) < far(at)) at = (at + 1) % main.n;
+    if (far(at) > main.half[at]) return i * q.step;
+  }
+  return 0;
+}
+
 const made = new WeakMap<Track, { key: string; line: Line }>();
-export function lineOf(t: Track, R: Pick<Drive, "grip" | "driftGrip" | "top" | "brake">): Line {
-  const key = [R.grip, R.driftGrip, R.top, R.brake].join(), old = made.get(t);
+export function lineOf(t: Track, R: Pick<Drive, "grip" | "driftGrip" | "top" | "brake" | "gravity">): Line {
+  const key = [R.grip, R.driftGrip, R.top, R.brake, R.gravity].join(), old = made.get(t);
   if (old?.key === key) return old.line;
   const p = t.paths[0], lat = old?.line.lat ?? ideal(p), n = p.n, bend = new Float64Array(n);
   const x = (i: number) => p.x[i] - Math.sin(p.a[i]) * lat[i], y = (i: number) => p.y[i] + Math.cos(p.a[i]) * lat[i];
   for (let i = 0; i < n; i++) { const a = (i + n - 3) % n, b = (i + 3) % n; bend[i] = bendOf(x(a), y(a), x(i), y(i), x(b), y(b)); }
-  const line: Line = { lat, bend, corners: cornersOf(p, bend), cuts: t.paths.slice(1).map((c) => speeds(c, c.bend, (R.grip + R.driftGrip) / 2, R.top + 14, R.brake * 0.8)), fast: speeds(p, bend, R.grip * 0.93, R.top + 14, R.brake * 0.8), slide: speeds(p, bend, R.driftGrip * 0.88, R.top + 14, R.brake * 0.85) };
+  const line: Line = { lat, bend, corners: cornersOf(p, bend), cuts: t.paths.slice(1).map((c) => speeds(c, c.bend, R.grip * CUT, R.top + 14, R.brake * 0.8, R.gravity)), leaves: t.cuts.map((c, i) => leaves(p, t.paths[i + 1], c.from)), fast: speeds(p, bend, R.grip * 0.93, R.top + 14, R.brake * 0.8), slide: speeds(p, bend, R.driftGrip * 0.88, R.top + 14, R.brake * 0.85) };
   made.set(t, { key, line });
   return line;
 }

@@ -26,6 +26,18 @@ function setup(mode: string, ids: string[], tune: (c: Content) => void = () => {
   return { sim, s, p, all, fx, put, run, splat, has: (k: Fx["k"]) => fx.some((f) => f.k === k) };
 }
 
+test("Last One Standing awards the win to the survivor with the most splats at timeout", () => {
+  const g = setup("elimination", ["a", "b", "c", "d", "e"], (c) => { c.modes.elimination.timeLimit = 60; });
+  g.sim.single = true;
+  let first: string[] = [];
+  g.sim.onResult = (r) => { first = r.players.filter((p) => p.place === 1).map((p) => p.id); };
+  g.splat("d", "a"); g.splat("e", "a"); g.splat("a", "b");
+  g.s.timer = 60 - DT;
+  g.run(DT);
+  expect(g.s.winner).toBe("b wins the match!");
+  expect(first).toEqual(["b"]);
+});
+
 describe("Gun Game", () => {
   test("every splat gives the next gun, and the last one wins", () => {
     const g = setup("gungame", ["a", "b"]), guns = ladderOf(g.sim.content);

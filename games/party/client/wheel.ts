@@ -8,12 +8,13 @@ const paints = ["#388afa", "#fc5263", "#20c597"];
 
 /** The server already drew a ticket. Give each game its share of the wheel and land on that ticket's game. */
 export function drawWheel(s: Seen, holder: HTMLElement): (progress: number) => void {
-  const tickets = Object.values(s.votes), total = tickets.length || s.options.length;
+  const tickets = Object.entries(s.votes), total = tickets.length || s.options.length;
   const disc = el("div", { className: "disc" }), key = el("div", { className: "wheel-key" });
   const colors: string[] = [], edges: number[] = [];
   let at = 0, target = 0;
   for (const [i, game] of s.options.entries()) {
-    const count = tickets.filter((n) => n === i).length, arc = (tickets.length ? count : 1) / total;
+    const voters = tickets.filter(([, n]) => n === i).map(([id]) => s.guests[id].name);
+    const arc = (tickets.length ? voters.length : 1) / total;
     const middle = at + arc / 2;
     if (i === s.won) target = middle;
     if (arc) {
@@ -24,7 +25,9 @@ export function drawWheel(s: Seen, holder: HTMLElement): (progress: number) => v
     }
     at += arc;
     edges.push(at);
-    const row = el("div", { className: "wheel-row" }, gameIcon(game), el("b", {}, gameName(game)), el("strong", {}, tickets.length ? String(count) : "?"));
+    const label = el("b", {}, gameName(game));
+    if (voters.length) label.append(el("small", {}, voters.join(", ")));
+    const row = el("div", { className: "wheel-row" }, gameIcon(game), label, el("strong", {}, tickets.length ? String(voters.length) : `1/${total}`));
     row.style.setProperty("--paint", paints[i]);
     key.append(row);
   }
