@@ -4,20 +4,20 @@ import * as THREE from "three";
 
 /** Left, bottom, right, top in the picture. */
 export type Cell = readonly [number, number, number, number];
-type Draw = (g: CanvasRenderingContext2D) => void;
-const W = 512, H = 128, COLS = 4, ROWS = 10, FONT = '"Party", "Arial Black", "Roboto Black", "Avenir Next Heavy", sans-serif';
+export type Draw = (g: CanvasRenderingContext2D) => void;
+const W = 512, H = 128, COLS = 4, FONT = '"Party", "Arial Black", "Roboto Black", "Avenir Next Heavy", sans-serif';
 
-function words(g: CanvasRenderingContext2D, text: string, color: string, o: { x?: number; y?: number; size?: number; wide?: number; edge?: string; lean?: number } = {}): void {
+export function words(g: CanvasRenderingContext2D, text: string, color: string, o: { x?: number; y?: number; size?: number; wide?: number; edge?: string; lean?: number } = {}): void {
   const size = o.size ?? 84, wide = o.wide ?? W - 56;
   g.save(); g.translate(o.x ?? W / 2, o.y ?? H / 2 + 4); if (o.lean) g.transform(1, 0, -o.lean, 1, 0, 0);
   g.font = `900 ${size}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; const k = Math.min(1, wide / Math.max(1, g.measureText(text).width)); g.scale(k, 1);
   if (o.edge) { g.lineJoin = "round"; g.lineWidth = 16; g.strokeStyle = o.edge; g.strokeText(text, 0, 0); }
   g.fillStyle = color; g.fillText(text, 0, 0); g.restore();
 }
-const fill = (g: CanvasRenderingContext2D, c: string) => { g.fillStyle = c; g.fillRect(0, 0, W, H); };
-const dot = (g: CanvasRenderingContext2D, x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-const poly = (g: CanvasRenderingContext2D, c: string, ...p: number[]) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
-const plain = (text: string, back: string, ink: string, more?: Draw, o: Parameters<typeof words>[3] = {}): Draw => (g) => { fill(g, back); more?.(g); words(g, text, ink, o); };
+export const fill = (g: CanvasRenderingContext2D, c: string) => { g.fillStyle = c; g.fillRect(0, 0, W, H); };
+export const dot = (g: CanvasRenderingContext2D, x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+export const poly = (g: CanvasRenderingContext2D, c: string, ...p: number[]) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
+export const plain = (text: string, back: string, ink: string, more?: Draw, o: Parameters<typeof words>[3] = {}): Draw => (g) => { fill(g, back); more?.(g); words(g, text, ink, o); };
 
 /** Nobody who really exists. Some of them are our own games. */
 const SPONSORS: Record<string, Draw> = {
@@ -51,29 +51,55 @@ const SIGNS: Record<string, Draw> = {
   tower: plain("HELTER SKELTER", "#ffcf3d", "#c2185b", undefined, { edge: "#fff6d0", size: 70 }), prizes: plain("PRIZES!", "#ff4fa0", "#fff6b0", undefined, { edge: "#8c1458" }), candy: plain("CANDY FLOSS", "#ff9ad5", "#7a1f6b"), ducks: plain("HOOK A DUCK", "#ffd23d", "#1668a8"),
   diner: plain("LAST DINER", "#12304a", "#ff6b8b", undefined, { lean: 0.08 }), charge: plain("CHARGE HERE", "#0f3d2e", "#8dffb8"), river: plain("DRY CREEK", "#7a3b1e", "#ffe6b8"), ferry: plain("NIGHT FERRY", "#f4f6ff", "#1d3f8f"),
   bridge: plain("BRIDGE IS OPEN!", "#ffd23d", "#15182f", (g) => { for (let i = 0; i < 12; i++) for (const y of [0, 110]) poly(g, "#15182f", i * 48 - 10, y, i * 48 + 14, y, i * 48 + 2, y + 18, i * 48 - 22, y + 18); }, { size: 62 }),
+  // For Dave, who is late on every track of the One Day Cup.
+  dave: plain("LAST CALL FOR DAVE", "#15182f", "#ffd23d", undefined, { size: 66 }), bus: plain("BUS STOP: BACK IN MAY", "#1f6fb8", "#ffffff", undefined, { size: 62 }),
   // The side of a container: ribs of light and dark, in the colour of whoever paints it.
   ribs: (g) => { for (let i = 0; i < 16; i++) { const x = i * 32; g.fillStyle = "#ffffff"; g.fillRect(x, 0, 12, H); g.fillStyle = "#8f8f9a"; g.fillRect(x + 12, 0, 5, H); g.fillStyle = "#c4c4cc"; g.fillRect(x + 17, 0, 10, H); g.fillStyle = "#e4e4ea"; g.fillRect(x + 27, 0, 5, H); } g.fillStyle = "#70707c"; g.fillRect(0, 0, W, 7); g.fillRect(0, H - 9, W, 9); },
 };
+// The boards of one place are only in the picture while somebody drives there, or the picture would be too large for a phone with this many places.
+// There is room for two places: the one on the screen, and the next one, which is built while the points are shown.
+/** The most boards of its own that a place can have. */
+export const OWN = 20;
+const ZONES: { mine: Record<string, Draw> | null; used: number }[] = [{ mine: null, used: 0 }, { mine: null, used: 0 }]; let uses = 0;
+/** The boards that all places have, with the row of small ones, and then the room for places. */
+const rowsOf = () => Math.ceil((Object.keys(SPONSORS).length + Object.keys(SIGNS).length + 1) / COLS);
+/** How large the picture is, in pixels. Phones take no more than 4096. */
+export const sizeOf = (): [number, number] => [W * COLS, H * (rowsOf() + (ZONES.length * OWN) / COLS)];
+/** The boards of one place, drawn in its own file: `const S = signs({ lift: plain("SKI LIFT", "#fff", "#e02a4a") })`, and then `S().lift` is where it is. Call `S` only while the place is built. */
+export function signs<K extends string>(mine: Record<K, Draw>): () => Record<K, Cell> {
+  const names = Object.keys(mine) as K[]; if (names.length > OWN) throw new Error(`A place has room for ${OWN} boards, and not for ${names.length}`);
+  return () => {
+    const { place } = paper(); let n = ZONES.findIndex((z) => z.mine === mine);
+    // The one that was used longest ago is not on the screen any more.
+    if (n < 0) { n = ZONES[0].used <= ZONES[1].used ? 0 : 1; ZONES[n].mine = mine; place(n); }
+    ZONES[n].used = ++uses; const first = rowsOf() * COLS + n * OWN; return Object.fromEntries(names.map((k, i) => [k, cellAt(first + i)])) as Record<K, Cell>;
+  };
+}
 /** Two or four small ones next to each other: how far it still is to the corner. */
 const SMALL: [string, Draw][] = [["150", (g) => number(g, "150")], ["100", (g) => number(g, "100")], ["50", (g) => number(g, "50")], ["blank", (g) => { g.fillStyle = "#fff"; g.fillRect(-20, -20, 200, 200); }]];
 function number(g: CanvasRenderingContext2D, text: string): void { g.fillStyle = "#f7f8ff"; g.fillRect(0, 0, 128, 128); g.fillStyle = "#15182f"; g.fillRect(0, 0, 128, 14); g.fillRect(0, 114, 128, 14); words(g, text, "#15182f", { x: 64, y: 66, wide: 112, size: 66 }); }
 
-export interface Paper { texture: THREE.CanvasTexture; cells: Record<string, Cell>; /** A white spot, for everything without a picture. */ blank: Cell; sponsors: Cell[] }
+const INSET = 0.008;
+/** Where board number `i` is in the picture. */
+function cellAt(i: number): Cell { const c = i % COLS, r = Math.floor(i / COLS), rows = sizeOf()[1] / H, Y = (n: number) => 1 - n / rows; return [(c + INSET) / COLS, Y(r + 1 - INSET * 3), (c + 1 - INSET) / COLS, Y(r + INSET * 3)]; }
+export interface Paper { texture: THREE.CanvasTexture; cells: Record<string, Cell>; /** A white spot, for everything without a picture. */ blank: Cell; sponsors: Cell[]; /** Draws the boards of the place that has this room now. */ place(zone: number): void }
 let made: Paper | null = null;
 export function paper(): Paper {
   if (made) return made;
-  const canvas = document.createElement("canvas"), all = [...Object.entries(SPONSORS), ...Object.entries(SIGNS)], cells: Record<string, Cell> = {}; canvas.width = W * COLS; canvas.height = H * ROWS;
-  const g = canvas.getContext("2d")!, last = all.length, Y = (r: number) => 1 - r / ROWS, inset = 0.008;
+  const canvas = document.createElement("canvas"), all = [...Object.entries(SPONSORS), ...Object.entries(SIGNS)], cells: Record<string, Cell> = {}; [canvas.width, canvas.height] = sizeOf(); const ROWS = canvas.height / H;
+  const g = canvas.getContext("2d")!, last = all.length, Y = (r: number) => 1 - r / ROWS;
+  const put = (i: number, d: Draw) => { g.save(); g.setTransform(1, 0, 0, 1, (i % COLS) * W, Math.floor(i / COLS) * H); g.beginPath(); g.rect(0, 0, W, H); g.clip(); d(g); g.restore(); };
+  const zone = (n: number) => { const mine = Object.values(ZONES[n].mine ?? {}), first = rowsOf() * COLS + n * OWN; for (let i = 0; i < OWN; i++) put(first + i, mine[i] ?? ((q) => fill(q, "#fff"))); };
   const draw = () => {
     g.setTransform(1, 0, 0, 1, 0, 0); fill(g, "#fff");
-    all.forEach(([, d], i) => { g.save(); g.setTransform(1, 0, 0, 1, (i % COLS) * W, Math.floor(i / COLS) * H); g.beginPath(); g.rect(0, 0, W, H); g.clip(); d(g); g.restore(); });
+    all.forEach(([, d], i) => put(i, d)); ZONES.forEach((_, n) => zone(n));
     SMALL.forEach(([, d], i) => { g.save(); g.setTransform(1, 0, 0, 1, (last % COLS) * W + i * 128, Math.floor(last / COLS) * H); g.beginPath(); g.rect(0, 0, 128, 128); g.clip(); d(g); g.restore(); });
   };
-  all.forEach(([k], i) => { const c = i % COLS, r = Math.floor(i / COLS); cells[k] = [(c + inset) / COLS, Y(r + 1 - inset * 3), (c + 1 - inset) / COLS, Y(r + inset * 3)]; });
+  all.forEach(([k], i) => { cells[k] = cellAt(i); });
   SMALL.forEach(([k], i) => { const c = (last % COLS) + i / 4, r = Math.floor(last / COLS); cells[k] = [(c + 0.012) / COLS, Y(r + 0.96), (c + 0.238) / COLS, Y(r + 0.04)]; });
   draw();
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter;
   void document.fonts?.load('90px "Party"').then((f) => { if (f.length) { draw(); texture.needsUpdate = true; } }, () => {});
   const b = cells.blank, mid: Cell = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-  return (made = { texture, cells, blank: mid, sponsors: Object.keys(SPONSORS).map((k) => cells[k]) });
+  return (made = { texture, cells, blank: mid, sponsors: Object.keys(SPONSORS).map((k) => cells[k]), place: (n) => { zone(n); texture.needsUpdate = true; } });
 }

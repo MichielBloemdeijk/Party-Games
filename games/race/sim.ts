@@ -4,6 +4,7 @@ import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { botThink, cruise, newBrain, straightOf, type Brain } from "./bots.ts";
 import { touch } from "./contact.ts";
+import { cupOf, levelAt } from "./cups.ts";
 import { hitCar, lapAt, put, speedOf, stepCar, type Road } from "./drive.ts";
 import { Items } from "./items.ts";
 import { defaultContent } from "./library.ts";
@@ -102,8 +103,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   active(p: Player): boolean { return p.inGame; }
   skillOf(_p: Player): BotDef { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
-  /** The level of a race: the chosen one first, and then the ones after it. */
-  levelOf(race: number): string { const ids = Object.keys(this.content.levels); return ids[(Math.max(0, ids.indexOf(this.state.level)) + race) % ids.length]; }
+  /** The level of a race: the chosen one, or in a Grand Prix the tracks of its cup in their order. */
+  levelOf(race: number): string { return levelAt(this.content.levels, this.state.level, race, this.state.races); }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, react: 0, places: [], bumped: 0, shoved: 0 }; }
@@ -291,6 +292,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     }
     if (this.single) for (const [id, p] of s.players) { const r = this.ranks.runs.get(id); if (r) this.spots.set(id, { x: p.x, y: p.y, far: r.far, lapFrom: r.lapFrom, car: { z: p.z, path: p.path, s: p.s, lat: p.lat, aim: p.aim, vx: p.vx, vy: p.vy } }); }
     this.stepPhase(dt);
+    // The TV and the lobby show this line as it is.
+    const cup = s.phase === "results" && s.races > 1 ? cupOf(s.level) : undefined; if (cup) s.winner = s.winner.replace(/ wins the match!$/, ` wins the ${cup.name}!`);
     // Only after stepPhase has recorded the result, so joining cannot earn a place or delay the finish.
     if (s.stage === "table" && this.arriving.size) {
       for (const id of this.arriving) this.enter(id);

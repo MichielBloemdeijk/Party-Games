@@ -11,7 +11,8 @@ import { paper, type Cell } from "./paper.ts";
 // lap and how far from the middle it is, and paints everything on it: tarmac, rubber on the ideal line, patches, lines, kerbs, the grid and puddles.
 
 export interface RoadLook {
-  /** 0 is a street in the city, 1 an old desert road, 2 painted planks. */ style: 0 | 1 | 2;
+  /** 0 is a street in the city, 1 an old desert road, 2 painted planks. */ style: 0 | 1 | 2; /** Old slabs of stone instead of tarmac. */ slabs?: boolean;
+  /** Places where nothing is blown from the verge onto the road, for the sand of style 1: indoors. */ swept?: (x: number, z: number) => boolean;
   road: string; kerb: [string, string]; line: string;
   ground: Record<Exclude<Ground, "road" | "kerb" | "drop">, string>;
   /** The wall: how high, its colours, a strip of light on top, and a fence above it. */
@@ -40,9 +41,11 @@ export function crossed(t: Track, number: number, x: number, y: number, z: numbe
   return false;
 }
 
-const SHADE = (style: number) => `
-  float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w; vec2 q = vec2(s, l); float es = fwidth(s) + .004, el = fwidth(l) + .004, fade = 1. - smoothstep(.03, .3, es);
-  vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(mat2(.8, .6, -.6, .8) * q * .71), g2 = nz(mat2(.6, -.8, .8, .6) * q * 1.13), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.;
+const SHADE = (style: number, slabs = false) => `
+  float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w; vec2 q = vec2(s, l); float es = fwidth(s) + .004, el = fwidth(l) + .004, fade = 1. - smoothstep(.03, .3, es), near_ = 1. - smoothstep(.012, .11, es);
+  vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(mat2(.8, .6, -.6, .8) * q * .71), g2 = nz(mat2(.6, -.8, .8, .6) * q * 1.13), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.; roadG = .4;
+  // Large spots, warm where it is light and cool where it is dark, and grain that is only there close by.
+  float far_ = nz(q * .0067 + .37).r, grit = nz(q * 2.9).b - .5; vec3 tone_ = mix(vec3(.74, .84, 1.1), vec3(1.17, 1.09, 1.), smoothstep(.28, .72, far_ * .55 + n.g * .45)); c *= tone_ * (1. + grit * .34 * near_);
   if (kind < .5 || kind > 2.5) {
     ${style === 2 ? `
     // Planks across the pier, each with its own tone, and paint that wears off.
@@ -52,34 +55,46 @@ const SHADE = (style: number) => `
     // Tarmac: large soft tones, stones in it, and strips where it was laid.
     c *= .8 + .32 * n.r; c *= .92 + .16 * t.g; c *= mix(1., .84 + .32 * g.b, fade); c *= mix(1., .86 + .28 * g2.r, fade);
     vec2 z = vec2(17., half_ * .66), pi_ = floor(vec2(s / z.x, (l + half_) / z.y)), pf = (fract(vec2(s / z.x, (l + half_) / z.y)) - .5) * z, big = vec2(2.2 + 5. * rnd(pi_ + 3.), .9 + 1.4 * rnd(pi_ + 7.)); float some = step(${style ? ".72" : ".66"}, rnd(pi_));
-    vec2 pd = abs(pf - (vec2(rnd(pi_ + 9.), rnd(pi_ + 4.)) - .5) * 4. * vec2(1., .3)) - big; float d_ = max(pd.x, pd.y); c = mix(c, c * (rnd(pi_ + 1.) > .5 ? 1.2 : .78), some * smoothstep(el, -el, d_)); c = mix(c, c * .55, some * smoothstep(.07 + el, .03, abs(d_)) * .8);
+    vec2 pd = abs(pf - (vec2(rnd(pi_ + 9.), rnd(pi_ + 4.)) - .5) * 4. * vec2(1., .3)) - big; float d_ = max(pd.x, pd.y); c = mix(c, c * (rnd(pi_ + 1.) > .5 ? 1.2 : .78), some * smoothstep(el, -el, d_)); c = mix(c, c * .55, some * smoothstep(.07 + el, .03, abs(d_)) * .6);
     // Cracks that somebody filled with tar.
-    float cr = abs(nz(q * .043 + 7.).g - .5) + abs(nz(q * .17).r - .5) * .1; c = mix(c, c * .5, smoothstep(.012 + es * .05, .005, cr) * smoothstep(.5, .62, n.b + n.r * .3) * ${style ? "1." : ".7"});
+    float cr = abs(nz(q * .043 + 7.).g - .5) + abs(m.r - .5) * .1; c = mix(c, c * .5, smoothstep(.012 + es * .05, .005, cr) * smoothstep(.5, .62, n.b + n.r * .3) * ${style ? "1." : ".7"});
+    ${slabs ? `// Slabs in rows, each with its own tone and a dark seam around it.
+    float row_ = floor(s / 2.8); vec2 sl = vec2(s / 2.8, l / half_ * 2.5 + mod(row_, 2.) * .5), si_ = floor(sl), sf = fract(sl); vec2 sd = min(sf, 1. - sf) * vec2(2.8, half_ / 2.5); float seam_ = min(sd.x + (m.g - .5) * .06, sd.y + (m.b - .5) * .06), sk = 1. - smoothstep(.12, .9, es);
+    c *= mix(1., .84 + .3 * rnd(si_), mix(.35, 1., sk)); c = mix(c, c * vec3(.5, .56, .4), smoothstep(.11 + el, .035, seam_) * sk * .85); c *= 1. + .22 * smoothstep(.09, .15, seam_) * smoothstep(.3, .17, seam_) * sk;` : ""}
     `}
     ${style === 1 ? `// Sand that the wind blew in from the verge: tongues with a clear edge, never on the line where everybody drives.
     float side_ = l > 0. ? 1. : -1., lane_ = side_ * 3.7 + 11., in_ = half_ - abs(l), blown = nz(vec2(s * .0135 + lane_, lane_)).r, long_ = nz(vec2(s * .052, lane_ * .7)).g, room_ = abs(vMore.x - side_ * half_) - 2.4;
-    float reach_ = min(smoothstep(.57, .74, blown) * (.9 + 3.8 * long_) + (g.r - .5) * .14 + (m.b - .5) * .5, room_), dust = kind < .5 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
+    float reach_ = min(smoothstep(.57, .74, blown) * (.9 + 3.8 * long_) + (g.r - .5) * .14 + (m.b - .5) * .5, room_), dust = kind < .2 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
     vec3 heap = sand * (.9 + .16 * m.g) * (.93 + .12 * sin(l * 5.5 + s * 1.3 + m.r * 7.) * fade); heap *= mix(1., .8, smoothstep(.35, .0, reach_ - in_)); c = mix(c, heap, dust); c = mix(c, c * .72, (1. - dust) * smoothstep(.45, .0, in_ - reach_) * step(.3, reach_) * .6);` : ""}
     if (kind < .5) {
       // Rubber: two tracks on the ideal line, darker where everybody brakes and turns, with marks of tyres that slid.
       float off = l - vMore.x, tq = (abs(off) - .85) / .55, tr = exp(-tq * tq), wide = exp(-off * off / 9.), w = vMore.y, mark = smoothstep(.56, .7, nz(vec2(s * .0095, off * .62 + 3.)).r) * smoothstep(.45, .65, nz(vec2(s * .031, off * .2)).g);
-      float dark = (tr * .5 + wide * .28) * (.25 + .75 * w) * (.75 + .5 * t.r) + mark * wide * w * .8; c *= 1. - clamp(dark, 0., .72); roadR -= dark * .22;
+      float dark = (tr * .5 + wide * .28) * (.4 + .6 * w) * (.75 + .5 * t.r) + mark * wide * w * .8; c *= mix(vec3(1.), vec3(.94, .97, 1.06), wide) * (1.07 - clamp(dark * 1.08, 0., .74)); roadR -= dark * .3 + wide * .16;
+      roadG = .55 + wide * w * .9;
+      // The road is a little round: light in the middle, deep and cool at its sides.
+      c *= mix(vec3(.6, .68, .9), vec3(1.13, 1.12, 1.1), smoothstep(.0, .7, 1. - abs(l) / half_));
+      // Dust and small stones lie where nobody drives, and the last bit before the verge is darker.
+      c = mix(c, c * vec3(1.13, 1.08, .98), (1. - wide) * smoothstep(.4, .7, m.r * .6 + g.r * .4)); c *= 1. - .26 * smoothstep(.34, .0, half_ - abs(l) + (g.r - .5) * .3);
       // Lines at the edges and in the middle.
-      float worn = smoothstep(.2, .5, m.g + g.b * .35), edge_ = smoothstep(.1 + el, .1 - el, abs(abs(l) - half_ + .34)), mid = ${style === 0 ? "smoothstep(.075 + el, .075 - el, abs(l)) * smoothstep(es, -es, abs(fract(s / 9.) - .5) * 9. - 1.6)" : style === 1 ? "smoothstep(.08 + el, .08 - el, abs(abs(l) - .2)) * mix(1., .5, dust)" : "0."};
-      float paint = max(edge_, mid * (1. - dark * .8)) * worn;
+      float worn = mix(1., .55 + .45 * smoothstep(.2, .5, m.g + g.b * .35), fade), under_ = smoothstep(.24 + el, .1, abs(abs(l) - half_ + .34)), edge_ = smoothstep(.1 + el, .1 - el, abs(abs(l) - half_ + .34)), mid = ${style === 0 ? "smoothstep(.075 + el, .075 - el, abs(l)) * smoothstep(es, -es, abs(fract(s / 9.) - .5) * 9. - 1.6)" : style === 1 ? "smoothstep(.08 + el, .08 - el, abs(abs(l) - .2)) * mix(1., .5, dust)" : "0."};
+      float paint = max(edge_, mid * (1. - dark * .8)) * worn; c *= 1. - .3 * under_ * near_;
       // The grid, and the line.
       if (s > -92. && s < 6.) { float i = floor((-7. - s) / 6.5 + .5); if (i > -.5 && i < 11.5) { float a = s + 7. + i * 6.5 - 2.7, b2 = abs(l - (mod(i, 2.) < .5 ? -3. : 3.)); float box_ = smoothstep(.09 + es, .09 - es, abs(a)) * smoothstep(1.45 + el, 1.45 - el, b2) + smoothstep(.09 + el, .09 - el, abs(b2 - 1.4)) * step(-1.3, a) * step(a, 0.); paint = max(paint, box_); }
         vec2 ch = floor(vec2(s, l + 40.) / .8); float on = step(0., s) * step(s, 2.4); c = mix(c, mod(ch.x + ch.y, 2.) < .5 ? vec3(.9) : vec3(.03), on * .95); paint *= 1. - on; }
-      c = mix(c, lineC * (.82 + .2 * n.g), clamp(paint, 0., 1.) * .88); roadR -= paint * .2;
+      c = mix(c, lineC * (.82 + .2 * n.g), clamp(paint, 0., 1.) * .92); roadR -= paint * .2; roadG *= 1. - clamp(paint, 0., 1.);
     }
     ${style === 0 ? `// Puddles: it has rained, and the lamps are in it.
     float wet = smoothstep(.6, .74, n.r * .7 + t.b * .22 + m.r * .16) * smoothstep(1., .5, abs(l) / half_ * .6); c *= 1. - .34 * wet; roadR -= wet * .62 + .06;` : ""}
   } else if (kind < 1.5) {
     // Kerbs: two colours in turn, with rubber on them.
-    float a = fract(s / 3.2), aa = es / 3.2, two = smoothstep(.5 - aa, .5 + aa, a) * smoothstep(1. + aa, 1. - aa, a) + smoothstep(aa, -aa, a); c = mix(kerbA, kerbB, clamp(two, 0., 1.)); c *= .86 + .22 * m.g; c = mix(c, c * .5, smoothstep(.52, .8, t.r + (m.b - .5) * .3) * .75); roadR = -.3;
+    float a = fract(s / 3.2), aa = es / 3.2, two = smoothstep(.5 - aa, .5 + aa, a) * smoothstep(1. + aa, 1. - aa, a) + smoothstep(aa, -aa, a); c = mix(kerbA, kerbB, clamp(two, 0., 1.)); c *= .9 + .18 * m.g; c = mix(c, c * .55, smoothstep(.55, .82, t.r + (m.b - .5) * .3) * .6); roadR = -.34;
+    // Blocks with a seam between them, a light edge on top, and a shadow where they come out of the road.
+    float up_ = clamp((abs(l) - half_) / 1.4, 0., 1.), ek = el / 1.4, joint = min(abs(fract(a * 2. + .5) - .5) * 1.6, 9.); c *= 1. - .45 * smoothstep(.05 + es, .015, joint) * near_; c *= (.8 + .28 * smoothstep(.0, .55, up_)) * (1. - .42 * smoothstep(.06 + ek, .0, up_)); c += c * .3 * smoothstep(.1 + ek, .0, abs(up_ - .76)); c *= 1. - .4 * smoothstep(.86 - ek, 1., up_);
   } else {
     ${style === 2 ? "float b = s / .46, f = fract(b); c *= mix(1., .85 + .3 * rnd(vec2(floor(b), 9.)), fade); c = mix(c, c * .5, smoothstep(.09, .03, min(f, 1. - f)) * fade);" : ""}
     c *= .82 + .34 * n.r; c *= mix(1., .82 + .36 * g.b, fade);
+    // The road runs out into the verge.
+    float out_ = abs(l) - half_; c = mix(c, roadC * (.62 + .3 * n.r), ${style === 1 ? "smoothstep(.62, .1, out_ + (g.r - .5) * 1.1 + (m.b - .5) * .5)" : "smoothstep(.34, .06, out_ + (g.r - .5) * .4)"} * .85);
     // Where there is room beside the road in the city it has painted stripes: from far away you see where the corner goes.
     float over = abs(l) - half_; if (vMore.y > 1.5) { float d = fract((s - abs(l) * 1.1) / 2.4), a2 = (es + el) / 2.4; c = mix(vec3(.05, .045, .08), vec3(1., .62, .08), smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) + smoothstep(a2, -a2, d)) * (.8 + .3 * m.g); } // an open edge: you fall off here
     else if (vMore.y > .5) { float d = fract((s + abs(l) * 1.1) / 5.), a2 = (es + el) / 5.; c = mix(c, vMore.x > .5 ? kerbA * .8 : kerbB * .85, smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) * smoothstep(1.7, 2., over) * .72 * smoothstep(.12, .4, m.g + .1)); }
@@ -91,9 +106,17 @@ function roadMaterial(look: RoadLook): THREE.Material {
   const key = JSON.stringify(look); let m = made.get(key); if (m) return m;
   const v = (c: string) => ({ value: new THREE.Color(c) });
   m = lamplit(patch(solid({ vertexColors: true, roughness: 0.84 }), {
-    key: `road${look.style}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand) }, attributes: "attribute vec4 road; attribute vec2 more;",
-    head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand; float roadR; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
-    move: "vRoad = road; vMore = more;", color: SHADE(look.style), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .5, 1.);",
+    key: `road${look.style}${look.slabs ? "slabs" : ""}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand), roadC: v(look.road) }, attributes: "attribute vec4 road; attribute vec2 more;",
+    head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand, roadC; float roadR, roadG; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+    move: "vRoad = road; vMore = more;", color: SHADE(look.style, look.slabs), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .46, 1.);",
+    // A sheen in the colour of the air where you look along the road, and in that of the sun where it stands ahead. The smooth line that everybody drives has the most.
+    light: `vec3 eye_ = normalize(vViewPosition); float flat_ = pow(1. - max(dot(eye_, normal), 0.), 4.) * roadG;
+    #ifdef USE_FOG
+    totalEmissiveRadiance += fogColor * flat_ * .2;
+    #endif
+    #if NUM_DIR_LIGHTS > 0
+    totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(reflect(-eye_, normal), directionalLights[0].direction), 0.), 10.) * flat_ * .13;
+    #endif`,
   }));
   made.set(key, m); return m;
 }
@@ -108,8 +131,9 @@ export function* surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): St
     if (!number) { for (let i = 0; i < p.n; i++) { const v = line.fast[i], w = line.fast[(i + 9) % p.n]; wear[i] = Math.min(1, 0.22 + Math.max(0, v - w) * 0.09 + Math.abs(line.bend[i]) * 16); } for (let k = 0; k < 6; k++) { const was = wear.slice(); for (let i = 0; i < p.n; i++) wear[i] = (was[(i + p.n - 1) % p.n] + was[i] * 2 + was[(i + 1) % p.n]) / 4; } }
     for (let from = 0; from < count; from += PART) {
       const at: number[] = [], up: number[] = [], col: number[] = [], lit: number[] = [], road: number[] = [], more: number[] = [], index: number[] = [];
-      const put = (i: number, lat: number, lift: number, kind: number, c: RGB, a: number, b: number, far: number) => {
+      const put = (i: number, lat: number, lift: number, kind0: number, c: RGB, a: number, b: number, far: number) => {
         const [x, own, z] = by(p, i, lat, lift - sink), y = number ? Math.min(own, under(x, z, own)) : own, j = p.closed ? (i + 1) % p.n : Math.min(p.n - 1, i + 1), h = p.closed ? (i + p.n - 1) % p.n : Math.max(0, i - 1), rise = p.hole[i] || p.hole[j] || p.hole[h] ? 0 : (p.z[j] - p.z[h]) / (2 * p.step), tilt = p.tilt[i], co = Math.cos(p.a[i]), si = Math.sin(p.a[i]), nx = -rise * co + tilt * si, nz = -rise * si - tilt * co, l = Math.hypot(nx, 1, nz), k = at.length;
+        const kind = kind0 < 0.5 && look.swept?.(x, z) ? 0.25 : kind0;
         at.push(x, y, z); up.push(nx / l, 1 / l, nz / l); lit.push(0, 0, 0); light.on(x, y, z, nx / l, 1 / l, nz / l, lit, k); const e = software ? [1 + lit[k] * 0.7, 1 + lit[k + 1] * 0.7, 1 + lit[k + 2] * 0.7] : [1, 1, 1]; col.push(c[0] * e[0], c[1] * e[1], c[2] * e[2]); road.push(far, lat, p.half[i], kind); more.push(a, b); return k / 3;
       };
       const strip = (i: number, j: number, a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], m2: [number, number], la = 0, lb = 0) => { let s = i * p.step; if (!number && s > L / 2) s -= L; const s2 = s + p.step, q = [put(i, a, la, kind, c, ...m, s), put(i, b, lb, kind, c, ...m, s), put(j, a2, la, kind, c, ...m2, s2), put(j, b2, lb, kind, c, ...m2, s2)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };

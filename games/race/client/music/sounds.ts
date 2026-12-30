@@ -1,0 +1,42 @@
+import type { Sound } from "./writer.ts";
+
+// All instruments.
+export const HORN: Sound = { tones: [1, 0.62, 0.42, 0.2, 0.1, 0.05], gain: 0.041, attack: 0.022, hold: true, wide: 5, vibrato: 9, slide: -60 };
+export const FLUTE: Sound = { tones: [1, 0.22, 0.07, 0.02], gain: 0.054, attack: 0.03, hold: true, vibrato: 12 };
+export const BELL: Sound = { tones: [1, 0, 0.05, 0.28, 0, 0, 0, 0.05], gain: 0.078, attack: 0.003, ring: 0.7 };
+export const DROPS: Sound = { tones: [1, 0.08, 0.16], gain: 0.03, attack: 0.004, ring: 0.2 };
+export const WARM: Sound = { tones: [1, 0.35, 0.16, 0.08], gain: 0.011, attack: 0.16, hold: true, wide: 5 };
+export const ROUND: Sound = { tones: [1, 0.6, 0.3, 0.14], gain: 0.105, attack: 0.008 };
+export const MANDOLIN: Sound = { tones: [1, 0.7, 0.45, 0.3, 0.16, 0.1], gain: 0.1, attack: 0.003, ring: 0.2, bite: [3800, 1100], tremolo: true };
+export const NYLON: Sound = { tones: [1, 0.55, 0.25, 0.12, 0.05], gain: 0.085, attack: 0.004, ring: 0.6, bite: [2600, 600] };
+export const REED: Sound = { tones: [1, 0.3, 0.4, 0.12, 0.12], gain: 0.032, attack: 0.05, hold: true, wide: 6 };
+export const UPRIGHT: Sound = { tones: [1, 0.55, 0.18, 0.06], gain: 0.12, attack: 0.01, slide: -40 };
+export const TWANG: Sound = { tones: [1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12], gain: 0.088, attack: 0.003, ring: 0.75, bite: [3000, 700], slide: -90, vibrato: 14 };
+export const MUTED: Sound = { tones: [1, 0.7, 0.4, 0.2], gain: 0.075, attack: 0.003, ring: 0.16, bite: [1800, 400] };
+export const WHISTLE: Sound = { tones: [1, 0.05, 0.015], gain: 0.046, attack: 0.04, hold: true, vibrato: 22, slide: -160 };
+export const STEEL: Sound = { tones: [1, 0.5, 0.4, 0.25, 0.12], gain: 0.046, attack: 0.003, ring: 0.3, bite: [2800, 900] };
+export const NEON: Sound = { tones: [1, 0.42, 0.24, 0.1, 0.05], gain: 0.043, attack: 0.02, hold: true, wide: 9, vibrato: 11, glide: true };
+export const KEYS: Sound = { tones: [1, 0.3, 0.02, 0.1], gain: 0.068, attack: 0.005, ring: 0.8 };
+export const SPARK: Sound = { tones: [1, 0.3, 0.02, 0.1], gain: 0.028, attack: 0.005, ring: 0.3 };
+export const HAZE: Sound = { tones: [1, 0.5, 0.25, 0.12, 0.06], gain: 0.0115, attack: 0.3, hold: true, wide: 10 };
+export const DRIVE: Sound = { tones: [1, 0.8, 0.5, 0.3, 0.16], gain: 0.17, attack: 0.005, bite: [1900, 420] };
+export const GLASS: Sound = { tones: [1, 0.04, 0.22, 0, 0.1], gain: 0.045, attack: 0.004, ring: 0.6 };
+export const MARIMBA: Sound = { tones: [1, 0.06, 0.02, 0.3], gain: 0.09, attack: 0.003, ring: 0.35 };
+export const OCARINA: Sound = { tones: [1, 0.12, 0.1], gain: 0.045, attack: 0.05, hold: true, vibrato: 14, glide: true };
+export const SWELL: Sound = { tones: [1, 0.5, 0.2, 0.08], gain: 0.016, attack: 0.9, hold: true, wide: 8 };
+export const SUB: Sound = { tones: [1, 0.45, 0.16], gain: 0.13, attack: 0.02 };
+export const BRASS: Sound = { tones: [1, 0.85, 0.65, 0.45, 0.28, 0.16, 0.08], gain: 0.05, attack: 0.03, hold: true, wide: 6, slide: -50 };
+export const VIBES: Sound = { tones: [1, 0.03, 0, 0.16], gain: 0.085, attack: 0.003, ring: 0.8, vibrato: 7 };
+export const DUCK: Sound = { tones: [0.7, 1, 0.75, 0.5, 0.25, 0.1], gain: 0.06, attack: 0.012, hold: true, slide: -140, vibrato: 10 };
+export const PIANO: Sound = { tones: [1, 0.6, 0.35, 0.22, 0.1], gain: 0.075, attack: 0.003, ring: 0.5, bite: [3200, 1000] };
+export const BOX: Sound = { tones: [1, 0.03, 0.1, 0, 0.12], gain: 0.07, attack: 0.003, ring: 0.9 };
+export const ORGAN: Sound = { tones: [1, 0.5, 0.16, 0.17, 0, 0.03], gain: 0.044, attack: 0.012, hold: true, wide: 6 };
+export const PIZZ: Sound = { tones: [1, 0.45, 0.22, 0.08], gain: 0.08, attack: 0.004, ring: 0.2, bite: [2200, 500] };
+export const TOY: Sound = { tones: [1, 0.15, 0.3, 0, 0.1], gain: 0.07, attack: 0.002, ring: 0.3 };
+export const CLARINET: Sound = { tones: [1, 0.05, 0.5, 0.05, 0.22, 0, 0.08], gain: 0.045, attack: 0.025, hold: true, vibrato: 7 };
+export const BASSOON: Sound = { tones: [0.7, 1, 0.75, 0.35, 0.2, 0.12], gain: 0.085, attack: 0.02, hold: true, slide: -50 };
+export const GHOST: Sound = { tones: [1, 0.2, 0.06], gain: 0.075, attack: 0.05, hold: true, vibrato: 32, glide: true };
+export const RAVE: Sound = { tones: [1, 0.7, 0.5, 0.36, 0.26, 0.18, 0.1], gain: 0.042, attack: 0.006, hold: true, wide: 10 };
+/** A chord that ducks away for every kick. */
+export const PUMP: Sound = { tones: [1, 0.5, 0.25, 0.12], gain: 0.028, attack: 0.05, hold: true, wide: 9 };
+export const BOSSA: Sound = { ...NYLON, ring: 0.26 };

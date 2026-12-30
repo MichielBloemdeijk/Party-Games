@@ -7,6 +7,7 @@ import { sounds } from "../../../../core/client/game-sounds.ts";
 import { hint, padOn, walkHint } from "../../../../core/client/pad.ts";
 import { WARN, stageOf } from "../../drive.ts";
 import { ITEM_LIST, ITEMS, type Item } from "../../items.ts";
+import { cupOf } from "../../cups.ts";
 import type { PracticeSim } from "../../practice.ts";
 import type { Fx, Player, RaceState } from "../../schema.ts";
 import type { Content } from "../../spec.ts";
@@ -53,7 +54,7 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
   const m = content.modes[state.mode], items = m?.items && content.items.main.on;
   const endless = !lapsOf(state, content);
   const rules: HelpPart = ["How to play", [
-    `${endless ? "Keep driving and try to beat your best lap." : state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
+    `${endless ? "Keep driving and try to beat your best lap." : state.races > 1 ? `${state.races} races${cupOf(state.level) ? ` on the tracks of the ${cupOf(state.level)!.name}` : ""}, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
     "Hold <b>Drift</b> while you steer into a corner. The longer and tighter you drift, the better the sparks: blue, orange, pink. Let go for a push and for battery, and press <b>Boost</b> right after it for a free kick.",
     "Your <b>battery</b> also fills when you brake late, and when you drive right behind somebody. <b>Boost</b> spends it.",
     "Small green batteries lie on the straights: every one is a sip. All alone? Golden ones fall in front of you. Boost into the side of somebody and you <b>shove</b> them away and take some of theirs.",
@@ -117,14 +118,14 @@ export class Hud {
     const you = this.heads.get(me); if (!waiting && racing) this.heads.delete(me); else if (you && !racing) for (const [id, at] of this.heads) if (id !== me && Math.abs(at.x - you.x) < 70 && Math.abs(at.y - you.y) < 60) this.heads.delete(id);
     const held = self.item && !self.roll ? (self.item as Item) : "";
     // The numbers of the kit would run at the same time as the lights, so it stops at the number that takes the card away.
-    const laps = lapsOf(s, content);
+    const laps = lapsOf(s, content), cup = cupOf(s.level);
     const first = waiting && s.race === 0 && content.modes[s.mode]?.countdown > 0;
-    this.card.about = content.modes[s.mode]?.about ?? ""; this.card.tip = content.modes[s.mode]?.double ? "Every item counts twice!" : TIP; this.card.goal = o.practice ? "First over the line wins!" : !laps ? "Beat your best lap!" : s.races > 1 ? `${s.races} races, most points wins!` : `${content.levels[s.level]?.name ?? "Race"}, ${s.laps > 1 ? `${s.laps} laps` : "one lap"}`;
+    this.card.about = content.modes[s.mode]?.about ?? ""; this.card.tip = content.modes[s.mode]?.double ? "Every item counts twice!" : TIP; this.card.goal = o.practice ? "First over the line wins!" : !laps ? "Beat your best lap!" : s.races > 1 ? `${cup ? `${cup.name}: ` : ""}${s.races} races, most points wins!` : `${content.levels[s.level]?.name ?? "Race"}, ${s.laps > 1 ? `${s.laps} laps` : "one lap"}`;
     if (s.phase === "countdown") { const was = this.kit.root.querySelector(".gh-card .gh-film:not(.race-film)"); if (was) was.replaceWith(film(this.people.find((p) => p.id === me)?.color ?? "#4dffc3")); }
     this.kit.update({
       phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null, hold,
       actions: [{ label: "Drift", key: "Space", how: "Drift", sign: DRIFT as never, down: o.down("drift") }, { label: "Boost", key: "Shift", how: "Boost", sign: BOLT as never, ready: own.power > content.drive.main.boostFrom || own.boosting ? 1 : 0, down: o.down("boost") }, { label: held ? ITEMS[held].short : "Item", key: "E", how: "Use item", sign: (held ? ICONS[held] : STAR) as never, ready: held ? 1 : 0, down: o.down("item") }],
-      winner: s.winner.split(" wins")[0], verb: s.races > 1 ? "the Grand Prix" : "the race",
+      winner: s.winner.split(" wins")[0], verb: s.races > 1 ? `the ${cup?.name ?? "Grand Prix"}` : "the race",
     }, dt);
     if (o.touch) { this.kit.dress(this.buttons.item, "Item", (held ? ICONS[held] : STAR) as never); const word = this.buttons.item.querySelector("span"); if (word) setText(word, held ? ITEMS[held].short : "Item"); this.buttons.item.dataset.item = held; }
 
@@ -224,7 +225,7 @@ export class Hud {
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
     setText(this.lamps.children[1], `${o.touch ? "Tap Boost" : `Press ${hint("Shift")}`} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
-    if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
+    if (intro) { const [a, b, c] = this.title.children; const cup = cupOf(s.track); setText(a, `${cup ? `${cup.name}, race` : "Race"} ${s.race + 1} of ${s.races}`); this.title.style.setProperty("--cup", cup?.color ?? "#ffd23d"); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
   private view: View | null = null; private flies: { e: HTMLElement; x: number; y: number; t: number }[] = [];

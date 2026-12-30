@@ -36,7 +36,16 @@ Whoever is behind gets the strong things more often. A hit costs about a second,
 
 ### Modes
 
-A **Grand Prix** is three races on three tracks, about seven minutes in all. Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** keeps timing laps without a finish. When the first one is there, the others have 22 seconds left, and the last one over the line gets a moment too before the points. Whoever is still driving then also gets a place and a time.
+A **Grand Prix** is four races on the four tracks of a cup, about nine minutes in all. You choose the cup, and it always starts at its first track:
+
+| Cup | Tracks | What they share |
+|---|---|---|
+| **One Day Cup** | Gate Crash, Siesta, Red Canyon, Harbour Lights | One day out, from the first flight to the last ferry. Fast, with long straights to overtake. Look for Dave, who missed his flight |
+| **Wild Cup** | Frostbite Pass, Jungle Temple, Deep End, Hot Lap | Ice, stone, water and fire. High roads, and one big moment on each |
+| **Shrunk Cup** | Aisle Be Back, House Party, Bath Time, Nap Time | You are ten centimetres tall. Everywhere is one place where the road is too small for everybody |
+| **Make-Believe Cup** | Loop Island, Pop-Up, Pea Soup, Fake Moon | Nothing is what it seems. Drifts and stunts |
+
+In the other modes you choose a track. Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** keeps timing laps without a finish. When the first one is there, the others have 22 seconds left, and the last one over the line gets a moment too before the points. Whoever is still driving then also gets a place and a time.
 
 The four cars differ a little, and the Car page in the menu shows how: the Badger is heavy and fast, the Wasp turns best, the Otter fills its battery fastest and the Comet is good at everything.
 
@@ -55,12 +64,15 @@ The left thumb steers, anywhere on the left half. Pull it down to brake. On the 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
 
 - `drive.ts` is the whole car: grip, drifting, battery, walls, jumps and getting back. The browser runs it too, for your own car.
-- `track.ts` turns the description of a track into numbers, and everything uses those: the rules, the bots, the map and the drawing. `tracks/` has the tracks, and `tracks/index.ts` says how to make one. `node --import tsx games/race/tracks/look.ts` draws them from above and says what is wrong.
+- `track.ts` turns the description of a track into numbers, and everything uses those: the rules, the bots, the map and the drawing. `tracks/` has the tracks, and `tracks/index.ts` says how to make one. `node --import tsx games/race/tracks/look.ts` draws them from above and says what is wrong. `tracks/shots.ts <track> <folder>` takes pictures all round one of them, as a player sees it, and says what the place costs to draw.
+- `cups.ts` says which tracks make a Grand Prix together. A track made in the console has no cup, and then the tracks without one take turns. `client/hud/cups.ts` turns them into the cards of the menu.
 - `order.ts` has laps, places, gaps, the slipstream and the wing. `contact.ts` is what happens between two cars. `items.ts` is what is in the boxes.
-- `line.ts` works out the fastest way round. `bots.ts` drives along it with the same keys as everybody. The group `bots` in `spec.ts` says how well, and `spread` how much they differ: every bot has strong and weak points and its own side of the road, and keeps those for the whole match. Every level is equally hard on every track: `tests/bots.test.ts` measures how far behind a perfect driver they are, on new tracks too.
+- `line.ts` works out the fastest way round. `bots.ts` drives along it with the same keys as everybody. They take a shortcut now and then, or as often as its `often` says, for a fork. The group `bots` in `spec.ts` says how well, and `spread` how much they differ: every bot has strong and weak points and its own side of the road, and keeps those for the whole match. Every level is equally hard on every track: `tests/bots.test.ts` measures how far behind a perfect driver they are, on new tracks too.
 - `practice.ts` is the lesson before the first race. `achievements.ts` and `stats.ts` are what you can earn and what the leaderboards count.
 - `client/sounds.ts` has the clicks of a charging drift, the two thumps of the suspension on landing, and the bubbles when a car hits water.
+- `client/music.ts` plays the music, all of it notes in code. In `client/music/` every cup has a file with its tune and a band for each of its tracks, only data, and `writer.ts` turns that into notes. House Party and Nap Time have a tune of their own. `sounds.ts` has all instruments.
 - `client/seen.ts` says where every car is at this moment. News about others is a moment old, and at 50 metres per second that is a whole car, so they are moved on along their curve.
+- `client/world/` has one file for every place, and `place.ts` there says what such a file has to give. It can bring up to 20 boards of its own with `signs` from `paper.ts`, which are only in the picture while that place is there. What holds a cup together, such as Dave, a left sock and the inside of a room, is at the end of `shapes.ts`.
 - `client/view.ts` puts the world (`client/world/`), the cars (`client/cars/`), the camera, the effects and the sound together. `client/cars/jolt.ts` is how a car and its driver react to a knock, with springs. `client/things.ts` draws what is in the boxes and the small batteries. `client/hud/` has everything on the screen, the keys and the thumbs: `tower.ts` is the order on the left, `behind.ts` warns for what comes from behind, `ring.ts` is the battery around your car, `say.ts` is the one place where words wait for their turn, so two never cover each other, `photo.ts` is the photo finish, `film.ts` the little film on the start card, `garage.ts` the pictures of the cars in the menu and `table.ts` the points between two races.
 
 All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you drive. Changed how a car drives? `npm run arena race` says whether all four are still worth picking.

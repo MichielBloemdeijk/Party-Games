@@ -49,6 +49,16 @@ export function cruise(sim: RaceSim, p: Player, top = 26): Command {
   return { ...NOTHING, steer: clamp(off * 3, -1, 1), gas: v < most, brake: v > most + 9 };
 }
 
+/** Which shortcut a bot takes this lap: its number, or 0 for none. */
+export function cutFor(cuts: readonly { often?: number }[], precise: number, rng: () => number): number {
+  if (!cuts.length) return 0;
+  const luck = 0.12 + 0.3 * precise;
+  if (cuts.every((c) => c.often === undefined)) return rng() < luck ? 1 + Math.floor(rng() * cuts.length) : 0;
+  // Every way has its own part of the laps, and the ones without a number share what they always had.
+  let at = rng(); for (let i = 0; i < cuts.length; i++) if ((at -= cuts[i].often ?? luck / cuts.length) < 0) return i + 1;
+  return 0;
+}
+
 export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: number): Command {
   const s = sim.state, R = sim.content.drive.main, C = sim.classOf(p), K = (b.k ??= own(sim.skillOf(p), b)), t = sim.track, main = t.paths[0], cmd: Command = { ...NOTHING }, v = speedOf(p), line = lineOf(t, R);
   if (sim.frozen) {
@@ -62,7 +72,7 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   if ((b.think -= dt) <= 0) {
     b.think = 0.12 + 0.25 * K.react; b.k = null;
     if (sim.rng() < (K.slips / 60) * b.think) { b.slip = 0.25 + sim.rng() * 0.45; b.way = sim.rng() < 0.5 ? -1 : 1; }
-    if (b.cutLap !== lap) { b.cutLap = lap; b.cut = t.cuts.length && sim.rng() < 0.12 + 0.3 * K.precise ? 1 + Math.floor(sim.rng() * t.cuts.length) : 0; }
+    if (b.cutLap !== lap) { b.cutLap = lap; b.cut = cutFor(t.cuts, K.precise, sim.rng); }
     if (b.surgeLap !== lap) { b.surgeLap = lap; b.surge = p.surge <= 0 && sim.rng() < 0.15 + 0.4 * K.boost; }
     b.to = place(sim, id, p, b, now, v, K.items);
   }

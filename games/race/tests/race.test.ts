@@ -194,6 +194,30 @@ describe("the car", () => {
       expect(c.heard.map((h) => h.k), `at ${v}`).not.toContain("fall"); expect(c.heard.map((h) => h.k)).toContain("land");
     }
   });
+  test("the leap over the lake on Hot Lap carries a car that was just hit, and one at full boost", () => {
+    for (const v of [30, 38, 50, 62]) {
+      const t = trackOf(TRACKS.volcano), j = t.jumps.find((x) => !x.path)!, c = car("volcano", j.s - 20, 0, v);
+      c.run(3, { help: true });
+      expect(c.heard.map((h) => h.k), `at ${v}`).not.toContain("fall"); expect(c.p.air, `at ${v}`).toBe(0); expect(c.p.s, `at ${v}`).toBeGreaterThan(j.s + j.hole);
+    }
+  });
+  test("every real leap ends in one landing that pays the trick, also when the car comes down softly", () => {
+    const missed: string[] = [];
+    for (const level of ["funfair", "canyon", "deep", "popup", "jungle"] as const) for (const [n, jump] of trackOf(TRACKS[level]).jumps.entries()) for (const v of [24, 30, 38, 46, 56]) {
+      if (jump.path) continue;
+      const c = car(level, jump.s - 20, 0, v);
+      let high = 0, air = 0;
+      for (let t = 0; t < 4 && !(c.p.air === 0 && (air > 0.4 || c.heard.some((h) => h.k === "land"))); t += DT) {
+        stepCar(c.p, { ...GAS, help: true, drift: c.p.air > 0.1 }, c.road, DT, (h) => c.heard.push(h));
+        air = Math.max(air, c.p.air); if (c.p.air) high = Math.max(high, c.p.z - heightAt(c.track.paths[0], c.p.s, c.p.lat));
+      }
+      // Only the leaps that are clearly one: long in the air, well above the road, and not into the hole.
+      if (air <= 0.4 || high < 1 || c.heard.some((h) => h.k === "fall")) continue;
+      const heard = c.heard.map((h) => h.k), lands = heard.filter((k) => k === "land").length;
+      if (lands !== 1 || heard.filter((k) => k === "trick").length !== 1 || c.p.kick < c.R.kick2 - DT * 2) missed.push(`${level} leap ${n} at ${v}: ${heard.join()} air ${air.toFixed(2)} kick ${c.p.kick.toFixed(2)}`);
+    }
+    expect(missed).toEqual([]);
+  });
 });
 
 describe("the race", () => {
@@ -405,7 +429,7 @@ describe("who comes and goes", () => {
   test("a tow drone brings somebody to the next car and lets go", () => {
     for (const level of Object.keys(TRACKS)) for (const far of [150, 700, 1300]) {
       const r = race(["ann", "bob"], { level }); r.run(4); r.at("ann", far + 130, 0, 46); r.at("bob", far, 3, 40); r.cmds.ann = r.cmds.bob = { help: true }; r.run(0.05);
-      const p = r.p("bob"); p.item = "tow"; r.sim.items.use("bob", p); r.run(0.5); expect(p.tow).toBeGreaterThan(0);
+      const p = r.p("bob"); Object.assign(p, { item: "tow", roll: 0 }); r.sim.items.use("bob", p); r.run(0.5); expect(p.tow, `${level} ${far}`).toBeGreaterThan(0); // Some tracks have boxes right here.
       const t = r.run(6, () => p.tow <= 0); expect(t, level).toBeLessThan(3.4); const gap = r.p("ann").far - p.far; expect(gap, `${level} ${far}`).toBeGreaterThan(4); expect(gap).toBeLessThan(75);
       r.run(2); expect(p.back).toBe(0); expect(speedOf(p)).toBeGreaterThan(12); expect(r.of("fall").filter((f) => f.id === "bob")).toHaveLength(0);
     }
@@ -499,12 +523,12 @@ describe("the grand prix", () => {
     r.run(12, () => r.s.race === 2);
     expect(r.sim.grid.indexOf("ann")).toBeGreaterThan(r.sim.grid.indexOf("bob"));
   });
-  test("three races on three tracks, points for everybody, under eight minutes", () => {
+  test("four races on four tracks, points for everybody, under eleven minutes", () => {
     const r = race(["ann"], { mode: "grandprix", bots: 7 }), tracks: string[] = []; r.cmds.ann = { help: true };
     const points: number[] = []; let result: { place: number }[] | undefined;
     r.sim.onResult = (x) => { result = x.players; };
-    const seconds = r.run(700, () => { if (r.sim.racing && tracks.length === r.s.race) tracks.push(r.s.track); if (r.s.stage === "table" && points.length === r.s.race) points.push([...r.s.players.values()].reduce((a, p) => a + pointsFor(Math.abs(p.came), r.s.recordBy === r.sim.ranks.list[Math.abs(p.came) - 1]), 0)); return r.s.phase === "results"; });
-    expect(new Set(tracks).size).toBe(3); expect(seconds).toBeLessThan(480);
+    const seconds = r.run(900, () => { if (r.sim.racing && tracks.length === r.s.race) tracks.push(r.s.track); if (r.s.stage === "table" && points.length === r.s.race) points.push([...r.s.players.values()].reduce((a, p) => a + pointsFor(Math.abs(p.came), r.s.recordBy === r.sim.ranks.list[Math.abs(p.came) - 1]), 0)); return r.s.phase === "results"; });
+    expect(new Set(tracks).size).toBe(4); expect(seconds).toBeLessThan(660);
     const all = POINTS.slice(0, 8).reduce((a, b) => a + b, 0);
     for (const sum of points) { expect(sum).toBeGreaterThanOrEqual(all); expect(sum).toBeLessThanOrEqual(all + 1); }
     expect(result?.map((p) => p.place).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);

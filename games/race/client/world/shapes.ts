@@ -1,4 +1,5 @@
-import type { Kit, Paint, V3 } from "./kit.ts";
+import type * as THREE from "three";
+import { Kit, type Light, type Paint, type V3 } from "./kit.ts";
 import { paper } from "./paper.ts";
 
 // Things that stand about, from a palm to a crane. Each is built where `kit.put` was called last.
@@ -76,4 +77,47 @@ export function string(k: Kit, a: V3, b: V3, sag: number, colors: string[], ever
 export function tube(k: Kit, line: readonly V3[], thick: (t: number) => number, sides: number, paint: (i: number, j: number) => Paint): void {
   const n = line.length - 1, rings = line.map((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(n, i + 1)], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, f = [d[0] / l, d[1] / l, d[2] / l]; let r = [f[2], 0, -f[0]]; const m = Math.hypot(...r); r = m > 0.05 ? r.map((q) => q / m) : [1, 0, 0]; const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]], R = thick(i / n); return Array.from({ length: sides }, (_, j): V3 => { const g = ((j - 0.5) / sides) * 6.2832 - 1.5708, c = Math.cos(g) * R, s = Math.sin(g) * R; return [p[0] + r[0] * c + u[0] * s, p[1] + r[1] * c + u[1] * s, p[2] + r[2] * c + u[2] * s]; }); });
   for (let i = 0; i < n; i++) for (let j = 0; j < sides; j++) { const e = (j + 1) % sides; k.quad(rings[i][e], rings[i][j], rings[i + 1][j], rings[i + 1][e], paint(i, j)); }
+}
+
+// ---------------------------------------------------------------- what holds a cup together
+
+/** Dave missed his flight, and is late on every track of the One Day Cup. A straw hat, a shirt with flowers, socks in sandals and a pink suitcase. He looks along `turn`. */
+export function dave(k: Kit, x: number, y: number, z: number, turn: number, pose: "run" | "sleep" | "wait" | "wave", size = 1.4): void {
+  k.put(x, y, z, turn, size);
+  const sit = pose === "sleep" || pose === "wait", run = pose === "run", hip = sit ? 0.66 : 0.74, lean = run ? 0.24 : pose === "sleep" ? -0.1 : 0, skin: Paint = { color: "#e8a070" }, shirt: Paint = { color: "#12b5a6" }, shorts: Paint = { color: "#f0dcae" }, white: Paint = { color: "#ffffff" }, straw: Paint = { color: "#ffd98a" }, dark: Paint = { color: "#17131f" };
+  for (const e of [-1, 1]) {
+    const w = e * 0.17, knee: V3 = sit ? [0.46, hip, w] : run ? [e * 0.34, 0.46, w] : [0.03, 0.42, w], foot: V3 = sit ? [0.5, 0.1, w] : run ? [e > 0 ? 0.42 : -0.72, e > 0 ? 0.1 : 0.42, w] : [0, 0.1, w];
+    k.beam([0, hip, w], knee, 0.25, shorts); k.beam(knee, foot, 0.14, white); k.box(foot[0] + 0.08, foot[1] - 0.1, w, 0.36, 0.1, 0.18, { color: "#8a5a34" });
+  }
+  // The shirt, with flowers all around.
+  k.round(lean * 0.4, hip - 0.1, 0, [[0.27, 0], [0.36, 0.24], [0.3, 0.6], [0.12, 0.76]], 9, shirt); for (let i = 0; i < 9; i++) { const a = i * 2.4, h = 0.12 + (i % 3) * 0.2; k.ball(lean * 0.4 + Math.cos(a) * 0.32, hip - 0.1 + h, Math.sin(a) * 0.32, 0.075, { color: i % 2 ? "#ffd23d" : "#ff6fa8" }, 1, 0); }
+  // A head as round as the helmets of everybody else, but with nothing on it except a hat, a moustache and hope.
+  const top = hip + 0.98, X = lean; k.ball(X, top, 0, 0.34, skin); k.ball(X + 0.35, top - 0.04, 0, 0.07, { color: "#d9825a" }, 1, 0); k.box(X + 0.32, top - 0.17, 0, 0.08, 0.08, 0.34, { color: "#6b3d1e" });
+  for (const e of [-1, 1]) if (pose === "sleep") k.box(X + 0.32, top + 0.05, e * 0.13, 0.04, 0.03, 0.13, dark); else { k.ball(X + 0.28, top + 0.07, e * 0.13, 0.1, white, 1.2, 1, 1); k.ball(X + 0.365, top + 0.07, e * 0.13, 0.045, dark, 1.2, 0, 1); }
+  const hat = pose === "sleep" ? 0.12 : 0; k.round(X + hat, top + 0.16, 0, [[0.3, 0], [0.62, 0], [0.62, 0.05], [0.32, 0.08]], 12, straw); k.round(X + hat, top + 0.22, 0, [[0.33, 0], [0.32, 0.1]], 12, { color: "#e8435a" }); k.round(X + hat, top + 0.32, 0, [[0.32, 0], [0.26, 0.16], [0, 0.2]], 12, straw);
+  // One arm says what he is doing, and in the hand is a ticket that nobody wants any more.
+  const high = hip + 0.5, arm = (e: number, elbow: V3, hand: V3) => { k.beam([lean * 0.4, high, e * 0.3], elbow, 0.17, shirt); k.beam(elbow, hand, 0.12, skin); k.ball(hand[0], hand[1], hand[2], 0.1, skin, 1, 0); }, ticket = (h: V3) => k.box(h[0] + 0.06, h[1] + 0.05, h[2], 0.04, 0.34, 0.2, white, { top: { color: "#e8435a" } });
+  if (pose === "wave") { arm(1, [0.08, high + 0.4, 0.62], [0.1, high + 0.95, 0.72]); ticket([0.1, high + 0.95, 0.72]); arm(-1, [0.06, high + 0.35, -0.62], [0.1, high + 0.9, -0.8]); }
+  else if (run) { arm(1, [0.42, high - 0.05, 0.42], [0.8, high + 0.3, 0.36]); ticket([0.8, high + 0.3, 0.36]); arm(-1, [-0.3, high - 0.16, -0.42], [-0.62, high - 0.2, -0.46]); }
+  else { arm(1, [0.12, high - 0.32, 0.44], [0.42, hip + 0.14, 0.26]); ticket([0.42, hip + 0.14, 0.26]); arm(-1, [0.12, high - 0.32, -0.44], [0.42, hip + 0.14, -0.26]); }
+  // His suitcase: he drags it, sits on it, or has put it down.
+  const pink: Paint = { color: "#ff5fa2" }, c: V3 = sit ? [-0.05, 0, 0] : run ? [-0.95, 0.12, -0.5] : [-0.1, 0, -0.95], [w, h, d] = sit ? [0.62, 0.52, 1.05] : [0.34, 0.78, 0.6];
+  k.box(...c, w, h, d, pink); for (const e of [-0.28, 0.28]) k.box(c[0], c[1] + 0.01, c[2] + e * d, w + 0.03, h + 0.02, 0.07, { color: "#a3265f" }); k.box(c[0] + w / 2 + 0.01, c[1] + h * 0.5, c[2], 0.03, 0.2, 0.2, { color: "#ffd23d" });
+  if (!sit) { for (const e of [-1, 1]) k.beam([c[0], c[1] + h, c[2] + e * 0.12], [c[0], c[1] + h + 0.3, c[2] + e * 0.12], 0.04, dark); k.box(c[0], c[1] + h + 0.28, c[2], 0.05, 0.05, 0.3, dark); }
+}
+
+/** A left sock, which lies somewhere on every track of the Shrunk Cup. The right one was never found. */
+export function sock(k: Kit, x: number, y: number, z: number, turn: number, size = 1, a = "#8fe3c4", b = "#ff6f61"): void {
+  k.put(x, y, z, turn, size); const paint = (i: number): Paint => ({ color: i & 1 ? b : a });
+  tube(k, [[-2.6, 0.42, 0.2], [-2, 0.44, 0.1], [-1.4, 0.46, 0], [-0.8, 0.46, 0], [-0.2, 0.48, 0.05], [0.35, 0.5, 0.35], [0.6, 0.48, 0.95], [0.62, 0.44, 1.5], [0.62, 0.4, 1.95]], (t) => (t > 0.95 ? 0.12 : t > 0.55 && t < 0.72 ? 0.56 : 0.45), 8, paint);
+}
+
+/** The inside of a room: four walls with a skirting board, and a ceiling. For places where you are small, or that are indoors. It is one shape without shadows; windows and doors go in front of a wall. */
+export function room(light: Light, o: { x0: number; x1: number; z0: number; z1: number; floor: number; high: number; wall: string; ceiling?: string; skirting?: string }): THREE.Object3D[] {
+  const k = new Kit(light, true), { x0, x1, z0, z1, floor, high } = o, top = floor + high, foot = floor + high * 0.05, part = 60; k.put(0, 0, 0);
+  // Pieces, because every corner of a piece knows how much light falls on it.
+  const side = (ax: number, az: number, bx: number, bz: number) => { const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / part)), rows = Math.max(1, Math.round((top - foot) / part)), at = (i: number, y: number): V3 => [ax + ((bx - ax) * i) / n, y, az + ((bz - az) * i) / n]; for (let i = 0; i < n; i++) { k.quad(at(i, floor), at(i + 1, floor), at(i + 1, foot), at(i, foot), { color: o.skirting ?? "#f4f0e6" }); for (let r = 0; r < rows; r++) { const lo = foot + ((top - foot) * r) / rows, hi = foot + ((top - foot) * (r + 1)) / rows; k.quad(at(i, lo), at(i + 1, lo), at(i + 1, hi), at(i, hi), { color: o.wall }); } } };
+  side(x0, z0, x1, z0); side(x1, z0, x1, z1); side(x1, z1, x0, z1); side(x0, z1, x0, z0);
+  if (o.ceiling) { const n = Math.max(1, Math.round((x1 - x0) / part)), m = Math.max(1, Math.round((z1 - z0) / part)), X = (i: number) => x0 + ((x1 - x0) * i) / n, Z = (i: number) => z0 + ((z1 - z0) * i) / m; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) k.quad([X(i), top, Z(j)], [X(i + 1), top, Z(j)], [X(i + 1), top, Z(j + 1)], [X(i), top, Z(j + 1)], { color: o.ceiling }); }
+  return k.meshes(false);
 }
