@@ -443,7 +443,8 @@ function frame(now: number): void {
   if (covered() && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   captain.update(now, dt, !busy && !consoleOpen() && !covered() && !tools.free);
-  teach.update(dt, !busy && !consoleOpen() && !covered() && !tools.free && !captain.open && !captain.leaves, touch.active, self, ship, at(me, self));
+  // Grand Tour needs Visit immediately. The sticker and flying lessons resume in Hang Out.
+  teach.update(dt, content?.modes[state.mode]?.winBy !== "kos" && !busy && !consoleOpen() && !covered() && !tools.free && !captain.open && !captain.leaves, touch.active, self, ship, at(me, self));
   hud.update(now, aim, prey, sticker, !covered() && !busy && !consoleOpen() && !captain.open && !captain.leaves, touch.active, controls.locked);
   pics.work();
 }
