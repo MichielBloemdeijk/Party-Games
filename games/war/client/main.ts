@@ -486,7 +486,8 @@ let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
   const { turnTimer, choose, think, without, bigGames } = c.world.main, mode = c.modes[state.mode], turns = Number(mode?.turns ?? 6), tech = eco && !!mode?.tech, leaders = eco && !!mode?.leaders;
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think, without, bigGames, mode]);
+  const masterpiece = seen?.war.rules.star.masterpiece;
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think, without, bigGames, mode, masterpiece]);
   if (key === menuKey) return;
   menuKey = key;
   if (!battle) {
@@ -499,7 +500,7 @@ function updateMenu(): void {
     setText(timerHint, turnTimer ? `Up to ${choose + (eco ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.`
       : "Play starts when everyone picks a planet and taps End turn.");
   }
-  help?.set(explain(eco, pairs, tech, leaders).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
+  help?.set(explain(eco, pairs, tech, leaders).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco, masterpiece);
   partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
   revive.replaceChildren(...(lobby && state.old && self.host ? [el("h2", {}, "The war before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${state.old}.`))] : []));
 }
