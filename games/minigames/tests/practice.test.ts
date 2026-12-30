@@ -117,12 +117,29 @@ it("keeps a custom round playable when the small-party floor would miss the spaw
   expect(live.content.magnets.main.few).toBe(0.3);
 });
 
+it("Magnets only celebrates a throw by the person practising", () => {
+  const live = countdown("magnets"), events: Fx[] = [];
+  const play = lessonOf(live.state, live.content, me, (f) => events.push(f));
+  const [[id, bot], [, rival]] = play.sim.up().filter(([key]) => key !== me);
+  // Two bots are close together on the other side. The local flip changes colour but has no charge.
+  Object.assign(bot, { x: -2.2, y: 0, tag: 1 });
+  Object.assign(rival, { x: -3.4, y: 0, tag: 2 });
+  play.sim.state.players.get(me)!.barrierCd = 0;
+  play.sim.apply(id, { ...IDLE, a: true }, dt);
+  play.step({ ...IDLE, a: true }, dt);
+  expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "sling" }));
+  expect(play.got).toBe(false);
+});
+
 it.each(["small", "normal", "big"])("Magnets keeps a charged first flip in reach until you act on %s", (level) => {
   const live = countdown("magnets");
   live.state.level = level;
   const play = lessonOf(live.state, live.content, me, () => {}), { state, content } = play.sim;
   const target = () => magnetTarget(state, me, content.magnets.main.kickRange), rival = target();
   expect(rival).toBeDefined();
+  for (const [, p] of play.sim.up()) for (const t of state.things.values()) {
+    if (t.kind === "core" || t.kind === "bumper" || t.kind === "pad") expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeGreaterThan(t.r + play.sim.radius);
+  }
   for (let i = 0; i < 6 * 60; i++) play.step(IDLE, dt);
   expect(play.tries).toBe(0);
   expect(target()).toBe(rival);
