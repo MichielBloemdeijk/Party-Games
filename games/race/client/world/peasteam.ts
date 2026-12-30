@@ -68,19 +68,6 @@ export function dressHouses(light: Light): void {
   });
 }
 
-/** Thick soup: swirls of dark and light green with a skin that shines. */
-export function dressSoup(light: Light): void {
-  if (software) return;
-  const k = new Kit(light, true); k.grain = SOUP; k.put(0, 0, 0).box(0, 0, 0, 2, 2, 2, { color: "#000000" });
-  const m = k.whole(false); m.geometry.dispose();
-  patch(m.material as THREE.MeshStandardMaterial, { key: "peasoup", uniforms: { noise: noiseUniform, time: clock }, head: "varying vec3 vPot; uniform float time;", vertex: "vPot = transformed;",
-    color: `float r = length(vPot.xz), turn = r * .085 - time * .05, c = cos(turn), s = sin(turn); vec2 q = mat2(c, -s, s, c) * vPot.xz;
-      float a = texture2D(noise, q * .011 + vec2(time * .004, 0.)).r, b = texture2D(noise, q * .034 - a * .5).g, w = smoothstep(.34, .66, a * .7 + b * .3);
-      diffuseColor.rgb *= mix(vec3(.16, .28, .24), vec3(.78, .76, .46), w);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .56, .2), smoothstep(.07, .0, abs(a - .5 + (b - .5) * .25)) * .6);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .15, .03), step(.83, texture2D(noise, q * .21).g) * .8);` });
-}
-
 // ---------------------------------------------------------------- the air
 
 const FOGGY = "#include <fog_pars_vertex>\n", SEEN = "#include <fog_pars_fragment>\n";

@@ -7,9 +7,10 @@ import { PAN } from "../../tracks/soup.ts";
 import { Kit, Light, rgb, type Paint, type Steps, type V3 } from "./kit.ts";
 import { landOf, lines, sweep } from "./land.ts";
 import { fill, paper, plain, poly, signs, words } from "./paper.ts";
+import { claimed, feast, flooded, KITCHEN_LAMP, lampGlow, potted, servedRoad } from "./feast.ts";
 import { floorOf, verge } from "./green.ts";
 import type { Yard } from "./parts.ts";
-import { dressHouses, dressSoup, ghostly, HOUSE, pane, SOUP, steam, WINDOWS } from "./peasteam.ts";
+import { dressHouses, ghostly, HOUSE, pane, SOUP, steam, WINDOWS } from "./peasteam.ts";
 import type { Site } from "./place.ts";
 import { string, tube } from "./shapes.ts";
 
@@ -60,6 +61,13 @@ function groundOf(t: Track): (x: number, z: number, y?: number) => number {
 
 // ---------------------------------------------------------------- far away
 
+/** Blue flowers and bands on the pot and the cups, and the warm light of the lamp on whatever is turned to it. */
+const CHINA = `vec3 china(vec3 c) {
+  vec2 a = p.xz - vec2(300., 330.), b = p.xz - vec2(400., -40.); bool cup = dot(a, a) < 4500., pot = dot(b, b) < 5600. && p.y < 97.; if (!cup && !pot) return c;
+  float turn = atan(cup ? a.y : b.y, cup ? a.x : b.x) * (cup ? 7. : 6.) / 3.14159, high = cup ? fract(p.y / 11.) * 11. : p.y; vec2 q = vec2(fract(turn) - .5, cup ? (high - 5.5) / 9. : (high - 46.) / 34.); float r = length(q), petal = .2 + .12 * abs(cos(atan(q.y, q.x) * 3.)), ink = max(smoothstep(petal + .02, petal - .02, r) * smoothstep(.06, .09, r), cup ? 0. : max(smoothstep(2.4, 1.6, abs(high - 24.)), smoothstep(2.4, 1.6, abs(high - 70.))));
+  return mix(dot(c, vec3(.33)) * vec3(1.12, 1.14, 1.05) + (cup ? .0 : .16), vec3(.03, .13, .42), ink * .85); }
+vec3 lampOn() { float d = dot(normalize(n), normalize(vec3(${KITCHEN_LAMP.x}., ${KITCHEN_LAMP.y}., ${KITCHEN_LAMP.z}.) - p)); return mix(vec3(.6, .78, .86), vec3(1.42, 1.12, .76), smoothstep(-.5, .9, d)); }
+`;
 /** What is too far away to see well: only its colour, and how much steam is in front of it. Where the steam tears open it is clearer. */
 const veiled = { open: { value: 0 } };
 let veil: THREE.ShaderMaterial | undefined;
@@ -68,8 +76,8 @@ function pale(k: Kit, thick: (x: number, y: number, z: number) => number): THREE
   for (let i = 0; i < at.count; i++) { const s = 0.62 + 0.3 * up.getY(i) + 0.16 * Math.abs(up.getX(i)) + (lit ? lit.getX(i) : 0) * 0.5; col.setXYZ(i, col.getX(i) * s, col.getY(i) * s, col.getZ(i) * s); v[i] = thick(at.getX(i), at.getY(i), at.getZ(i)); }
   g.setAttribute("veil", new THREE.BufferAttribute(v, 1));
   const mat = (veil ??= new THREE.ShaderMaterial({ fog: true, vertexColors: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    vertexShader: "attribute float veil; varying vec3 c; varying float w;\n#include <fog_pars_vertex>\nvoid main() { c = color; w = veil; vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
-    fragmentShader: "varying vec3 c; varying float w; uniform float open;\n#include <fog_pars_fragment>\nvoid main() { gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, w * (1. - .5 * open)); }" }));
+    vertexShader: "attribute float veil; varying vec3 c, n, p; varying float w;\n#include <fog_pars_vertex>\nvoid main() { c = color; w = veil; n = normal; p = position; vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
+    fragmentShader: `varying vec3 c, n, p; varying float w; uniform float open;\n#include <fog_pars_fragment>\n${CHINA}void main() { gl_FragColor = vec4(china(c) * lampOn(), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, w * (1. - .5 * open)); }` }));
   mat.uniforms.open = veiled.open; m.material = mat; m.frustumCulled = false; m.matrixAutoUpdate = true; return m;
 }
 
@@ -124,7 +132,10 @@ function kitchen(y: Yard): void {
   k.put(260, 0, -330); k.round(0, 0, 0, [[34, 0], [28, 84], [30, 86], [30, 104], [18, 116]], 12, { color: "#e9ecdf", foot: 1 }, { smooth: false }); for (let i = 0; i < 5; i++) k.ball(Math.cos(i * 1.26) * 11, 115, Math.sin(i * 1.26) * 11, 2.6, { color: INK }, 1, 0);
   k.put(-560, 0, 150, 0.25); k.box(0, 0, 0, 84, 128, 92, { color: "#f0f2e4", foot: 1 }); k.box(0, 128, 0, 84, 36, 92, { color: "#f0f2e4", foot: 1 }, { tip: 1, tipX: 0.05 }); k.box(0, 164, 0, 7, 10, 92, { color: "#7fa8b8" }); k.box(0.5, 30, 0, 84.4, 24, 92.6, { color: "#5f9ac0", foot: 1 }); for (const [h, z, l] of [[104, -20, 15], [90, 24, 11], [72, -8, 9], [116, 26, 8], [14, 18, 9]] as const) disc(k, 42.8, h, z, l, { color: "#3a4644" }, 14, 0.8);
   k.put(-400, 0, -150); k.round(0, 0, 0, [[40, 0], [58, 18], [62, 36], [46, 62], [16, 78], [10, 108]], 14, { color: "#efe4ea", foot: 1 }, { smooth: false });
-  y.extra.push(pale(k, (_x, h) => 0.8 + Math.min(0.14, Math.max(0, h - 70) * 0.002)));
+  // The lamp above the table: enamel outside, light inside.
+  k.put(KITCHEN_LAMP.x, KITCHEN_LAMP.y, KITCHEN_LAMP.z); k.round(0, 0, 0, [[46, 0], [42, 9], [26, 24], [10, 32], [7, 40], [0, 41]], 20, { color: "#2f7f6a", foot: 1 }); k.round(0, 0.5, 0, [[0, 14], [30, 12], [45, 0]], 20, { color: "#ffd98a", glow: 1.4, foot: 1 }); k.ball(0, 4, 0, 11, { color: "#fff2c0", glow: 3 }, 1, 1); k.beam([0, 40, 0], [0, 260, 0], 1.6, { color: INK });
+  // Whatever stands on the table comes out of the steam: hidden at its foot, clear at its top.
+  y.extra.push(pale(k, (x, h, z) => (Math.hypot(x - KITCHEN_LAMP.x, z - KITCHEN_LAMP.z) < 50 && h > 105 ? 0.12 + Math.max(0, h - 150) * 0.008 : 0.4 + 0.5 * Math.max(0, 1 - Math.max(0, h - 8) / 62) ** 1.4 + Math.min(0.16, Math.max(0, h - 120) * 0.0018)))); if (!software) y.extra.push(lampGlow());
 }
 
 // ---------------------------------------------------------------- the pan
@@ -142,24 +153,23 @@ function pan(y: Yard, t: Track): void {
   for (const a of [-2.35, -1.45, -0.75, 2.9]) { k.put(PAN.x + Math.cos(a) * (R + 2.9), 4.7, PAN.z + Math.sin(a) * (R + 2.9), a - Math.PI / 2); k.box(0, -0.3, -0.5, 21.6, 5.9, 0.6, { color: CREAM, glow: 0.3 }); k.board(0, 0, 0, 21, 5.25, paper().cells.soup, 0.9); }
 
   // The soup turns slowly, with a line of cream in it.
-  dressSoup(y.light);
   const soup = new Kit(y.light, true); soup.grain = SOUP;
   const way = (i: number): number => R * 0.97 * (1 - i / 46); soup.put(0, 0, 0); soup.round(0, 0, 0, [[R - 0.3, 0], [R * 0.8, 0.12], [R * 0.55, 0.05], [R * 0.3, 0.14], [0, 0.1]], 40, (j, i) => ({ color: ["#4f842c", "#5a9030", "#659a36", "#70a43c"][(j + ((i >> 2) % 2)) % 4], glow: 0.08, foot: 1 }));
-  for (let i = 0; i < 42; i++) for (const o of [0, Math.PI]) { const a = i * 0.2 + o, b = a + 0.2, r = way(i), q = way(i + 1), w = 1.1 + Math.sin(i * 0.8) * 0.6, v = 1.1 + Math.sin((i + 1) * 0.8) * 0.6, p = (g: number, l: number): V3 => [Math.cos(g) * l, 0.22, Math.sin(g) * l]; soup.quad(p(b, q - v), p(a, r - w), p(a, r + w), p(b, q + v), { color: "#e8e0b8", glow: 0.12 }); }
-  const m = soup.whole(false); m.position.set(PAN.x, PAN.soup, PAN.z); y.extra.push(m); y.moving.push((time) => { m.rotation.y = -time * 0.045; });
+  if (software) for (let i = 0; i < 42; i++) for (const o of [0, Math.PI]) { const a = i * 0.2 + o, b = a + 0.2, r = way(i), q = way(i + 1), w = 1.1 + Math.sin(i * 0.8) * 0.6, v = 1.1 + Math.sin((i + 1) * 0.8) * 0.6, p = (g: number, l: number): V3 => [Math.cos(g) * l, 0.22, Math.sin(g) * l]; soup.quad(p(b, q - v), p(a, r - w), p(a, r + w), p(b, q + v), { color: "#e8e0b8", glow: 0.12 }); }
+  const m = soup.whole(false); potted(m.material as THREE.Material, R); m.position.set(PAN.x, PAN.soup, PAN.z); y.extra.push(m); y.moving.push((time) => { m.rotation.y = -time * 0.045; });
 
   // What is in it: peas as large as cars, carrots, one sausage. All of it stays away from the ladle and the crust.
   const open = (x: number, z: number, r: number) => fromPan(x, z) + r < R - 2 && y.free(x, z) > r + 2.5, rnd = y.rnd; let left = 30;
   for (let i = 0; i < 400 && left; i++) { const a = rnd() * 6.283, l = Math.sqrt(rnd()) * R, x = PAN.x + Math.cos(a) * l, z = PAN.z + Math.sin(a) * l, kind = left % 4; if (!open(x, z, 2.6) || Math.hypot(x - TIP.x, z - TIP.z) < 24) continue; left--; k.put(x, PAN.soup, z, a);
     if (kind === 0) { k.round(0, -0.4, 0, [[3, 0], [3.2, 0.6], [3, 1.3], [0, 1.45]], 14, (j) => ({ color: j > 1 ? "#ffa04a" : "#f07f2a", glow: 0.2 })); for (let j = 0; j < 5; j++) { const g = j * 1.257; k.box(Math.cos(g) * 1.6, 1, Math.sin(g) * 1.6, 0.5, 0.16, 0.5, { color: "#ffc27a", glow: 0.3 }); } }
-    else if (kind === 3) { const r = 2.2 + rnd() * 0.8; k.ball(0, 0.4, 0, r, { color: "#f4dfa6", glow: 0.2 }, 0.8, 2); if (!software) for (let j = 0; j < 5; j++) k.ball(Math.cos(j * 2.4) * r * 0.55, 0.4 + r * 0.66, Math.sin(j * 2.4) * r * 0.55, 0.22, { color: "#2f7a3a" }, 0.6, 0); }
+    else if (kind === 3) { const r = 2.2 + rnd() * 0.8; if (software) k.ball(0, 0.4, 0, r, { color: "#f4dfa6", glow: 0.2 }, 0.8, 2); else { k.soft = 0.5; k.box(0, -0.9, 0, r * 1.6, r * 1.15, r * 1.6, { color: "#c98a3e", glow: 0.1 }, { tip: 0.93, top: { color: "#eebf72", glow: 0.12 } }); k.soft = 0; } }
     else k.ball(0, 0.5, 0, 1.8 + rnd() * 0.8, { color: kind === 1 ? "#6cb33c" : "#8ed04f", glow: 0.22 }, 0.94, 2); }
   { const o = { x: PAN.x - 8, z: PAN.z - 46 }; k.put(o.x, PAN.soup + 0.6, o.z, 0.2); tube(k, Array.from({ length: 11 }, (_, i): V3 => { const u = i / 10 - 0.5; return [u * 30, Math.cos(u * 3) * 1.4, Math.cos(u * 2.6) * 6 - 4]; }), (u) => 3.1 * Math.min(1, 0.3 + Math.sin(u * Math.PI) * 1.6), 10, (i) => ({ color: i % 3 === 1 ? "#8f3a24" : "#c65a38", glow: 0.12 })); }
 
   // Bubbles that grow and are gone.
   const N = software ? 10 : 26, spots: V3[] = []; for (let i = 0; i < 900 && spots.length < N; i++) { const a = rnd() * 6.283, l = Math.sqrt(rnd()) * R, x = PAN.x + Math.cos(a) * l, z = PAN.z + Math.sin(a) * l; if (open(x, z, 1.6)) spots.push([x, PAN.soup, z]); }
   const b = new Kit(y.light, true); b.put(0, 0, 0); b.round(0, 0, 0, [[1, 0], [0.86, 0.5], [0.5, 0.86], [0, 1]], 9, { color: "#b9e07a", glow: 0.5, foot: 1 }); const bm = b.whole(false), all = new THREE.InstancedMesh(bm.geometry, bm.material as THREE.Material, spots.length), o = new THREE.Object3D(); all.frustumCulled = false; y.extra.push(all);
-  y.moving.push((time) => { spots.forEach(([x, h, z], i) => { const u = (time * (0.35 + (i % 5) * 0.07) + i * 0.37) % 1, s = u > 0.92 ? 0.001 : u * (1.5 + (i % 3) * 0.7); o.position.set(x, h, z); o.scale.set(s, s * (0.7 + u * 0.4), s); o.updateMatrix(); all.setMatrixAt(i, o.matrix); }); all.instanceMatrix.needsUpdate = true; });
+  y.moving.push((time) => { spots.forEach(([x, h, z], i) => { const u = (time * (0.2 + (i % 5) * 0.05) + i * 0.37) % 1, s = u > 0.92 ? 0.001 : u * (1.5 + (i % 3) * 0.7); o.position.set(x, h, z); o.scale.set(s, s * (0.7 + u * 0.4), s); o.updateMatrix(); all.setMatrixAt(i, o.matrix); }); all.instanceMatrix.needsUpdate = true; });
 
   // Steam that climbs along both sides, and never in front of the road.
   if (!software) {
@@ -175,8 +185,8 @@ function ladle(y: Yard, c: ReturnType<typeof S>): void {
   const { kit: k, main, t } = y, jump = t.jumps.find((j) => !j.path)!, cut = t.paths[1], leap = t.jumps.find((j) => j.path)!, from = jump.s - 176, toast = jump.s - 25, dip = jump.s - 33;
   const under = (half: number, deep: number, soft: number): [number, number][] => [[half - soft * 2, -deep], [half + 0.5, -deep * 0.55], [half + 0.7, -0.12]], both = (l: [number, number][]): [number, number][] => [...l, ...l.map(([a, b]): [number, number] => [-a, b]).reverse()];
   const steel: Paint = { color: STEEL, glow: 0.14 }; for (const side of [1, -1]) sweep(k, main, from, toast, 5, (s) => { const half = y.wall(s, side); return side > 0 ? under(half, 2.2, 1.5) : both(under(half, 2.2, 1.5)).slice(3); }, () => steel, false);
-  // Steel on top as well, with a groove along both sides.
-  sweep(k, main, from + 2, toast, 4, (s) => { const h = main.half[nearest(main, s)] - 0.75; return [[h, 0.04], [h - 0.3, 0.04], [h - 1.5, 0.04], [h - 1.7, 0.04], [1.7 - h, 0.04], [1.5 - h, 0.04], [0.3 - h, 0.04], [-h, 0.04]]; }, (i, j) => ({ color: j === 0 || j === 6 ? "#eef6f2" : j === 2 || j === 4 ? "#2c3a4c" : i % 6 === 0 && j === 3 ? "#3d4c5e" : "#4c5b6e", foot: 1, glow: j === 0 || j === 6 ? 0.4 : 0 }), false);
+  // Steel on top as well, with a groove along both sides. On Max the road itself is painted.
+  if (software) sweep(k, main, from + 2, toast, 4, (s) => { const h = main.half[nearest(main, s)] - 0.75; return [[h, 0.04], [h - 0.3, 0.04], [h - 1.5, 0.04], [h - 1.7, 0.04], [1.7 - h, 0.04], [1.5 - h, 0.04], [0.3 - h, 0.04], [-h, 0.04]]; }, (i, j) => ({ color: j === 0 || j === 6 ? "#eef6f2" : j === 2 || j === 4 ? "#2c3a4c" : i % 6 === 0 && j === 3 ? "#3d4c5e" : "#4c5b6e", foot: 1, glow: j === 0 || j === 6 ? 0.4 : 0 }), false);
   // The hook at the end of its handle. You drive through it.
   { const q = y.at(from, 0), r = 15.5; k.put(q.x, q.y + 4, q.z, q.turn); const ring = (e: number, w: number) => tube(k, Array.from({ length: 29 }, (_, i): V3 => { const a = (i / 28) * 6.2832; return [e, Math.sin(a) * r, Math.cos(a) * r]; }), () => w, 8, () => ({ color: STEEL, glow: 0.3 })); ring(0, 1.35); for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.2832; if (Math.sin(a) < -0.35) continue; k.ball(-1.5, Math.sin(a) * r, Math.cos(a) * r, 0.42, { color: i % 2 ? GOLD : TOMATO, glow: 3.4 }, 1, 0); }
     k.box(-0.4, 7, 0, 0.6, 3.6, 13.4, { color: INK }, { under: true }); k.quad([-0.75, 7.2, -6.5], [-0.75, 7.2, 6.5], [-0.75, 10.4, 6.5], [-0.75, 10.4, -6.5], { color: "#ffffff", cell: c.spoon, glow: 1.1 }); for (const e of [-1, 1]) { const [x, h, z] = k.world(-2, 4, e * 11); y.lamp(x, h, z, GOLD, { size: 3, reach: 24, power: 1.8, bright: 0.5, floor: q.y }); } }
@@ -185,7 +195,7 @@ function ladle(y: Yard, c: ReturnType<typeof S>): void {
   // Bread: brown at the sides, toasted on top. The crust of the shortcut floats.
   const slice = (p: Path, a: number, b: number, half: number, deep: (s: number) => number) => { sweep(k, p, a, b, 4, (s) => both([[half - 1.2, -deep(s)], [half + 1, -deep(s) * 0.6], [half + 0.9, -0.14]]), (_, j) => (j === 2 ? null : { color: "#a8622c", foot: 1 }), false); };
   slice(main, toast, jump.s, y.wall(jump.s - 6, 1), () => 3.6); slice(cut, 48, leap.s, cut.half[0] + cut.right[0], (s) => Math.max(1.6, heightAt(cut, s, 0) - PAN.soup + 0.3));
-  const top = (p: Path, a: number, b: number) => sweep(k, p, a, b, 2.5, (s) => { const h = p.half[nearest(p, s)] - 0.05; return [[h, 0.05], [h - 0.7, 0.05], [h - 1.5, 0.05], [1.5 - h, 0.05], [0.7 - h, 0.05], [-h, 0.05]]; }, (i, j) => ({ color: j === 0 || j === 4 ? "#a8622c" : j !== 2 ? "#e0a458" : i % 4 === 1 ? "#dfa561" : "#f0cb8d", foot: 1, glow: 0.05 }), false); top(main, toast, jump.s - 0.3); top(cut, 50, leap.s - 0.3);
+  const top = (p: Path, a: number, b: number) => sweep(k, p, a, b, 2.5, (s) => { const h = p.half[nearest(p, s)] - 0.05; return [[h, 0.05], [h - 0.7, 0.05], [h - 1.5, 0.05], [1.5 - h, 0.05], [0.7 - h, 0.05], [-h, 0.05]]; }, (i, j) => ({ color: j === 0 || j === 4 ? "#a8622c" : j !== 2 ? "#e0a458" : i % 4 === 1 ? "#dfa561" : "#f0cb8d", foot: 1, glow: 0.05 }), false); if (software) { top(main, toast, jump.s - 0.3); top(cut, 50, leap.s - 0.3); }
   { const q = y.at(jump.s, 0), w = y.wall(jump.s, 1) + 0.6; k.put(q.x, q.y, q.z, q.turn); k.quad([0.35, -4.4, w], [0.35, -4.4, -w], [0.35, -0.36, -w], [0.35, -0.36, w], { color: "#f2cd8c", foot: 0.8 }); }
   y.way(1, c.taste, { color: GOLD, at: 40, high: 5, glow: 1.3 });
   // Bulbs on every open edge.
@@ -216,24 +226,30 @@ function house(k: Kit, rnd: () => number, w: number, d: number, h: number, lit =
   { const x = lx + sk + w * 0.24, t = H + 1.6; k.box(x, h, lz + d * 0.16, 1.3, t - h, 1.3, { color: "#7a5a50" }); k.box(x, t, lz + d * 0.16, 1.7, 0.4, 1.7, { color: "#5f4640" }, { top: { color: "#ff9a4a", glow: 1.6 } }); }
 }
 
+/** Where the large peas lie: beside the road, wherever no house stands. */
+let peas: [number, number, number][] = [];
 function* town(y: Yard, c: ReturnType<typeof S>): Steps {
   dressHouses(y.light);
-  const { main, rnd } = y, k = new Kit(y.light); k.grain = HOUSE;
+  const { main, rnd } = y, streets = new Kit(y.light), scrap = new Kit(new Light()), busy = software ? [] : claimed(y); streets.grain = HOUSE;
+  // A house where something larger stands is built and thrown away, so that all others stay where they were.
+  const on = (x: number, z: number, r: number) => (busy.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + r) ? scrap : streets);
   const hue = dice(17), tinted = () => (hue() < 0.5 ? "#3fe0d0" : "#ff6fa0");
   const put: [number, number, number][] = [], cells = [c.inn, c.menu, paper().cells.soup, c.lost, paper().cells.noodles, c.more]; let n = 0;
   const fits = (x: number, z: number, r: number, square = 34) => !inGarden(x, z) && !inGarden(x - r, z + r) && !(x > -186 && x < -20 && z > -12 && z < 90) && fromPan(x, z) > PAN.r + 12 + r && Math.hypot(x, z) > square && y.free(x, z) > r + 0.6 && !y.taken.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 1) && !put.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + r);
   // Along the road first, with their fronts to it. Next to a road on legs they are so high that you drive between the roofs.
   for (const off of [0, 1]) for (let s = 0; s < main.length; s += 6) { yield; for (const side of [-1, 1]) {
     const w = 8 + rnd() * 4, d = 7.5 + rnd() * 3, r = Math.max(w, d) * 0.62, q = y.at(s, side * (y.wall(s, side) + r + 1 + rnd() * 1.4 + off * 13)); if (!fits(q.x, q.z, r)) continue;
-    const road = heightAt(main, s, 0), h = road > 5 ? road + (off ? 2 : -3.4) + rnd() * 4 : 8 + rnd() * 5 + off * 5; k.put(q.x, STREET, q.z, q.turn + (side > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.24); house(k, rnd, w, d, Math.max(8, h), 0.6, false); put.push([q.x, q.z, r]);
+    const road = heightAt(main, s, 0), h = road > 5 ? road + (off ? 2 : -3.4) + rnd() * 4 : 8 + rnd() * 5 + off * 5, k = on(q.x, q.z, r); k.put(q.x, STREET, q.z, q.turn + (side > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.24); house(k, rnd, w, d, Math.max(8, h), 0.6, false); put.push([q.x, q.z, r]);
     // Here and there somebody has a lamp in another colour beside the door.
     if (!off && road < 5 && hue() < 0.22) { const [a, b, e] = k.world((hue() - 0.5) * w, 3, d * 0.5 + 1.6); y.light.add(a, b, e, tinted(), 2.2, 11); }
     if (!off && road < 2 && rnd() < 0.4) { const cell = cells[n++ % cells.length]; k.box(0, 3.4, d * 0.5 + 0.5, 6.4, 1.8, 0.3, { color: INK }); k.board(0, 3.5, d * 0.5 + 0.7, 6.2, 1.55, cell, 1.2); const [a, b, e] = k.world(0, 4, d * 0.5 + 2.4); y.light.add(a, b, e, GOLD, 1.5, 12); }
     if (!off && road > 5 && rnd() < 0.5) { const [a, b, e] = k.world(0, h - 1, d * 0.5 + 1); y.light.add(a, b, e, GOLD, 1.3, 13); }
   } }
   // And the streets behind them, less and less of it, because the steam hides them.
-  for (let i = 0; i < 520 && put.length < 190; i++) { if (!(i & 7)) yield; const x = -330 + rnd() * 650, z = -345 + rnd() * 580, w = 9 + rnd() * 4, d = 9 + rnd() * 4, r = 8; const free = y.free(x, z); if (free > 62 || !fits(x, z, r)) continue; k.put(x, STREET, z, rnd() * 6.3); house(k, rnd, w, d, 9 + rnd() * 13, 0.7); put.push([x, z, r]); }
-  yield* veilOff(y, k);
+  for (let i = 0; i < 520 && put.length < 190; i++) { if (!(i & 7)) yield; const x = -330 + rnd() * 650, z = -345 + rnd() * 580, w = 9 + rnd() * 4, d = 9 + rnd() * 4, r = 8; const free = y.free(x, z); if (free > 62 || !fits(x, z, r)) continue; const k = on(x, z, r); k.put(x, STREET, z, rnd() * 6.3); house(k, rnd, w, d, 9 + rnd() * 13, 0.7); put.push([x, z, r]); }
+  // Peas in the soup between them.
+  peas = []; if (!software) { const own = dice(23), roomy = (x: number, z: number, r: number) => !inGarden(x, z) && fromPan(x, z) > PAN.r + 10 + r && Math.hypot(x, z) > 12 && y.free(x, z) > r + 1.1 && ![...put, ...busy, ...peas].some(([a, b, q]) => Math.hypot(a - x, b - z) < q * 0.86 + r) && !y.taken.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r); for (let s = 0; s < main.length; s += 3) { if (heightAt(main, s, 0) > 12) continue; yield; for (const side of [-1, 1]) { const r = 1.5 + own() * 1.1, q = y.at(s, side * (y.wall(s, side) + r + 1.6 + own() * 5)); if (peas.length < 46 && roomy(q.x, q.z, r)) peas.push([q.x, q.z, r]); } } }
+  yield* veilOff(y, streets);
 }
 
 /** The clock tower between the three floors. Its faces shine through the steam, and none of them agrees with another. */
@@ -290,7 +306,7 @@ function basil(k: Kit, rnd: () => number, size: number): void { k.beam([0, -0.4,
 function mushroom(k: Kit, y: Yard, x: number, h: number, z: number, size: number): void { k.put(x, h, z, y.rnd() * 6.3); k.round(0, -0.4, 0, [[size * 0.24, 0], [size * 0.18, size * 0.6], [size * 0.24, size]], 8, { color: CREAM, glow: 0.25 }); k.round(0, size * 0.86, 0, [[size * 0.2, 0], [size * 0.72, 0.06], [size * 0.68, size * 0.24], [size * 0.38, size * 0.5], [0, size * 0.6]], 12, (j) => (j ? { color: "#ff6a4a", glow: 0.7, foot: 1 } : { color: "#ffe6a8", glow: 2, foot: 1 })); for (let i = 0; i < 5; i++) { const a = i * 1.257; k.ball(Math.cos(a) * size * 0.5, size * 1.24, Math.sin(a) * size * 0.5, size * 0.09, { color: "#fff6dc", glow: 1.6 }, 0.7, 0); } y.lamp(x, h + size * 0.8, z, "#ffb070", { size: size * 0.9, power: 1.6, reach: 15, bright: 0.4, floor: h }); }
 
 function* garden(y: Yard, high: (x: number, z: number) => number, c: ReturnType<typeof S>): Steps {
-  const { rnd, main } = y, k = new Kit(y.light), used: [number, number, number][] = [], ok = (x: number, z: number, r: number) => inGarden(x, z) && y.free(x, z) > r + 0.8 && Math.hypot(x - GRANNY.x, z - GRANNY.z) > 58 && used.every(([a, b, q]) => Math.hypot(a - x, b - z) > q + r); let n = 0;
+  const { rnd, main } = y, k = new Kit(y.light), used: [number, number, number][] = software ? [] : claimed(y), ok = (x: number, z: number, r: number) => inGarden(x, z) && y.free(x, z) > r + 0.8 && Math.hypot(x - GRANNY.x, z - GRANNY.z) > 58 && used.every(([a, b, q]) => Math.hypot(a - x, b - z) > q + r); let n = 0;
   const from = search(y.t, -190, 243).s, to = search(y.t, -322, 20).s;
   for (let s = from - 20; s < to; s += 5.5) for (const side of [-1, 1]) { yield; for (const [off, spread] of [[2.6, 1.4], [9, 5], [19, 9]] as const) {
     if (off > 15 && rnd() < 0.5) continue; const q = y.at(s + rnd() * 3, side * (y.wall(s, side) + off + rnd() * spread)), kind = n % 7, r = off < 5 ? 1.6 : 2.6; if (!ok(q.x, q.z, r)) continue; n++; used.push([q.x, q.z, r]); const h = high(q.x, q.z); k.put(q.x, h, q.z, rnd() * 6.3);
@@ -318,9 +334,13 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; people(y); yield* town(y, c); yield* garden(y, high, c);
   yield; steam(y, posts, lanterns, (x, z) => fromPan(x, z) > PAN.r + 8, PAN);
 
-  // Slabs in the town, and earth in the garden.
+  if (!software) {
+    const jump = t.jumps.find((j) => !j.path)!, leap = t.jumps.find((j) => j.path)!; y.extra.push(servedRoad(y, { tiles: 428, china: 862, wood: 1206, steel: jump.s - 175, bread: jump.s - 25, leap: jump.s + 8, biscuit: jump.s + 8, cobbles: 2084, cut: [49, leap.s + 4], length: L }));
+    const list = HIDDEN.get(y)!; for (const m of feast(y, peas, STREET)) { const b = m.geometry.boundingSphere!; list.push({ m, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius }); y.extra.push(m); }
+  }
+  // Soup in the streets of the town, slabs on Low, and earth in the garden.
   const xs = lines(-440, 420, 13, 260), zs = lines(-420, 460, 13, 260), slab = rgb("#5f6c78"), old = rgb("#6c6470"), soot = rgb("#46414a"), green = rgb("#336b52"), earth = rgb("#66484c");
-  yield; y.extra.push(...yield* landOf({ xs, zs, high, hole: inGarden, color: (x, _y, z) => (fromPan(x, z) < PAN.r + 9 ? soot : Math.sin(x * 0.07) * Math.cos(z * 0.06) > 0 ? slab : old), style: 0, light: y.light }));
+  yield; y.extra.push(...flooded(yield* landOf({ xs, zs, high, hole: inGarden, color: (x, _y, z) => (fromPan(x, z) < PAN.r + 9 ? soot : Math.sin(x * 0.07) * Math.cos(z * 0.06) > 0 ? slab : old), style: 0, light: y.light })));
   yield; y.extra.push(...yield* landOf({ xs, zs, high, hole: (x, z) => !inGarden(x, z), color: (x, _y, z, steep) => (steep > 0.08 || Math.sin(x * 0.11 + z * 0.05) > 0.5 ? earth : green), style: 1, light: y.light }));
   // Young herbs and small flowers in the garden.
   const floor = floorOf(xs, zs, high), bare = y.taken.slice();
