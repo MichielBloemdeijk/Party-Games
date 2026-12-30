@@ -12,9 +12,10 @@ import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import type { Sides } from "./road.ts";
+import { beacon, cat, facade, fishStall, liner, roof, steam, tiles, umbrella, wetRoad } from "./wetnight.ts";
 import { boat, container, crane, dave, ferry, palm, stall, string, yacht } from "./shapes.ts";
 
-// A harbour city by night, just after rain: the quay with ships, a drawbridge that stands open, a tunnel below a hotel, and the fish market.
+// A harbour city by night, just after rain: the quay with ships, a drawbridge that stands open, a tunnel below a hotel, and the fish market. What makes it wet and lived in is in wetnight.ts.
 
 const TUNNEL = [1168, 1292] as const;
 const CANAL = [109, 143] as const, QUAY = -14.6, WATER = -1.5, STREET = -0.24, WARM = "#ffb765", COLD = "#9fd8ff", PINK = "#ff5fc8", CYAN = "#3df0ff";
@@ -58,6 +59,8 @@ function* build(y: Yard): Steps {
 
   yield; bridge(y); yield; tunnel(y, T0, T1); yield; market(y);
 
+  // Which way the road lies from a place.
+  const toRoad = (x: number, z: number): [number, number] => { let least = Infinity, a = 0, b = 0; for (const p of y.t.paths) for (let i = 0; i < p.n; i += 3) { const d = (p.x[i] - x) ** 2 + (p.y[i] - z) ** 2; if (d < least) { least = d; a = p.x[i] - x; b = p.y[i] - z; } } const l = Math.hypot(a, b) || 1; return [a / l, b / l]; };
   // The town: lots on a grid, high at the back, shops and lower houses along the road.
   const towns = Array.from({ length: 15 }, (_, i) => new City({ street: STREET, seed: 11 + i, lit: 0.4, haze: "#6a4a3c", walls: ["#5c6aa8", "#7a63a8", "#4a7fa8", "#8a6aa0", "#a86f78", "#5f8f96", "#9a7a62"], roofs: ["#4a4f86", "#6b4a78", "#3f6a80"] })), town = (x: number, z: number) => towns[Math.max(0, Math.min(4, Math.floor((x + 372) / 186))) + 5 * Math.max(0, Math.min(2, Math.floor((z + 8) / 150)))];
   yield; for (let x = -372; x < 560; x += 19) for (let z = -8; z < 440; z += 19) {
@@ -67,7 +70,14 @@ function* build(y: Yard): Steps {
     if ((pz < 44 && px > -145 && px < 75) || (px > 340 && px < 440 && pz > 150 && pz < 270 && free < 40) || (px > -240 && px < -180 && pz > 262) || (Math.abs(px + 155) < 22 && pz > 74 && pz < 148)) continue;
     if (y.taken.some((q) => Math.hypot(q.x - px, q.z - pz) < q.r + 8.5)) continue;
     const near = free < 26, w = 12.5 + rnd() * 3.5, d = 12.5 + rnd() * 3.5, tall = near ? 7 + rnd() ** 2 * 15 : 13 + rnd() ** 1.7 * 42; if (!near && rnd() < 0.18) continue;
-    town(px, pz).house({ x: px, z: pz, w, d, top: STREET + 3.2 + Math.round(tall / 1.9) * 1.9, roof: tall > 13 ? "flat" : undefined });
+    const high = 3.2 + Math.round(tall / 1.9) * 1.9;
+    town(px, pz).house({ x: px, z: pz, w, d, top: STREET + high, roof: tall > 13 ? "flat" : undefined });
+    if (!software) {
+      const seed = Math.round((px + 400) * 7 + (pz + 10) * 911), [dx, dz] = toRoad(px, pz);
+      if (tall > 13 && free < 40) roof(k, px, STREET + high, pz, w, d, seed);
+      // The sides that look at the road get a front.
+      if (near && free < 23) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (nx * dx + nz * dz > 0.6) facade(y, px + (nx * w) / 2, STREET, pz + (nz * d) / 2, Math.atan2(-nx, nz), nx ? d : w, high, seed + nx * 3 + nz * 5);
+    }
     if (near && rnd() < 0.5) { const h = 4 + rnd() * 3, side = rnd() < 0.5 ? 1 : -1, cell = [c.noodles, c.hotel, c.arcade, c.fish, c.ferry][Math.floor(rnd() * 5)], color = [PINK, CYAN, "#ffcf6a", "#8dff9a"][Math.floor(rnd() * 4)]; k.put(px, STREET, pz + side * (d / 2 + 0.3), side > 0 ? 0 : Math.PI); k.box(0, h - 0.1, -0.1, 5.8, 1.6, 0.25, { color }); k.board(0, h, 0.04, 5.6, 1.4, cell, 1.5); y.light.add(px, h, pz + side * (d / 2 + 2), color, 1.1, 13); }
   }
   // Towers that you see from everywhere, with a red lamp on top.
@@ -81,7 +91,7 @@ function* build(y: Yard): Steps {
   // The last ferry has left without Dave.
   dave(k, -34, STREET, -13.7, -2.5, "wave");
   const PAINT = ["#ff5a5a", "#3dbbff", "#ffd23d", "#5fe08c", "#f4f6ff"], STRING = ["#ffd98a", "#ff8ad0", "#8ae6ff"], sea = (x: number, h: number, z: number, color: string, power = 0.7, size = 0) => { y.glows.push({ x, y: h, z, color, size, power, floor: WATER, sea: true }); };
-  ferry(k, -75, WATER, -46, 0.03, 1.12); ferry(k, 255, WATER, -84, 0.5, 1.5, ["#a02348", "#fff4e6"]); ferry(k, -330, WATER, -120, -0.4, 1.3, ["#0f6a6a", "#f4f6ff"]);
+  for (const [x, z, turn, size, hull, band] of [[-75, -46, 0.03, 1.12, "#24469c", "#f4f6ff"], [255, -84, 0.5, 1.5, "#a02348", "#fff4e6"], [-330, -120, -0.4, 1.3, "#0f6a6a", "#f4f6ff"]] as const) if (software) ferry(k, x, WATER, z, turn, size, [hull, band]); else liner(k, x, WATER, z, turn, size, hull, band);
   yield; for (let i = 0; i < 7; i++) sea(-108 + i * 11, 6 + (i % 3) * 3, -38, "#ffcf8a", 0.55); for (let i = 0; i < 5; i++) sea(222 + i * 14, 8 + (i % 2) * 5, -68 - i * 6, "#ffcf8a", 0.55);
   yield; for (let i = 0; i < 22; i++) { const x = -236 + i * 24.5 + rnd() * 5; if (x < -20 && x > -130 && i % 2) continue; const z = -20.5 - rnd() * 3 - (i % 3 === 1 ? 9 : 0), a = (i % 2 ? 0 : Math.PI) + (rnd() - 0.5) * 0.5; if (i % 3 === 2) { yacht(k, x, WATER + 0.1, z - 4, a, PAINT[(i + 1) % 5], STRING); for (const [d, h] of [[-3, 5], [0.6, 12], [3.5, 6]]) sea(x + d, h, z - 4, STRING[(i + Math.round(h)) % 3], 0.5); } else { boat(k, x, WATER + 0.1, z, a, PAINT[i % 5], 1.6); sea(x, 3, z, "#ffdc94", 0.5); } }
   yield; { const x = 178, z = -44; k.put(x, WATER, z); k.box(0, -0.6, 0, 40, 2.6, 17, { color: "#7a2f3a" }); k.box(0, 2, 0, 40.6, 0.3, 17.6, { color: "#f4f6ff" }); crane(k, x + 6, WATER + 2.2, z, 0.25, "#ffd23d", 30); for (let i = 0; i < 6; i++) for (let n = 0; n < 2 + (i % 2); n++) container(k, x - 14 + Math.floor(i / 2) * 6.6, WATER + 2.3 + n * 2.55, z - 4 + (i % 2) * 5, 0, ["#d8453f", "#2f7fd0", "#e8a13a", "#2fa77a", "#e8ebf5"][(i * 3 + n) % 5], n === 1 + (i % 2)); y.lamp(x - 6, 16, z + 7, "#cfe4ff", { size: 4, power: 2.6, reach: 30, bright: 0.8, floor: WATER, sea: true }); sea(x + 6, 24, z + 4, "#ff3040", 0.9); }
@@ -100,7 +110,7 @@ function* build(y: Yard): Steps {
   yield; k.put(388, WATER, -64); k.round(0, -1, 0, [[11, 0], [9.6, 3.4], [0, 3.5]], 10, { color: "#39406a" }); k.round(0, 2.3, 0, [[3.6, 0], [3.2, 6], [2.9, 12], [2.5, 18]], 14, (i) => ({ color: i % 2 ? "#f4f6ff" : "#ff4658" })); k.round(0, 20.3, 0, [[3.3, 0], [3.3, 0.5], [1.9, 0.5], [1.9, 3]], 14, (i) => (i === 2 ? { color: "#fff1c4", glow: 3.4 } : { color: "#2a3058" })); k.round(0, 23.3, 0, [[2.6, 0], [0, 2.2]], 14, { color: "#ff4658" }); y.lamp(388, 19.4, -64, "#fff1c4", { size: 12, bright: 0.9, power: 2, reach: 30, floor: WATER });
   yield; for (const s of [318, 338, 358, 378]) { const a = y.at(s, -y.wall(s, -1) - 2.5, 6.6), b = y.at(s, y.wall(s, 1) + 2.5, 6.6); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.1, ["#ffd98a", "#ff8ad0", "#8ae6ff"]); for (const q of [a, b]) { k.put(q.x, STREET, q.z); k.pole(0, 0, 0, 0.09, 7, { color: "#2b3050" }); } y.light.add((a.x + b.x) / 2, 6, (a.z + b.z) / 2, "#ffc890", 1.2, 13); }
   // People at the corners.
-  yield; for (const [from, to, side] of [[300, 370, -1], [1640, 1664, 1]] as const) for (let s = from; s < to; s += 0.95 + rnd() * 0.7) { const q = y.at(s, side * (y.wall(s, side) + 1.2 + rnd() * 1.4)); y.people.add(q.x, STREET, q.z, 0.95 + rnd() * 0.2); }
+  yield; for (const [from, to, side] of [[300, 370, -1], [1640, 1664, 1]] as const) for (let s = from; s < to; s += 0.95 + rnd() * 0.7) { const q = y.at(s, side * (y.wall(s, side) + 1.2 + rnd() * 1.4)); y.people.add(q.x, STREET, q.z, 0.95 + rnd() * 0.2); const n = Math.round(s * 7); if (!software && n % 3 === 0) umbrella(k, q.x, STREET, q.z, ["#ff5fa8", "#3dbbff", "#ffd23d", "#5fe08c"][n % 4]); }
   yield; for (let i = 0; i < 9; i++) { const s = 158 + i * 13; y.sign(s, -1, P[(i * 3) % P.length], { w: 5.2, up: 1.3, off: 0.9, glow: 0.8, turn: Math.PI / 2 * 0.72 }); }
 
   const near = rgb("#6b75a6"), far = rgb("#4a5284"), color = (x: number, _y: number, z: number): RGB => (y.free(x, z) < 14 ? near : far);
@@ -111,6 +121,8 @@ function* build(y: Yard): Steps {
   // Two spotlights that turn over the city.
   const beams = new THREE.Mesh(new THREE.ConeGeometry(16, 260, 20, 1, true).translate(0, -130, 0).rotateX(Math.PI), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: "varying vec2 q; varying float f; void main() { q = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); f = abs(dot(n, normalize(p.xyz))); gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 q; varying float f; void main() { gl_FragColor = vec4(vec3(.5, .62, 1.) * f * f * pow(clamp(q.y, .0001, 1.), 1.6) * .14, 1.); }" }));
   const two = beams.clone(); beams.position.set(60, 70, 120); two.position.set(510, 66, 60); for (const b of [beams, two]) { b.frustumCulled = false; b.renderOrder = 4; y.extra.push(b); } y.moving.push((t) => { beams.rotation.set(0.4 * Math.sin(t * 0.23), 0, 0.5 * Math.cos(t * 0.17)); two.rotation.set(0.45 * Math.cos(t * 0.19), 0, 0.4 * Math.sin(t * 0.27)); });
+  // Last, because every lamp is in it.
+  if (!software) { y.extra.push(beacon(y, 388, 21.8, -64)); yield; yield; y.extra.push(wetRoad(y)); }
 }
 const LOOK = { power: 2.1, fill: 1.5, hazeFrom: 90, hazeTo: 560, haze: "#3f4590" };
 
@@ -142,7 +154,7 @@ function bridge(y: Yard): void {
 function tunnel(y: Yard, from: number, to: number): void {
   const { kit: k, main } = y, c = paper().cells, high = 6.4;
   const line = (s: number): [number, number][] => { const r = y.wall(s, 1) + 0.45, l = -y.wall(s, -1) - 0.45; return [[r, -0.6], [r, 1.35], [r, 3.1], [r, 3.5], [r, 5.2], [r - 1.3, high], [2.4, high], [-2.4, high], [l + 1.3, high], [l, 5.2], [l, 3.5], [l, 3.1], [l, 1.35], [l, -0.6]]; };
-  sweep(k, main, from, to, 4, line, (i, j) => (j === 2 || j === 10 ? { color: i % 2 ? "#ff5fc8" : "#3df0ff", glow: 2.4, foot: 1 } : j === 6 ? { color: "#5a6596" } : j === 1 || j === 11 ? { color: i % 2 ? "#e9edff" : "#c9d2f2" } : j < 1 || j > 11 ? { color: "#3a4270" } : { color: j === 3 || j === 9 ? "#8a97cc" : "#6a76ac" }));
+  if (!software) y.extra.push(tiles(y, from, to, line)); else sweep(k, main, from, to, 4, line, (i, j) => (j === 2 || j === 10 ? { color: i % 2 ? "#ff5fc8" : "#3df0ff", glow: 2.4, foot: 1 } : j === 6 ? { color: "#5a6596" } : j === 1 || j === 11 ? { color: i % 2 ? "#e9edff" : "#c9d2f2" } : j < 1 || j > 11 ? { color: "#3a4270" } : { color: j === 3 || j === 9 ? "#8a97cc" : "#6a76ac" }));
   // From outside: a base with ribs that follows the road, as wide as the fronts.
   sweep(k, main, from, to, 4, (s) => { const r = y.wall(s, 1) + 9.4, l = -y.wall(s, -1) - 9.4; return [[r, -2], [r, 4.4], [r, 9.6], [l, 9.6], [l, 4.4], [l, -2]]; }, (i, j) => (j === 2 ? { color: "#39406e" } : { color: j === 1 || j === 3 ? (i % 2 ? "#5b679f" : "#54609a") : i % 2 ? "#48528a" : "#414a7e", foot: 0.7 }), false);
   for (let s = from + 3; s < to; s += 8) for (const side of [-1, 1]) { const q = y.at(s, side * 3.4, high - 0.1); k.put(q.x, q.y, q.z, q.turn); k.quad([-1.9, 0, -0.35], [1.9, 0, -0.35], [1.9, 0, 0.35], [-1.9, 0, 0.35], { color: "#fff0cf", glow: 3 }); y.light.add(q.x, q.y - 0.4, q.z, "#ffe3b0", 1.35, 12.5); if (side > 0) y.glows.push({ x: q.x, y: q.y - 0.3, z: q.z, color: "#ffd9a0", size: 1, power: 0.25, floor: q.y - high + 0.1 }); }
@@ -157,15 +169,26 @@ function tunnel(y: Yard, from: number, to: number): void {
 /** An alley between stalls: awnings, crates with fish and ice, and bulbs above your head. */
 function market(y: Yard): void {
   const { kit: k, rnd, t } = y, p = t.paths[1], c = paper().cells; y.way(1, c.market, { color: "#3df0ff", at: 22, high: 4.8, glow: 1.6 });
-  for (let s = 34, i = 0; s < p.length - 32; s += 6.2, i++) for (const side of [-1, 1]) { const q = y.at(s, side * (y.wall(s, side, p) + 2.2), 0, p); if ([[-2.9, -1.5], [2.9, -1.5], [2.9, 1.5], [-2.9, 1.5]].some(([a, b]) => y.free(q.x + a * Math.cos(q.turn) - b * Math.sin(q.turn), q.z + a * Math.sin(q.turn) + b * Math.cos(q.turn)) < 0.35)) continue; stall(k, q.x, STREET, q.z, q.turn + (side > 0 ? Math.PI : 0), ["#ff5a6a", "#2fa7c9", "#ffb43d", "#4ac07a"][(i + (side > 0 ? 2 : 0)) % 4], "#8a5a3c", [c.fish, c.noodles, c.prizes, c.soup][(i * 3 + (side > 0 ? 1 : 0)) % 4]); y.light.add(q.x, 2.2, q.z, "#ffcf80", 0.85, 8);
+  const vapour: [number, number, number, number, number][] = [];
+  for (let s = 34, i = 0; s < p.length - 32; s += 6.2, i++) for (const side of [-1, 1]) { const q = y.at(s, side * (y.wall(s, side, p) + 2.2), 0, p); if ([[-2.9, -1.5], [2.9, -1.5], [2.9, 1.5], [-2.9, 1.5]].some(([a, b]) => y.free(q.x + a * Math.cos(q.turn) - b * Math.sin(q.turn), q.z + a * Math.sin(q.turn) + b * Math.cos(q.turn)) < 0.35)) continue; const front = q.turn + (side > 0 ? Math.PI : 0), cloth = ["#ff5a6a", "#2fa7c9", "#ffb43d", "#4ac07a"][(i + (side > 0 ? 2 : 0)) % 4], board = [c.fish, c.noodles, c.prizes, c.soup][(i * 3 + (side > 0 ? 1 : 0)) % 4];
+    if (software) stall(k, q.x, STREET, q.z, front, cloth, "#8a5a3c", board); else fishStall(k, q.x, STREET, q.z, front, cloth, board, i * 2 + (side > 0 ? 1 : 0)); y.light.add(q.x, 2.2, q.z, "#ffcf80", software ? 0.85 : 0.5, 8);
+    if (!software) {
+      // A cat on the roof here and there, one that waits below the fish, and a pot that steams.
+      k.put(q.x, STREET, q.z, front);
+      const fur = ["#e8a050", "#e9e6f2", "#6a6490"][i % 3];
+      if ((i * 2 + (side > 0 ? 1 : 0)) % 5 === 1) cat(k, i % 2 ? 2 : -2, 3.62, 1.7, fur);
+      if (i % 4 === 2) cat(k, -0.6, 1.25, 1.62, fur);
+      if ((i + (side > 0 ? 2 : 0)) % 3 === 0) { k.round(2, 1.2, 1.3, [[0.3, 0], [0.38, 0.45]], 10, { color: "#6a70a0" }); const [a, b, c] = k.world(2, 1.9, 1.3); vapour.push([a, b, c, 0.6, 2.6]); }
+    }
     for (let n = 0; n < 2; n++) { k.put(q.x, STREET, q.z, q.turn + rnd()); k.box(-2.8 + n * 0.3, n * 0.55, -side * 0.6, 1.1, 0.55, 0.8, { color: "#b07a48" }, { top: { color: "#dff2ff" } }); } if (rnd() < 0.7) y.people.add(q.x + rnd() - 0.5, STREET + 0.05, q.z - side * 0.2, 1); }
-  for (let s = 30; s < p.length - 26; s += 6.2) { const r = y.wall(s, 1, p) + 1.6, a = y.at(s, -r, 5.2, p), b = y.at(s + 3, r, 5.2, p); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 0.8, ["#ffe1a0", "#ff9ad8", "#8af0ff"], 1.1); y.lamp((a.x + b.x) / 2, 4.6, (a.z + b.z) / 2, "#ffcf90", { size: 1.5, power: 1.3, reach: 11, bright: 0.25 }); }
+  for (let s = 30; s < p.length - 26; s += 6.2) { const r = y.wall(s, 1, p) + 1.6, a = y.at(s, -r, 5.2, p), b = y.at(s + 3, r, 5.2, p); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 0.8, ["#ffe1a0", "#ff9ad8", "#8af0ff"], 1.1); y.lamp((a.x + b.x) / 2, 4.6, (a.z + b.z) / 2, "#ffcf90", { size: 1.5, power: software ? 1.3 : 0.75, reach: 11, bright: 0.25 }); }
+  if (!software) y.extra.push(steam(vapour, "#cfd8ff"));
   // From the main road: a big fish that points the way.
   const q = y.at(1481, y.wall(1481, 1) + 3.4); k.put(q.x, 6.4, q.z, 0.2); k.round(0, 0, 0, [[0, -1.2], [1.4, -0.7], [1.8, 0], [1.4, 0.7], [0, 1.2]], 10, { color: "#3df0ff", glow: 1.4 }); k.tri([-1.6, 0, 0], [-3.4, 1.4, 0], [-3.4, -1.4, 0], { color: "#3df0ff", glow: 1.6 }); k.tri([-3.4, 1.4, 0], [-1.6, 0, 0], [-3.4, -1.4, 0], { color: "#3df0ff", glow: 1.6 }); k.pole(0, -6.6, 0, 0.12, 6, { color: "#2b3050" });
 }
 
 export const harbour: Site = {
   look: () => ({ mood: "night", light: { below: "none", look: LOOK }, air: 0.34, wet: 1, gate: { glow: 0.75, color: "#2a3058", lamp: "#fff0d0" }, sea: { high: -2.4 }, fence: "#5f6aa6", tyres: ["#f4f6ff", "#ff4d6d"],
-  road: { style: 0, road: "#54586a", kerb: ["#ff3f60", "#f4f6ff"], line: "#eef1ff", ground: { tarmac: "#646a80", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1.15, color: "#aeb8e6", cap: "#dfe5ff", strip: "#46b8ff", back: "#4d578a", boards: 0.7, fence: true }, deck: { color: "#59649c", leg: "#6a76b0", every: 26 }, sign: paper().cells.turnneon } }),
+  road: { style: 0, road: "#474b60", kerb: ["#ff3f60", "#f4f6ff"], line: "#eef1ff", ground: { tarmac: "#646a80", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1.15, color: "#aeb8e6", cap: "#dfe5ff", strip: "#46b8ff", back: "#4d578a", boards: 0.7, fence: true }, deck: { color: "#59649c", leg: "#6a76b0", every: 26 }, sign: paper().cells.turnneon } }),
   plan: (t) => ({ ground: groundOf(t), build, sides: { low: low(t) } }),
 };
