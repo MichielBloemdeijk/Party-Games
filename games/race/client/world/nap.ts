@@ -267,8 +267,28 @@ function* props(y: Yard): Steps {
   yield; const x0 = y.at(g.lip, 0).x + 0.3, x1 = 150, Z = 64, D = 19, T = SHELF - 1.2; k.put((x0 + x1) / 2, FLOOR, Z); k.box(0, T - 1.6, 0, x1 - x0, 1.9, D, { color: CREAM }, { under: true }); k.box(0, 0, 0, x1 - x0, 2.4, D, { color: CREAM }); k.box(0, 12.8, 0, x1 - x0, 1.5, D, { color: CREAM }, { under: true }); for (let i = 0; i <= 4; i++) k.box(-(x1 - x0) / 2 + ((x1 - x0 - 1.6) * i) / 4 + 0.8, 0, 0, 1.6, T, D, { color: CREAM });
   let m = 0; for (const [base, room_] of [[2.4, 10.4], [14.3, 9.8]]) for (let x = x0 + 2.4; x < x1 - 4; m++) { if (!(m & 7)) yield; const w = 2.6 + rnd() * 3.4, h = room_ * (0.72 + rnd() * 0.24), wall = [0, 1, 2, 3, 4].some((i) => Math.abs(x0 + ((x1 - x0 - 1.6) * i) / 4 + 0.8 - (x + w / 2)) < w / 2 + 1); if (wall || m % 13 === 12) { x += wall ? 1 : 4; continue; } const color = TOYS[(m * 5 + (base > 5 ? 2 : 0)) % 6]; k.put(x + w / 2, base, Z); k.box(0, 0, 0, w - 0.3, h, D - 3.4, { color, foot: 0.8 }, { top: { color: CREAM } });
     if (w > 3.6) for (const e of [-1, 1]) { const f = (a: number, b: number): V3 => [-e * a * (w * 0.32), h * (0.5 + b * 0.44), -e * (D / 2 - 1.6)], cell = names[m % 5]; k.quad(f(-1, 1), f(-1, -1), f(1, -1), f(1, 1), { color: "#ffffff", cell, glow: 0.45 }); } else k.box(0, h * 0.72, 0, w - 0.2, h * 0.08, D - 3.2, { color: WARM }); x += w; }
+  if (!software) { yield; upright(y, names, Z - 17, x0); }
   // A toy chest at the corner, and a ruler from there to the bed.
   yield; k.put(180, FLOOR, 78); k.box(0, 0, 0, 58, T - 3, 52, { color: BRICK, foot: 0.8 }); k.box(0, T - 3, 0, 61, 3, 55, { color: "#f06a55" }, { under: true }); for (const [turn, w] of [[Math.PI, 58], [Math.PI / 2, 52], [-Math.PI / 2, 52]] as const) { k.put(180, FLOOR, 78, turn); const d = w === 58 ? 26 : 29; for (const e of [-1, 1]) k.box(e * w * 0.38, 0, d, 4, T - 3, 0.8, { color: WARM }); k.board(0, 9, d + 0.3, 30, 7.5, c.toy, 0.7); }
+}
+/** The next case, a little lower than the road and well away from it, with the tallest books of the room on top: they lean on each other, with a toy here and there. */
+function upright(y: Yard, names: Cell[], z: number, x0: number): void {
+  const { kit: k } = y, base = SHELF - 5, D = 9, gold: Paint = { color: WARM, glow: 0.3, foot: 1 }, ok = (x: number) => Math.min(y.free(x, z), y.free(x, z + D / 2), y.free(x, z - D / 2)) > 2.6 && y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + 5); let from = 130, to = x0 + 6; while (from > to && !ok(from)) from--; let end = from; while (end > to && ok(end)) end--; if (from - end < 24) return; to = end;
+  const mid = (from + to) / 2, long = from - to; k.put(mid, FLOOR, z); k.box(0, 0, 0, long, base - FLOOR, D, { color: CREAM, foot: 0.7 }); k.put(mid, base, z); k.box(0, 0, 0, long + 1.4, 0.9, D + 1, { color: WARM }, { under: true });
+  // You come from where x is large, so a book shows its cover to you, and its back to the road.
+  let n = 0; for (let x = from - 1; x > to + 8; n++) {
+    if (n % 7 === 6) { k.put(x - 4, base + 0.9, z + 0.5); if (n % 2) { k.box(0, 0, 0, 5, 5, 5, { color: BLUE }); k.box(0.4, 5, 0, 4.2, 4.2, 4.2, { color: "#ff8fc0" }); } else { k.ball(0, 3.2, 0, 3.2, { color: BRICK, sun: "#ffb09a" }, 1, 2); k.round(0, 2.6, 0, [[3.22, 0], [3.26, 0.6], [3.22, 1.2]], 20, { color: CREAM }); } x -= 9; continue; }
+    const w = 2.2 + ((n * 37) % 5) * 0.42, h = 9.5 + ((n * 23) % 7) * 0.72, color = TOYS[(n * 5) % 6], first = n % 7 === 0, a = x - w, d = D - 1.6; k.put(a + w / 2, base + 0.9, z);
+    k.box(0, 0, -0.3, w - 0.5, h - 0.35, d - 0.5, { color: "#fff3dc", foot: 0.85 }); for (const e of [-1, 1]) k.box(e * (w / 2 - 0.16), 0, 0, 0.3, h, d, { color, foot: 0.75 });
+    // Its back is round, with golden lines and a title.
+    const W = w / 2, line = [[-W, 0], [-W * 0.5, 0.42], [W * 0.5, 0.42], [W, 0]], F = d / 2, ring = (y0: number, y1: number, out: number, q: Paint) => { for (let i = 0; i < 3; i++) { const [p, u] = line[i], [r, v] = line[i + 1]; k.quad([p, y0, F + u + out], [r, y0, F + v + out], [r, y1, F + v + out], [p, y1, F + u + out], q); } };
+    ring(0, h, 0, { color, foot: 0.75 }); for (const t of [0.07, 0.13, 0.86, 0.92]) ring(h * t, h * t + 0.22, 0.05, gold);
+    if (w > 2.9) { const u = w * 0.23, cell = names[n % 5]; k.quad([-u, h * 0.8, F + 0.5], [-u, h * 0.2, F + 0.5], [u, h * 0.2, F + 0.5], [u, h * 0.8, F + 0.5], { color: "#ffffff", cell, glow: 0.4 }); } else { const r = w * 0.2; for (const t of [0.35, 0.5, 0.65]) k.quad([0, h * t - r * 1.5, F + 0.5], [r, h * t, F + 0.5], [0, h * t + r * 1.5, F + 0.5], [-r, h * t, F + 0.5], gold); }
+    // The cover of the first one of a row: a frame, a title and a moon.
+    if (first) { k.put(a + w + 0.02, base + 0.9, z, -Math.PI / 2); const f = (x1: number, x2: number, y1: number, y2: number) => k.quad([x1, y1, 0.02], [x2, y1, 0.02], [x2, y2, 0.02], [x1, y2, 0.02], gold); f(-3, 3, 0.7, 0.9); f(-3, 3, h - 0.9, h - 0.7); f(-3, -2.8, 0.7, h - 0.7); f(2.8, 3, 0.7, h - 0.7); k.board(0, h * 0.68, 0.05, 5.2, 1.3, names[(n / 7 + 2) % 5 | 0], 0.5); for (const [r, u, c, o] of [[1.7, 0, WARM, 0.04], [1.5, 0.75, color, 0.07]] as const) for (let i = 0; i < 18; i++) { const g = (j: number): V3 => [u + Math.cos(j * 0.349) * r, h * 0.4 + Math.sin(j * 0.349) * r, o]; k.tri([u, h * 0.4, o], g(i), g(i + 1), { color: c, glow: r > 1.6 ? 0.4 : 0 }); } }
+    x -= w + 0.08;
+  }
+  for (let x = from - 10; x > to; x -= 26) y.light.add(x, base + 13, z + 9, WARM, 0.9, 20);
 }
 /** A pillow that stands on its side: thick in the middle, thin at the edge, with corners that stick out and a pattern. */
 function pillow(k: Kit, w: number, h: number, thick: number, a: string, b: string, kind: number): void {
