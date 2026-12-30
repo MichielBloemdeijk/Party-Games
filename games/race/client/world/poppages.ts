@@ -176,7 +176,7 @@ export const inWave = (x: number, z: number): boolean => !software && x > 292 &&
 
 /** A pencil as long as a street: it leans over the road, and its point has just drawn what you drive over. `beam` of the kit that is printed as card. */
 export function pencil(y: Yard, page: number, s = 1622): void {
-  if (software) return; const { kit: k } = y, foot = y.at(s, -(y.wall(s, -1) + 4.2)), over = y.at(s, y.wall(s, 1) + 11), H = 38, from: V3 = [foot.x, page, foot.z], way = new THREE.Vector3(over.x - foot.x, H - page, over.z - foot.z), long = way.length(); way.normalize(); k.put(0, 0, 0);
+  if (software) return; const { kit: k } = y, foot = y.at(s, -(y.wall(s, -1) + 9.8)), over = y.at(s, y.wall(s, 1) + 11), H = 38, from: V3 = [foot.x, page, foot.z], way = new THREE.Vector3(over.x - foot.x, H - page, over.z - foot.z), long = way.length(); way.normalize(); k.put(0, 0, 0);
   const side = new THREE.Vector3(0, 1, 0).cross(way).normalize(), up = way.clone().cross(side), ring = (t: number, r: number): V3[] => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + 0.52, p = way.clone().multiplyScalar(t).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r); return [from[0] + p.x, from[1] + p.y, from[2] + p.z]; });
   // The point, the wood that was cut, the paint, a band of metal and the rubber.
   const parts: [number, number, string][] = [[0, 0.05, "#262c48"], [2.6, 0.75, "#262c48"], [2.6, 0.75, "#f0cf9a"], [9.5, 2.5, "#f0cf9a"], [9.5, 2.6, "#f2442e"], [long - 7, 2.6, "#f2442e"], [long - 7, 2.75, "#ffe189"], [long - 4, 2.75, "#ffe189"], [long - 4, 2.5, "#ff8f7d"], [long, 2.4, "#ff8f7d"]];
