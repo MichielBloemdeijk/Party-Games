@@ -36,6 +36,31 @@ function start(names: string[], o: { mode?: string; level?: string; bots?: numbe
   return { sim, asked, fx, results, seen, run };
 }
 
+test("a law cannot crowd the last unplayed game out of the rotation", () => {
+  const w = start(["ann", "bob", "cat"], { mode: "every" });
+  w.sim.startMatch();
+  w.run(.5, undefined, []);
+  const war = w.sim.war!, s = war.state, planet = s.planets[0];
+  // Only Duel is left after More. Race supports both laws, but has already run.
+  war.countGame("one/race");
+  planet.game = "two/more";
+  planet.laws = [{ law: "tiny", by: "bob", title: "Small" }, { law: "huge", by: "cat", title: "Giants" }];
+  s.choices = { ann: 0, bob: 0, cat: 0 };
+  w.run(180, () => w.sim.stage === "result", []);
+  expect(w.asked[0].mode).toBe("more");
+  expect(planet.game).toBe("two/duel");
+  expect(planet.laws.map((l) => l.law)).toEqual(["tiny", "huge"]);
+  expect(w.seen().war.planets[0].laws.map((l) => l.title)).toEqual(["Small"]);
+  w.run(100, () => w.sim.stage === "choose", []);
+  s.choices = { ann: 0, bob: 0, cat: 0 };
+  w.run(180, () => w.asked.length === 2, []);
+  expect(w.asked[1].mode).toBe("duel");
+  // The new law replaces the oldest one. Giants is still saved but sits this game out.
+  expect(planet.laws[0].law).toBe("huge");
+  expect(w.asked[1].laws).toEqual([planet.laws[1].law]);
+  expect(w.asked[1].written?.map((l) => l.law)).toEqual(w.asked[1].laws);
+});
+
 test("the night recap keeps a broken pact through a mid-war save and restore", () => {
   const ids = ["ann", "bob", "cat"], w = start(ids);
   w.sim.startMatch();

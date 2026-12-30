@@ -186,7 +186,16 @@ export class Campaign {
   /** Another game for a planet: what was played least, and if possible nowhere else. */
   private newGame(planet: number): void {
     const { planets, works, games } = this.state, p = planets[planet];
-    p.game = nextGame(games, works, p.laws, p.game, planets.map((q) => q.game), this.rng, (g) => this.timesPlayed(g));
+    // Choose among unplayed games before matching the laws. Otherwise one law
+    // can bring back a game while others are still waiting for their first turn.
+    const fresh = games.filter((g) => !this.timesPlayed(g));
+    p.game = nextGame(fresh.length ? fresh : games, works, p.laws, p.game, planets.map((q) => q.game), this.rng, (g) => this.timesPlayed(g));
+  }
+  /** Keep a law on its planet even when this particular game cannot use it. */
+  activeLaws(p: Planet): Planet["laws"] {
+    const works = this.state.works[p.game];
+    if (!works || p.laws.every((l) => works.includes(l.law))) return p.laws;
+    return p.laws.filter((l) => works.includes(l.law));
   }
 
   /** The long game that is played this turn, wherever people go. "" in all other turns. */
