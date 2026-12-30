@@ -16,13 +16,15 @@ export function dress(k: Kit, light: Light): void {
   // The material is made with the first shape that asks for it.
   const one = new Kit(light); one.grain = GRAIN; one.put(0, 0, 0).box(0, 0, 0, 1, 1, 1, { color: "#ffffff" });
   for (const o of one.meshes()) o.traverse((m) => { if (!(m instanceof THREE.Mesh)) return; m.geometry.dispose(); patch(m.material as THREE.Material, { key: "plaster", head: "varying vec3 vFace;", vertex: "vFace = normal;",
-    color: `vec3 c = diffuseColor.rgb, N = normalize(vFace); float low = min(c.r, min(c.g, c.b)), pale = smoothstep(.4, .65, low), wall = 1. - smoothstep(.5, .8, abs(N.y)), e = fwidth(vSpot.x) + fwidth(vSpot.y) + fwidth(vSpot.z), fade = 1. - smoothstep(.08, .4, e);
-      float sunny = smoothstep(-.35, .6, dot(N.xz, vec2(.46, -.89)));
-      diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.66, .77, 1.04), vec3(1.04, .94, .77), sunny), pale * wall);
+    color: `vec3 c = diffuseColor.rgb, N = normalize(vFace); float low = min(c.r, min(c.g, c.b)), pale = smoothstep(.1, .3, low), wall = 1. - smoothstep(.5, .8, abs(N.y)), e = fwidth(vSpot.x) + fwidth(vSpot.y) + fwidth(vSpot.z), fade = 1. - smoothstep(.08, .4, e);
+      float sunny = smoothstep(-.35, .6, dot(N.xz, vec2(.8, .6)));
+      diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.66, .86, 1.3), vec3(1.02, 1.05, 1.16), sunny), pale * wall);
       float soft = texture2D(noise, vec2(vSpot.x + vSpot.z, vSpot.y * 1.6) * .09).r; diffuseColor.rgb *= 1. + (soft - .5) * .14 * pale * wall;
       if (c.r > .35 && c.g > .07 && c.g < .27 && c.b < .1 && N.y > .2) { vec2 way = abs(N.y) > .97 ? vec2(1., 0.) : normalize(vec2(-N.z, N.x)); float row = (abs(N.y) > .97 ? vSpot.z : vSpot.y) * 2.3, u = dot(vSpot.xz, way) * 2.6 + step(1., mod(row, 2.)) * .5, tone = fract(sin(floor(u) * 12.9 + floor(row) * 78.2) * 437.5);
         diffuseColor.rgb *= mix(1., (.56 + .62 * fract(row)) * (.8 + .34 * sin(fract(u) * 3.14)) * (.82 + .36 * tone), 1. - smoothstep(.15, .7, e)); }
-      if (c.b > .28 && c.r < .12 && wall > .5) diffuseColor.rgb *= 1. - .34 * step(.6, fract(vSpot.y * 6.5)) * fade;` }); });
+      if (c.b > .28 && c.r < .12 && wall > .5) diffuseColor.rgb *= 1. - .34 * step(.6, fract(vSpot.y * 6.5)) * fade;`,
+    // The sunny ground throws warm light back at a wall in the shade.
+    light: "vec3 N = normalize(vFace); totalEmissiveRadiance += diffuseColor.rgb * vec3(.17, .11, .07) * (1. - smoothstep(-.35, .6, dot(N.xz, vec2(.8, .6)))) * (1. - smoothstep(.5, .8, abs(N.y)));" }); });
 }
 
 /** The hill: dry grass in spots, low bushes, and on the slopes terraces with walls of loose stones. Replaces the material of the shapes of `landOf`. */

@@ -12,12 +12,15 @@ import { dot, paper, plain, signs, words } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import { arch, balcony, dress, finer, gulls, kitten, rocking, terraces } from "./plaster.ts";
+import { azure, bellGate, bigDome, mill, paving, pergola, vault } from "./village.ts";
 import { boat, dave, stall, tube } from "./shapes.ts";
 
 // A white village on a hill by the sea, at one o'clock in the afternoon. Everybody is asleep, and the road goes over their roofs: what you
 // drive on between the church and the awnings is the top of houses, with their walls, shutters and alleys below you.
 
 const LOW = -2.4, WHITE = ["#fff8ec", "#fff4e2", "#f8ecd8", "#fffaf2", "#fbe9d6"], BLUE = "#1e88c9", DOOR = "#1f5fd6", CLAY = "#d9693f", PINK = "#e83e8c", LEMON = "#ffd84a", SHUT = [BLUE, DOOR, "#19b9c4", BLUE, CLAY];
+/** One house in three is not white. */
+const PASTEL = ["#ffbe8c", "#f79a80", "#ffd98a", "#f5a9b8", "#9fd6e4", "#ef8a62"];
 const CLOTHES = ["#ff5f6d", "#ffd84a", "#19b9c4", "#fff8ec", "#ff9ac2", "#1e88c9", "#7ed07a", "#ff9f45"];
 const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -40,7 +43,7 @@ const S = signs({
 });
 
 /** Metres from the water: below 0 is sea. The harbour is on the right of the main straight, and a bay lies below the third roof. */
-const shore = (x: number, z: number): number => { const wild = 7 * Math.sin(x * 0.027 + 2) + 5 * Math.sin(z * 0.041), north = ease(150, 260, -z); return Math.min(17 - x + wild * north, Math.max(Math.min(x + 168, 290 - z), 34 - z + wild), x + 740 + wild); };
+const shore = (x: number, z: number): number => { const wild = 7 * Math.sin(x * 0.027 + 2) + 5 * Math.sin(z * 0.041), north = ease(150, 260, -z); return Math.min(17 - x + wild * north, Math.max(Math.min(x + 168, 290 - z), 34 - 42 * ease(-480, -385, x) * (1 - ease(-215, -130, x)) - z + wild), x + 740 + wild); };
 /** The parts of the lap that are the roofs of houses. */
 const ROOFS: [number, number, number][] = [[0, 1052, 1070], [0, 1079, 1270], [0, 1279, 1504], [0, 1518, 1531], [1, 0, 115], [1, 124, 262]];
 const FLOORS = 9;
@@ -48,9 +51,9 @@ const FLOORS = 9;
 function shapeOf(t: Track): (x: number, z: number) => number {
   const at: [number, number, number, number][] = []; t.paths.forEach((p, n) => { for (let i = 0; i < p.n; i += 2) { const s = i * p.step, roof = n > 0 || (s > 1062 && s < 1512), wide = p.half[i] + Math.max(p.left[i], p.right[i]); at.push([p.x[i], p.y[i], roof ? (n ? 21 : s < 1275 ? 22.5 : 18.5) - FLOORS : Math.min(p.z[i], p.z[(i + 1) % p.n], p.z[(i + p.n - 1) % p.n]) - Math.abs(p.tilt[i]) * wide, wide]); } });
   return (x, z) => {
-    let sum = 0, w = 0, top = Infinity; for (const [a, b, h, wide] of at) { const d = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)), e = d > 3 ? d : 3, k = 1 / (e * e * e), f = d - wide; sum += h * k; w += k; if (f < 24) top = Math.min(top, h - 0.6 + Math.max(0, f - 12) * 0.9); }
+    let sum = 0, w = 0, top = Infinity; for (const [a, b, h, wide] of at) { const d = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)), e = d > 3 ? d : 3, k = 1 / (e * e * e), f = d - wide; sum += h * k; w += k; if (f < 170) top = Math.min(top, h - 0.6 + Math.max(0, f - 12) * 0.8); }
     // Behind the village the hill goes on, with more of it: that is what you see from the start.
-    const line = -310 - 150 * ease(210, 480, -x), y = Math.min(top, sum / w - 0.8 + ease(-10, 300, line - z) * 52 + ease(0, 120, -640 - x) * 16); return LOW - 5 + (y - LOW + 5) * ease(0, 8, shore(x, z));
+    const line = -310 - 150 * ease(210, 480, -x), y = Math.min(top, sum / w - 0.8 + ease(-10, 240, line - z) * (52 + 66 * ease(15, 110, 17 - x) * (1 - ease(300, 520, -x))) + ease(0, 120, -640 - x) * 16); return LOW - 5 + (y - LOW + 5) * ease(0, 8, shore(x, z));
   };
 }
 
@@ -99,18 +102,19 @@ function washing(list: readonly Cloth[]): THREE.Mesh {
 
 const ARCH: Paint = { color: "#f0dfc0" };
 const bloom = (i: number): Paint => (i % 5 === 2 ? { color: "#3f8440", sun: "#8cc450" } : i % 4 ? { color: "#c81e74", sun: "#ff5cae" } : { color: "#e8468c", sun: "#ff9ac8" });
-interface House { w: number; d: number; h: number; /** With a door and shutters on the side of the road. */ near: boolean; sink?: number; /** For flowers with real leaves. */ green?: Leaves; /** You look down on it from the road. */ below?: boolean }
+interface House { w: number; d: number; h: number; /** With a door and shutters on the side of the road. */ near: boolean; sink?: number; /** For flowers with real leaves. */ green?: Leaves; /** You look down on it from the road. */ below?: boolean; /** Two rows of windows, for the hill that you look up at. */ tall?: boolean }
 /** A white house. It is measured from its middle, with its front towards +z. */
 function house(k: Kit, rnd: () => number, x: number, y: number, z: number, turn: number, o: House): void {
-  const { w, d, h } = o, wall: Paint = { color: WHITE[Math.floor(rnd() * 5)], foot: 0.8 }, kind = rnd(), foot = -(o.sink ?? 4); // Its own dice, so that the village stands where it stood.
-  const extra = dice(Math.floor(Math.abs(x * 71 + z * 13)) + 1), terrace = !software && o.below && kind >= 0.36;
+  const { w, d, h } = o, white = WHITE[Math.floor(rnd() * 5)], kind = rnd(), foot = -(o.sink ?? 4); // Its own dice, so that the village stands where it stood.
+  const extra = dice(Math.floor(Math.abs(x * 71 + z * 13)) + 1), tone = extra(), wall: Paint = { color: tone < (o.tall ? 0.2 : 0.34) ? PASTEL[Math.floor(tone * 97) % 6] : white, foot: 0.8 }, form = extra(), terrace = !software && o.below && kind >= 0.36;
   k.put(x, y, z, turn); k.soft = o.near && extra() < 0.6 ? 0.3 : 0; k.box(0, foot, 0, w, h - foot, d, wall, { top: { color: terrace ? "#dcae7c" : kind >= 0.36 && extra() < 0.4 ? "#c8663c" : "#efdcc0" } }); k.soft = 0;
   if (terrace) rooftop(k, w, h, d, extra);
   if (kind < 0.2) k.box(0, h, 0, w + 0.7, 1.7, d + 0.7, { color: CLAY, foot: 0.9 }, { tip: 0.12, tipX: 0.55 }); else if (kind < 0.36) { const r = Math.min(w, d) * 0.36; k.round(0, h, 0, [[r, 0], [r * 0.93, r * 0.45], [r * 0.62, r * 0.82], [0, r]], o.near ? 10 : 7, { color: BLUE, foot: 0.85 }); if (o.near) k.ball(0, h + r + 0.15, 0, 0.22, { color: LEMON }, 1, 0); }
+  else if (!software && !terrace && form < 0.34) { for (let i = 0; i < 5; i++) rnd(); vault(k, 0, h, 0, w, d, Math.min(2.6, w * 0.32), wall); }
   else { const s = 0.3 + rnd() * 0.25; k.box((rnd() - 0.5) * w * 0.4, h, (rnd() - 0.5) * d * 0.3, w * s, 1.4 + rnd() * 1.4, d * s, wall, { top: { color: rnd() < 0.6 ? BLUE : "#efdcc0" } }); }
   if (!o.near) {
     // From far away a window or two is enough to see that somebody lives here.
-    if (!software && kind >= 0.2) { const blue: Paint = { color: extra() < 0.7 ? "#2a62a8" : "#8a4a30" }; for (let i = 0, n = Math.round(w / 3.4); i < n; i++) { const a = ((i + 0.5) / n - 0.5) * w * 0.86; const b = h - 1.9 - (extra() < 0.35 ? 2.8 : 0); if (b > 0.4 && extra() < 0.85) k.quad([a - 0.45, b, d / 2 + 0.05], [a + 0.45, b, d / 2 + 0.05], [a + 0.45, b + 1.1, d / 2 + 0.05], [a - 0.45, b + 1.1, d / 2 + 0.05], blue); } }
+    if (!software && kind >= 0.2) { const blue: Paint = { color: extra() < 0.7 ? "#2a62a8" : "#8a4a30" }; for (let f = 0; f < (o.tall ? 2 : 1); f++) for (let i = 0, n = Math.round(w / 3.4); i < n; i++) { const a = ((i + 0.5) / n - 0.5) * w * 0.86; const b = h - 2.1 - (o.tall ? f * 3 : extra() < 0.35 ? 2.8 : 0); if (b > 0.4 && extra() < 0.85) k.quad([a - 0.45, b, d / 2 + 0.05], [a + 0.45, b, d / 2 + 0.05], [a + 0.45, b + 1.1, d / 2 + 0.05], [a - 0.45, b + 1.1, d / 2 + 0.05], blue); } }
     return;
   }
   // A band under the roof, on the front and the sides.
@@ -170,8 +174,8 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const XS = lines(-666, 45, 9, 420), ZS = lines(-486, 297, 9, 380), green = new Leaves(); dress(k, y.light);
   yield; const hill = yield* landOf({ xs: XS, zs: ZS, high, color, style: 1, light: y.light }); terraces(hill, LOW + 0.6); y.extra.push(...hill);
   // Clear and shallow for a long way out from the beach.
-  const deep = software ? (x: number, z: number) => 5 - 5.6 * ease(0, 8, shore(x, z)) : (x: number, z: number) => { const d = shore(x, z); return d > 2 ? -0.6 : Math.min(6, 0.5 + Math.max(0, 2 - d) * 0.11); };
-  yield; y.extra.push(finer(water(-1150, -900, 850, 900, LOW, look, deep, { shallow: "#3fe0c4", deep: "#0f6fb8", foam: "#ffffff", depth: 4.5, waves: 0.8, parts: software ? 40 : 72 }), [-120, 0], deep), skyline("hills", look, { near: 900, far: 1150, high: software ? 70 : 105, foot: -20, layers: software ? 2 : 3, color: software ? "#7fb0d0" : "#4f7f9a", seed: 9 }));
+  const deep = software ? (x: number, z: number) => 5 - 5.6 * ease(0, 8, shore(x, z)) : (x: number, z: number) => { const d = shore(x, z); return d > 2 ? -0.6 : Math.min(6, 0.5 + Math.max(0, 2 - d) * 0.035); };
+  yield; y.extra.push(azure(finer(water(-1150, -900, 850, 900, LOW, look, deep, { shallow: "#3fe0c4", deep: software ? "#0f6fb8" : "#0a86cc", foam: "#ffffff", depth: 4.5, waves: 0.8, parts: software ? 40 : 72 }), [-120, 0], deep)), skyline("hills", look, { near: 900, far: 1150, high: software ? 70 : 105, foot: -20, layers: software ? 2 : 3, color: software ? "#7fb0d0" : "#79aede", seed: 9 }));
 
   // Houses: nothing stands on a road or in another house.
   const all: [number, number, number][] = []; const fits = (x: number, z: number, turn: number, w: number, d: number, room = 0.9) => {
@@ -201,10 +205,13 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
     // Second and third row: only blocks.
     for (let n = 1; n < 3; n++) { const D = 7 + rnd() * 3, W = 7 + rnd() * 4, e = by(s + rnd() * 4, side, d + 6 + n * 10 + (quay ? 11 : 0)); if (fits(e.x, e.z, e.face, W, D, 3)) { const g = high(e.x, e.z); house(k, rnd, e.x, g, e.z, e.face, { w: W, d: D, h: roof ? Math.max(3.5, Math.min(q.y - g - 1, 6 + rnd() * 3)) : 5.5 + rnd() * 4.5, near: false }); } }
   }
+  // The village climbs the hill behind the bay in rows, all with their windows to the sun, up to the monastery on its top.
+  { const x = -118, z = -548, h = high(x, z); keep(x, z, 30); k.put(x, h, z); k.box(-8, -22, 6, 62, 30, 44, { color: "#e8cfa4" }); church(k, x, h + 8, z, -0.12, 2); }
+  for (let row = 0; row < (software ? 7 : 15); row++) { yield; for (let x = -290 + rnd() * 6; x < 4; ) { const w = 7 + rnd() * 5, d = 7 + rnd() * 3, z = -322 - row * (software ? 26 : 14.5) - rnd() * 5, turn = (rnd() - 0.5) * 0.3; if (rnd() < 0.86 && fits(x + w / 2, z, turn, w, d, 3)) house(k, rnd, x + w / 2, high(x + w / 2, z), z, turn, { w, d, h: 5.5 + rnd() * 6, near: false, sink: 7, tall: true }); x += w * (software ? 2.4 : 1) + 0.6 + (rnd() < 0.2 ? 6 : 0); } }
   // And the rest of the hill, thinner towards its top.
-  for (let i = 0, n = software ? 420 : 900; i < n; i++) { if (!(i & 15)) yield; const x = -690 + rnd() * 700, z = -640 + rnd() * 660, w = 7 + rnd() * 5, d = 7 + rnd() * 4; if (Math.sin(x * 0.02) * Math.sin(z * 0.023 + 1) < -0.45 || (z > -46 && x > -345 && x < -205) || !fits(x, z, 0, w, d, 9)) continue; const g = high(x, z); house(k, rnd, x, g, z, (rnd() - 0.5) * 0.5, { w, d, h: 5 + rnd() * 5, near: false, sink: 6 }); }
+  for (let i = 0, n = software ? 270 : 620; i < n; i++) { if (!(i & 15)) yield; const x = -690 + rnd() * 700, z = -640 + rnd() * 660, w = 7 + rnd() * 5, d = 7 + rnd() * 4; if (Math.sin(x * 0.02) * Math.sin(z * 0.023 + 1) < -0.45 || (z > -46 && x > -345 && x < -205) || !fits(x, z, 0, w, d, 9)) continue; const g = high(x, z); house(k, rnd, x, g, z, (rnd() - 0.5) * 0.5, { w, d, h: 5 + rnd() * 5, near: false, sink: 6 }); }
 
-  yield; roofs(y); yield; quay(y, high); yield; street(y, high);
+  yield; roofs(y); yield; terrace(y, high, green); yield; quay(y, high); yield; street(y, high);
 
   // Lemon trees up the steps, with somebody in a hammock here and there.
   const trees: [number, number, number][] = []; for (let i = 0; i < (software ? 130 : 230); i++) { if (!(i & 15)) yield; const s = 230 + rnd() * 480, side = rnd() < 0.5 ? -1 : 1, q = by(s, side, 2.4 + rnd() ** 1.6 * 30); if (y.free(q.x, q.z) < 2.2 || shore(q.x, q.z) < 6 || all.some(([a, b, r]) => (a - q.x) ** 2 + (b - q.z) ** 2 < (r + 1.6) ** 2)) continue; keep(q.x, q.z, 1.5); const h = high(q.x, q.z); lemonTree(k, rnd, green, q.x, h, q.z); trees.push([q.x, h, q.z]); }
@@ -222,7 +229,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   // A van that wanted to go through a street that is too small.
   yield; { const w = by(372, -1, 6.6), h = high(w.x, w.z); k.put(w.x, h, w.z, w.face); for (const e of [-1, 1]) k.box(e * 4.6, -3, -1, 6.4, 11, 8, { color: WHITE[e > 0 ? 0 : 3], foot: 0.8 }, { top: { color: BLUE } }); k.box(0, 0.5, -0.6, 2.8, 2.7, 6, { color: "#ffd84a" }); k.box(0, 0.5, 3, 2.7, 1.5, 1.5, { color: "#ffd84a" }); k.quad([-1.2, 2, 2.45], [1.2, 2, 2.45], [1.2, 3, 2.42], [-1.2, 3, 2.42], { color: "#24364a" }); for (const e of [-1, 1]) { k.ball(e * 0.95, 1.2, 3.75, 0.24, { color: "#ffffff" }, 1, 0); k.box(e * 1.1, 0, 2.6, 0.5, 0.9, 0.9, { color: "#22243a" }); } k.board(0, 4.6, 3.05, 5.4, 1.4, B.park, 0.2); }
 
-  yield; line(y); yield; far(y); if (software) return; snores(y);
+  yield; line(y); yield; far(y); if (software) return; snores(y); y.extra.push(paving(y));
 
   // Cypresses and olive trees wherever there is room on the hill.
   const own = dice(97), built = taken(all.map(([a, b, q]) => [a, b, q * 0.8] as const)), free = (x: number, z: number, r: number) => shore(x, z) > 5 && !built.in(x, z, r) && y.free(x, z) > 3, floor = floorOf(XS, ZS, high);
@@ -239,18 +246,24 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   y.extra.push(gulls([[60, 16, 200], [48, 13, 20], [-200, 24, 110], [-300, 40, 122], [-420, 40, -180], [-150, 30, -120]]));
 }
 
-/** The church square: slabs of shade, water, and a bell that nobody dares to ring. */
-function plaza(y: Yard, high: (x: number, z: number) => number, keep: (x: number, z: number, r: number) => void, green: Leaves): void {
-  const { kit: k, rnd } = y, white: Paint = { color: "#fffaf2" }, blue: Paint = { color: BLUE };
-  { const x = -532, z = -372, h = high(x, z); keep(x, z, 11); k.put(x, h, z); k.round(0, -2, 0, [[8.4, 0], [8.4, 2.3], [8.1, 2.3]], 20, { color: "#efdcc0" }); k.round(0, 0.3, 0, [[6.4, 0], [6.4, 1], [5.8, 1], [5.8, 0.6]], 20, white); k.round(0, 0.9, 0, [[5.8, 0], [0, 0.02]], 20, { color: "#4fdccb", glow: 0.35 }); k.round(0, 0.6, 0, [[0.9, 0], [0.6, 2.4], [2.9, 3.1], [2.9, 3.4], [0.5, 3.4], [0.4, 5], [1.4, 5.4], [1.3, 5.6], [0, 5.7]], 12, white); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, p = (r: number, u: number): V3 => [Math.cos(a) * r, u, Math.sin(a) * r]; k.beam(p(2.8, 3.9), p(3.9, 3.5), 0.16, { color: "#c8fff6", glow: 0.5 }); k.beam(p(3.9, 3.5), p(4.5, 1), 0.2, { color: "#c8fff6", glow: 0.5 }); } sleeper(k, x + 7.3, h + 0.4, z + 0.4, 1.57, "#ff9ac2", 1.3); sleeper(k, x - 7.3, h + 0.4, z - 1, 1.57, LEMON, 1.3); }
-  { const x = -474, z = -362, h = high(x, z) - 0.2; keep(x, z, 17); k.put(x, h, z, Math.PI * 0.92, 1.25); k.soft = 0.3; // the front looks at the road that comes up
+/** A church with a blue dome, and a tower that stands apart. */
+function church(k: Kit, x: number, h: number, z: number, turn: number, size: number): void {
+  const white: Paint = { color: "#fffaf2" }, blue: Paint = { color: BLUE }; k.put(x, h, z, turn, size); k.soft = 0.3;
     k.box(0, -4, 0, 20, 14, 11, white); for (const e of [-1, 1]) { k.box(e * 6.5, -4, 6.4, 5, 17, 5, white); k.round(e * 6.5, 13, 6.4, [[2.4, 0], [2.2, 1.3], [1.3, 2.3], [0, 2.7]], 10, blue); } k.round(0, 10, -0.6, [[5.4, 0], [5.4, 2.2]], 16, white); k.round(0, 12.2, -0.6, [[5.8, 0], [5.4, 2.4], [3.9, 4.5], [1.7, 5.7], [0, 6]], 16, blue); k.pole(0, 18.1, -0.6, 0.16, 1.4, { color: LEMON }, 5); k.ball(0, 19.7, -0.6, 0.5, { color: LEMON }, 1, 0);
     k.quad([-1.7, 0, 5.56], [1.7, 0, 5.56], [1.7, 4.2, 5.56], [-1.7, 4.2, 5.56], { color: DOOR }); k.round(0, 7, 5.6, [[0, -1.3], [1.3, 0], [0, 1.3]], 4, { color: "#19b9c4" });
     if (!software) { arch(k, 0, 4.2, 5.56, 1.7, { color: DOOR }, 8); for (const a of [-6, -3.4, 3.4, 6]) { k.quad([a - 0.6, 3, 5.57], [a + 0.6, 3, 5.57], [a + 0.6, 5.6, 5.57], [a - 0.6, 5.6, 5.57], { color: BLUE }); arch(k, a, 5.6, 5.57, 0.6, { color: BLUE }); } }
     // The tower stands apart.
     k.box(-15, -4, 1, 6.4, 27, 6.4, white); for (const [w, h2, d, u] of [[7.2, 0.7, 7.2, 14], [7.2, 0.7, 7.2, 23]]) k.box(-15, u, 1, w, h2, d, { color: "#efdcc0" }); for (const a of [-2.5, 2.5]) for (const b of [-2.5, 2.5]) k.box(-15 + a, 23.7, 1 + b, 1.2, 6, 1.2, white); k.box(-15, 29.7, 1, 7, 1, 7, white); k.round(-15, 30.7, 1, [[3.4, 0], [3.1, 1.6], [2, 2.9], [0, 3.6]], 12, blue); k.ball(-15, 34.8, 1, 0.5, { color: LEMON }, 1, 0); k.round(-15, 25.2, 1, [[1.7, 0], [1.2, 0.7], [1, 2.2], [0, 2.8]], 10, { color: "#d8a03a" });
-    for (const [px, pz, turn] of [[-15, 4.24, 0], [-15, -2.24, Math.PI]] as const) { const C = Math.cos(turn), f = (a: number, b: number): V3 => [px + a * C, b, pz]; k.quad(f(-2.2, 17), f(2.2, 17), f(2.2, 21.4), f(-2.2, 21.4), { color: "#1f3f7a" }); const e = 0.05 * C; k.quad([px - 0.18 * C, 19.1, pz + e], [px + 0.18 * C, 19.1, pz + e], [px + 0.18 * C, 21, pz + e], [px - 0.18 * C, 21, pz + e], { color: "#ffffff" }); k.quad([px - 0.1 * C, 19.1, pz + e], [px + 0.1 * C, 19.3, pz + e], [px + 1.1 * C, 20.3, pz + e], [px + 0.9 * C, 20.5, pz + e], { color: "#ffffff" }); } }
-  k.soft = 0; for (let i = 0; i < 16; i++) { const a = rnd() * 6.3, r = 13 + rnd() * 9, x = -530 + Math.cos(a) * r, z = -370 + Math.sin(a) * r; if (y.free(x, z) > 2) lemonTree(k, rnd, green, x, high(x, z), z, 1.1); }
+    for (const [px, pz, turn] of [[-15, 4.24, 0], [-15, -2.24, Math.PI]] as const) { const C = Math.cos(turn), f = (a: number, b: number): V3 => [px + a * C, b, pz]; k.quad(f(-2.2, 17), f(2.2, 17), f(2.2, 21.4), f(-2.2, 21.4), { color: "#1f3f7a" }); const e = 0.05 * C; k.quad([px - 0.18 * C, 19.1, pz + e], [px + 0.18 * C, 19.1, pz + e], [px + 0.18 * C, 21, pz + e], [px - 0.18 * C, 21, pz + e], { color: "#ffffff" }); k.quad([px - 0.1 * C, 19.1, pz + e], [px + 0.1 * C, 19.3, pz + e], [px + 1.1 * C, 20.3, pz + e], [px + 0.9 * C, 20.5, pz + e], { color: "#ffffff" }); }
+  k.soft = 0;
+}
+
+/** The church square: slabs of shade, water, and a bell that nobody dares to ring. */
+function plaza(y: Yard, high: (x: number, z: number) => number, keep: (x: number, z: number, r: number) => void, green: Leaves): void {
+  const { kit: k, rnd } = y, white: Paint = { color: "#fffaf2" };
+  { const x = -532, z = -372, h = high(x, z); keep(x, z, 11); k.put(x, h, z); k.round(0, -2, 0, [[8.4, 0], [8.4, 2.3], [8.1, 2.3]], 20, { color: "#efdcc0" }); k.round(0, 0.3, 0, [[6.4, 0], [6.4, 1], [5.8, 1], [5.8, 0.6]], 20, white); k.round(0, 0.9, 0, [[5.8, 0], [0, 0.02]], 20, { color: "#4fdccb", glow: 0.35 }); k.round(0, 0.6, 0, [[0.9, 0], [0.6, 2.4], [2.9, 3.1], [2.9, 3.4], [0.5, 3.4], [0.4, 5], [1.4, 5.4], [1.3, 5.6], [0, 5.7]], 12, white); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, p = (r: number, u: number): V3 => [Math.cos(a) * r, u, Math.sin(a) * r]; k.beam(p(2.8, 3.9), p(3.9, 3.5), 0.16, { color: "#c8fff6", glow: 0.5 }); k.beam(p(3.9, 3.5), p(4.5, 1), 0.2, { color: "#c8fff6", glow: 0.5 }); } sleeper(k, x + 7.3, h + 0.4, z + 0.4, 1.57, "#ff9ac2", 1.3); sleeper(k, x - 7.3, h + 0.4, z - 1, 1.57, LEMON, 1.3); }
+  { const x = -474, z = -362, h = high(x, z) - 0.2; keep(x, z, 17); church(k, x, h, z, Math.PI * 0.92, 1.25); } // the front looks at the road that comes up
+  for (let i = 0; i < 16; i++) { const a = rnd() * 6.3, r = 13 + rnd() * 9, x = -530 + Math.cos(a) * r, z = -370 + Math.sin(a) * r; if (y.free(x, z) > 2) lemonTree(k, rnd, green, x, high(x, z), z, 1.1); }
 }
 
 /** The houses whose roofs are the road: walls with shutters below both edges, and what stands between them. */
@@ -267,6 +280,15 @@ function roofs(y: Yard): void {
   { const q = y.at(1074.5, -4.5), h = q.y - 7.4; k.put(q.x, h, q.z, q.turn); k.box(0, -8, 4, 6, 8, 26, { color: "#ead7b4" }); donkey(k, q.x, h, q.z, q.turn + 1.4, 2); k.put(q.x, h, q.z, q.turn); }
   y.sign(1046, -1, S().donkey, { w: 5, up: 1.6, off: 1, pole: BLUE, glow: 0.25 });
   { const q = y.at(1274.5, 0), h = q.y - 5.6; k.put(q.x, h, q.z, q.turn); k.box(0, -8, 0, 8, 8, 24, { color: "#efdcc0" }); for (let i = -2; i <= 2; i++) { k.put(q.x, h, q.z, q.turn); k.box(0, 0, i * 3.4, 3.4, 0.6, 2, { color: "#ffffff" }, { top: { color: CLOTHES[i + 2] } }); const [a, b, c] = k.world(0, 0.6, i * 3.4); sleeper(k, a, b, c, q.turn, CLOTHES[(i + 5) % 8], 1.15); } }
+}
+
+/** What makes the roofs a place of their own: blue domes that rise beside the road, wooden frames with flowers over it, and mills on the cape that sleep too. */
+function terrace(y: Yard, high: (x: number, z: number) => number, green: Leaves): void {
+  const { kit: k } = y;
+  for (const [x, z, size, turn] of [[-452, 2, 1.15, 0.5], [-428, 15, 1, 0.2], [-478, -16, 1, 0.9]] as const) mill(k, x, high(x, z), z, size, turn);
+  if (software) return; bellGate(y, 862); bellGate(y, 262);
+  for (const [s, side, r, up] of [[1094, -1, 4.6, 0.6], [1108, -1, 3, -0.6], [1228, 1, 4.4, 0.2], [1296, 1, 5.2, 0.8], [1312, 1, 3.2, -0.4], [1428, -1, 4.8, 0.6], [1444, -1, 3.2, 0]] as const) { const q = y.at(s, side * (y.wall(s, side) + r + 1.3)); if (y.blocks(q.x, q.z, q.y, y.main, r)) continue; bigDome(k, q.x, q.y + up, q.z, r, FLOORS + 5); }
+  for (const [from, to] of [[1116, 1130], [1236, 1252], [1394, 1410], [1452, 1464]] as const) pergola(y, green, from, to);
 }
 
 /** The harbour front, on both sides of the main straight. */
@@ -330,10 +352,10 @@ function snores(y: Yard): void {
   y.moving.push((time) => { at.forEach(([x, h, z], i) => { const p = (time * 0.28 + i / 3 + (i % 5) * 0.07) % 1; o.position.set(x + Math.sin(p * 5 + i) * 0.7, h + p * 4.6, z + Math.cos(p * 4 + i) * 0.7); o.rotation.set(0, Math.atan2(eye.x - x, eye.z - z), Math.sin(time + i) * 0.25); o.scale.setScalar((0.35 + p * 1.1) * Math.min(1, (1 - p) * 5, p * 9 + 0.01)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; });
 }
 
-const LOOK = { from: [0.32, 0.86, -0.62] as [number, number, number], key: "#fff3d6", power: 3.3, sky: "#c4deff", ground: "#f4d4a8", fill: 1.55, haze: "#cfe9f7", hazeFrom: 300, hazeTo: 1350, top: "#1c74cf", mid: "#5db4ee", horizon: "#d2eefa", low: "#4aa8d8", clouds: 0.18 };
+const LOOK = { from: [0.56, 0.72, 0.42] as [number, number, number], key: "#fff3d6", power: 3.3, sky: "#c4deff", ground: "#f4d4a8", fill: 1.55, haze: "#cfe9f7", hazeFrom: 300, hazeTo: 1350, top: "#1c74cf", mid: "#5db4ee", horizon: "#d2eefa", low: "#4aa8d8", clouds: 0.18 };
 
 export const siesta: Site = {
   look: () => ({ mood: "day", light: { below: "none", look: LOOK }, air: 1, wet: 0, gate: { glow: 0.35, color: BLUE, lamp: "#fff3d6" }, fence: "#fff8ec", tyres: ["#fff8ec", BLUE], sea: { high: LOW },
-    road: { style: 0, road: "#7d7a86", kerb: [BLUE, "#fff8ec"], line: "#fffaf0", ground: { tarmac: "#c99c68", grass: "#848c3a", sand: "#dcb674", snow: "#dfe8f5" }, wall: { tall: 0.9, color: "#fff4e0", cap: BLUE, back: "#f3e2c8", boards: 0.25 }, deck: { color: "#f3e2c8", leg: "#efdcc0", every: 40 }, sign: paper().cells.turn } }),
+    road: { style: 0, road: "#a08a76", kerb: [BLUE, "#fff8ec"], line: "#fffaf0", ground: { tarmac: "#d8b482", grass: "#848c3a", sand: "#dcb674", snow: "#dfe8f5" }, wall: { tall: 0.9, color: "#fff4e0", cap: BLUE, back: "#f3e2c8", boards: 0.25 }, deck: { color: "#f3e2c8", leg: "#efdcc0", every: 40 }, sign: paper().cells.turn } }),
   plan: (t) => { const high = remembered(shapeOf(t)); return { ground: high, build: (y) => build(y, high) }; },
 };
