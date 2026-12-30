@@ -37,6 +37,6 @@ export const deep: TrackDef = {
   boxes: [{ at: 0.6, count: 5 }, { at: 2.55, count: 5 }, { at: 6.5, count: 5 }, { at: 8.3, count: 5 }],
   surges: [{ at: 8.6, side: -1.35, long: 28 }],
   cuts: [
-    { from: 1.4, to: 3.78, name: "The Hold", width: 7, ground: "tarmac", verge: { wide: 1.2, ground: "tarmac" }, corners: [[221, 245, 60], [148, 473, 60]], heights: [[0.12, -5.5], [0.22, -5.8], [0.37, -3.6], [0.58, -3.6], [0.72, -11.4], [0.84, -11.8], [0.9, -12.4], [0.95, -13.2]], jump: { part: 0.58, long: 12, high: 1.2 } },
+    { from: 1.4, to: 3.78, name: "The Hold", width: 7, ground: "tarmac", verge: { wide: 1.2, ground: "tarmac" }, corners: [[210, 224, 60], [140, 462, 60]], heights: [[0.12, -6], [0.32, -3.6], [0.55, -3.6], [0.7, -11.4], [0.84, -11.8], [0.9, -12.4], [0.95, -13.2]], jump: { part: 0.55, long: 12, high: 1.2 }, pads: [{ part: 0.27, side: 0 }, { part: 0.85, side: 0 }] },
   ],
 };

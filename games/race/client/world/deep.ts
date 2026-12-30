@@ -38,7 +38,7 @@ const LOOK = { hazeFrom: 70, hazeTo: 640, haze: "#4fb9bd", power: 3.7, fill: 1.3
 const RUST = "#a6492e", CORAL = ["#ff6f59", "#ff9a5a", "#ff5f9e", "#c77dff", "#ffd166", "#f4f0e0"], ROCK = ["#4f7f86", "#5d8f8c", "#6b8a7c", "#48707c", "#7b9a86"], WOOD = ["#7a5238", "#896044", "#6d4a34", "#957052"];
 const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The part of the shortcut that runs through the wreck and over its deck, in metres of the shortcut. */
-const WRECK = { from: 86, open: 136, to: 200 };
+const WRECK = { from: 70, open: 122, to: 189 };
 
 /** One place at the foot of a wall: `nx`, `nz` looks to the road, `u` is how far along the wall it is. */
 interface Foot { x: number; z: number; nx: number; nz: number; u: number; low: number; kind: "water" | "quay" | "beach" }
