@@ -17,7 +17,7 @@ import { string, tube } from "./shapes.ts";
 // A crooked old town in thick green steam. It comes out of the pan of Granny, who stands behind it with her head in the clouds. You see about a hundred metres,
 // so everything that matters has a light of its own: a row of lanterns goes round the outside of every corner, and lights shine through the steam from far away.
 
-const STREET = -0.35, FOG = "#86ad9b", GOLD = "#ffc45a", CREAM = "#f6edd2", TOMATO = "#d8323f", SLATE = "#4b5a63", PEA = "#86b84a", STEEL = "#c3cfd2", WOOD = "#8a5f3c", INK = "#26332f";
+const STREET = -0.35, FOG = "#8fb08f", GOLD = "#ffc45a", CREAM = "#f6edd2", TOMATO = "#d8323f", SLATE = "#4b5a63", PEA = "#86b84a", STEEL = "#c3cfd2", WOOD = "#8a5f3c", INK = "#26332f";
 /** How far you see: in the town, and over the pan, where the steam tears open. */
 const NEAR = 14, FAR = 190, OPEN = { near: 60, far: 480 };
 /** Granny, and the end of her spoon. Both are left of the ladle, so that nothing ever moves over the road. */
@@ -164,7 +164,7 @@ function pan(y: Yard, t: Track): void {
     if (kind === 0) { k.round(0, -0.4, 0, [[3, 0], [3.2, 0.6], [3, 1.3], [0, 1.45]], 14, (j) => ({ color: j > 1 ? "#ffa04a" : "#f07f2a", glow: 0.2 })); for (let j = 0; j < 5; j++) { const g = j * 1.257; k.box(Math.cos(g) * 1.6, 1, Math.sin(g) * 1.6, 0.5, 0.16, 0.5, { color: "#ffc27a", glow: 0.3 }); } }
     else if (kind === 3) { const r = 2.2 + rnd() * 0.8; if (software) k.ball(0, 0.4, 0, r, { color: "#f4dfa6", glow: 0.2 }, 0.8, 2); else { k.soft = 0.5; k.box(0, -0.9, 0, r * 1.6, r * 1.15, r * 1.6, { color: "#c98a3e", glow: 0.1 }, { tip: 0.93, top: { color: "#eebf72", glow: 0.12 } }); k.soft = 0; } }
     else k.ball(0, 0.5, 0, 1.8 + rnd() * 0.8, { color: kind === 1 ? "#6cb33c" : "#8ed04f", glow: 0.22 }, 0.94, 2); }
-  { const o = { x: PAN.x - 8, z: PAN.z - 46 }; k.put(o.x, PAN.soup + 0.6, o.z, 0.2); tube(k, Array.from({ length: 11 }, (_, i): V3 => { const u = i / 10 - 0.5; return [u * 30, Math.cos(u * 3) * 1.4, Math.cos(u * 2.6) * 6 - 4]; }), (u) => 3.1 * Math.min(1, 0.3 + Math.sin(u * Math.PI) * 1.6), 10, (i) => ({ color: i % 3 === 1 ? "#8f3a24" : "#c65a38", glow: 0.12 })); }
+  { const o = { x: PAN.x - 8, z: PAN.z - 46 }; if (software) { k.put(o.x, PAN.soup + 0.6, o.z, 0.2); tube(k, Array.from({ length: 11 }, (_, i): V3 => { const u = i / 10 - 0.5; return [u * 30, Math.cos(u * 3) * 1.4, Math.cos(u * 2.6) * 6 - 4]; }), (u) => 3.1 * Math.min(1, 0.3 + Math.sin(u * Math.PI) * 1.6), 10, (i) => ({ color: i % 3 === 1 ? "#8f3a24" : "#c65a38", glow: 0.12 })); } }
 
   // Bubbles that grow and are gone.
   const N = software ? 10 : 26, spots: V3[] = []; for (let i = 0; i < 900 && spots.length < N; i++) { const a = rnd() * 6.283, l = Math.sqrt(rnd()) * R, x = PAN.x + Math.cos(a) * l, z = PAN.z + Math.sin(a) * l; if (open(x, z, 1.6)) spots.push([x, PAN.soup, z]); }
@@ -191,7 +191,8 @@ function ladle(y: Yard, c: ReturnType<typeof S>): void {
   { const q = y.at(from, 0), r = 15.5; k.put(q.x, q.y + 4, q.z, q.turn); const ring = (e: number, w: number) => tube(k, Array.from({ length: 29 }, (_, i): V3 => { const a = (i / 28) * 6.2832; return [e, Math.sin(a) * r, Math.cos(a) * r]; }), () => w, 8, () => ({ color: STEEL, glow: 0.3 })); ring(0, 1.35); for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.2832; if (Math.sin(a) < -0.35) continue; k.ball(-1.5, Math.sin(a) * r, Math.cos(a) * r, 0.42, { color: i % 2 ? GOLD : TOMATO, glow: 3.4 }, 1, 0); }
     k.box(-0.4, 7, 0, 0.6, 3.6, 13.4, { color: INK }, { under: true }); k.quad([-0.75, 7.2, -6.5], [-0.75, 7.2, 6.5], [-0.75, 10.4, 6.5], [-0.75, 10.4, -6.5], { color: "#ffffff", cell: c.spoon, glow: 1.1 }); for (const e of [-1, 1]) { const [x, h, z] = k.world(-2, 4, e * 11); y.lamp(x, h, z, GOLD, { size: 3, reach: 24, power: 1.8, bright: 0.5, floor: q.y }); } }
   // The round end lies in the soup, below the bread.
-  { const q = y.at(dip, 0); k.put(q.x, q.y - 0.4, q.z, q.turn); k.round(0, 0, 0, [[4, -5.4], [13, -4], [18, -1.6], [19, -0.1]], 26, steel); k.round(0, 0, 0, [[19, -0.1], [18, -0.2], [17, -1.4]], 26, { color: "#e2ebea", glow: 0.35, foot: 1 }); k.round(0, 0, 0, [[17.2, -1.3], [0, -1.2]], 26, { color: PEA, glow: 0.5, foot: 1 }); }
+  { const q = y.at(dip, 0); k.put(q.x, q.y - 0.4, q.z, q.turn); k.round(0, 0, 0, [[4, -5.4], [13, -4], [18, -1.6], [19, -0.1]], 26, steel); k.round(0, 0, 0, [[19, -0.1], [18, -0.2], [17, -1.4]], 26, software ? { color: "#e2ebea", glow: 0.35, foot: 1 } : { color: "#93a5a6", foot: 1 });
+    if (software) k.round(0, 0, 0, [[17.2, -1.3], [0, -1.2]], 26, { color: PEA, glow: 0.5, foot: 1 }); else { const full = new Kit(y.light, true); full.grain = SOUP; full.put(q.x, q.y - 0.4, q.z); full.round(0, 0, 0, [[17.2, -1.3], [0, -1.2]], 26, { color: PEA, foot: 1 }); const m = full.whole(false); m.frustumCulled = true; y.extra.push(m); } }
   // Bread: brown at the sides, toasted on top. The crust of the shortcut floats.
   const slice = (p: Path, a: number, b: number, half: number, deep: (s: number) => number) => { sweep(k, p, a, b, 4, (s) => both([[half - 1.2, -deep(s)], [half + 1, -deep(s) * 0.6], [half + 0.9, -0.14]]), (_, j) => (j === 2 ? null : { color: "#a8622c", foot: 1 }), false); };
   slice(main, toast, jump.s, y.wall(jump.s - 6, 1), () => 3.6); slice(cut, 48, leap.s, cut.half[0] + cut.right[0], (s) => Math.max(1.6, heightAt(cut, s, 0) - PAN.soup + 0.3));
@@ -336,7 +337,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
 
   if (!software) {
     const jump = t.jumps.find((j) => !j.path)!, leap = t.jumps.find((j) => j.path)!; y.extra.push(servedRoad(y, { tiles: 428, china: 862, wood: 1206, steel: jump.s - 175, bread: jump.s - 25, leap: jump.s + 8, biscuit: jump.s + 8, cobbles: 2084, cut: [49, leap.s + 4], length: L }));
-    const list = HIDDEN.get(y)!; for (const m of feast(y, peas, STREET)) { const b = m.geometry.boundingSphere!; list.push({ m, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius }); y.extra.push(m); }
+    const list = HIDDEN.get(y)!; for (const m of feast(y, peas, STREET, [PAN.x - 8, PAN.soup + 0.6, PAN.z - 46])) { const b = m.geometry.boundingSphere!; list.push({ m, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius }); y.extra.push(m); }
   }
   // Soup in the streets of the town, slabs on Low, and earth in the garden.
   const xs = lines(-440, 420, 13, 260), zs = lines(-420, 460, 13, 260), slab = rgb("#5f6c78"), old = rgb("#6c6470"), soot = rgb("#46414a"), green = rgb("#336b52"), earth = rgb("#66484c");
@@ -347,7 +348,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield* verge(y, { floor, ok: (x, h, z) => inGarden(x, z) && h > STREET + 0.1 && bare.every((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > o.r * o.r), grass: 11, flowers: 1.6, size: 4, wide: 13, look: { color: "#2c6e4c", tip: "#9cd05a" }, colors: ["#f6edd2", "#ff9ab8", "#c890f0", "#ffd060"] });
 }
 
-const LOOK = { power: 2.1, fill: 1.25, from: [-0.45, 0.9, 0.3] as [number, number, number], key: "#ffe2a8", sky: "#a9d0e0", ground: "#735a70", edge: "#ffd79a", edgePower: 1, top: "#4f7f86", mid: "#6d9c94", horizon: FOG, low: "#78a08e", clouds: 0, stars: 0, haze: FOG, hazeFrom: NEAR, hazeTo: FAR };
+const LOOK = { power: 2.1, fill: 1.25, from: [-0.45, 0.9, 0.3] as [number, number, number], key: "#ffe2a8", sky: "#a9d0e0", ground: "#735a70", edge: "#ffd79a", edgePower: 1, top: "#4c7c7c", mid: "#729f88", horizon: FOG, low: "#7fa285", clouds: 0, stars: 0, haze: FOG, hazeFrom: NEAR, hazeTo: FAR };
 
 export const soup: Site = {
   look: () => ({ mood: "dusk", light: { below: "none", look: LOOK }, air: 0.62, wet: 0.8, sea: { high: PAN.soup, splash: "#d8f29a", over: (x, z) => fromPan(x, z) < PAN.r }, gate: { glow: 0.9, color: "#4a3a34", lamp: "#fff0c0" }, fence: SLATE, tyres: [CREAM, TOMATO],

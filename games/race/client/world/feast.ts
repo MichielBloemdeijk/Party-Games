@@ -23,21 +23,20 @@ vec3 steamAt(vec3 p, vec3 r, float soft) {
 const SOUPY = `
 vec3 soupN = vec3(0., 1., 0.);
 vec3 soupAt(vec2 p, float e, float t, float cream) {
-  float near_ = 1. - smoothstep(.12, .9, e); vec2 flow = vec2(t * .12, t * .07);
-  float a = texture2D(noise, (p + flow) * .0105).r, b = texture2D(noise, (p - flow) * .031 + a * .4).g, k = texture2D(noise, (p + flow) * .0083 + b * .16).b, w = smoothstep(.36, .64, a * .55 + b * .45);
-  vec3 c = mix(vec3(.098, .15, .012), vec3(.29, .335, .042), w); c = mix(c, vec3(.4, .42, .085), smoothstep(.1, .0, abs(a - .5 + (b - .5) * .5)) * .5);
-  float line = abs(k - .5); c = mix(c, vec3(.7, .66, .36), max(smoothstep(.03, .008, line) * smoothstep(.47, .56, b) * .75, cream));
-  vec2 q = p * .055 + flow * .05; float h = texture2D(noise, q).r; soupN = vec3((h - texture2D(noise, q + vec2(.02, 0.)).r) * 1.5, 1., (h - texture2D(noise, q + vec2(0., .02)).r) * 1.5);
-  c = mix(c, vec3(.05, .13, .015), smoothstep(.7, .78, texture2D(noise, p * .31).g) * near_ * .6);
+  float near_ = 1. - smoothstep(.12, .9, e); vec2 flow = vec2(t * .12, t * .07); float L = max(3., log2(e * 3. + .001));
+  // Read with a blur: soup is smooth, and every sharp grain in it looks like grass.
+  float a = textureLod(noise, (p + flow) * .0065, L).r, b = textureLod(noise, (p - flow) * .013 + a * .25, L).g, k = textureLod(noise, (p + flow) * .0058 + b * .12, L).b, w = smoothstep(.38, .62, a * .5 + b * .5);
+  vec3 c = mix(vec3(.075, .135, .004), vec3(.235, .31, .014), w); float line = abs(k - .5) + .02 * (1. - smoothstep(.45, .56, b)); c = mix(c, vec3(.56, .55, .23), max(smoothstep(.02, .004, line) * .7, cream));
+  vec2 q = p * .034 + flow * .05; float h = textureLod(noise, q, L).r; soupN = vec3((h - textureLod(noise, q + vec2(.03, 0.), L).r) * 1.6, 1., (h - textureLod(noise, q + vec2(0., .03), L).r) * 1.6);
   // Peas, half under.
   vec2 u = p / 7.5, i = floor(u); float has = step(.6, hs(i)), r = .75 + .55 * hs(i + 4.); vec2 d = (u - i - .5 - (vec2(hs(i + 1.), hs(i + 2.)) - .5) * .6) * 7.5; float l = length(d) / r;
   c *= 1. - .45 * has * smoothstep(1.5, 1., l) * step(1., l) * near_; if (has > .5 && l < 1.) { soupN = normalize(vec3(d.x / r, .35 + sqrt(1. - l * l), d.y / r)); c = mix(vec3(.13, .25, .02), vec3(.36, .5, .06), smoothstep(.2, 1., soupN.y)); }
   // Bubbles: they grow, stretch and are gone, and leave a ring.
-  u = p / 4.3 + 7.7; i = floor(u); float life = t * (.09 + .06 * hs(i + 3.)) + hs(i + 9.), one = floor(life); life -= one; vec2 id = i + one * 3.1; has = step(.5, hs(id)); r = (.25 + .85 * hs(id + 5.)) * sqrt(min(1., life * 1.25)); d = (u - i - .5 - (vec2(hs(id + 1.), hs(id + 2.)) - .5) * .45) * 4.3; l = length(d) / max(r, .01);
+  u = p / 5.6 + 7.7; i = floor(u); float life = t * (.09 + .06 * hs(i + 3.)) + hs(i + 9.), one = floor(life); life -= one; vec2 id = i + one * 3.1; has = step(.5, hs(id)); r = (.4 + 1.1 * hs(id + 5.)) * sqrt(min(1., life * 1.25)); d = (u - i - .5 - (vec2(hs(id + 1.), hs(id + 2.)) - .5) * .45) * 5.6; l = length(d) / max(r, .01);
   if (has > .5) { if (life < .8) { if (l < 1.) { soupN = normalize(vec3(d.x / r, .3 + sqrt(1. - l * l), d.y / r)); c = mix(c, vec3(.42, .47, .11), .45 + .4 * smoothstep(.6, 1., l)); } else c *= 1. - .35 * smoothstep(1.35, 1., l); } else c = mix(c, vec3(.5, .54, .16), smoothstep(.16, .04, abs(l - 1. - (life - .8) * 3.)) * (1. - life) * 4. * near_); }
   soupN = normalize(mix(vec3(0., 1., 0.), soupN, .25 + .75 * near_)); return c;
 }`;
-const SKIN = `vec3 V = normalize(vAt - cameraPosition), R = reflect(V, soupN); R.y = abs(R.y); float fres = .07 + .8 * pow(clamp(1. - dot(-V, soupN), 0., 1.), 3.2); outgoingLight = outgoingLight * (1. - .3 * fres) + min(steamAt(vAt, R, .12), vec3(1.6, 1.3, .8)) * fres;`;
+const SKIN = `vec3 V = normalize(vAt - cameraPosition), R = reflect(V, soupN); R.y = abs(R.y); float fres = .07 + .6 * pow(clamp(1. - dot(-V, soupN), 0., 1.), 3.2); outgoingLight = outgoingLight * (1. - .3 * fres) + min(steamAt(vAt, R, .12) * vec3(.5, .66, .3), vec3(1.5, 1.2, .5)) * fres;`;
 
 let flood: THREE.Material | undefined;
 /** The streets of the village are full of it. The land keeps its shape, its lamps and its shadows. */
@@ -51,7 +50,7 @@ export function flooded(land: THREE.Mesh[]): THREE.Mesh[] {
 /** The soup in the pan, with cream that somebody stirred in. Its mesh turns, so it counts from its own middle. */
 export function potted(m: THREE.Material, r: number): void {
   patch(m, { key: "peasoup2", uniforms: { noise: noiseUniform, time: clock }, head: `${WORLD}\nvarying vec3 vPot; uniform float time;${STEAM}${SOUPY}`, vertex: `${WORLD_AT} vPot = transformed;`,
-    color: `float far = length(vPot.xz), turn = atan(vPot.z, vPot.x), wob = texture2D(noise, vPot.xz * .03).r - .5, arm = fract((turn * 2. + far * .16 + wob * 3.) / 6.2832); float thin = .055 + .05 * texture2D(noise, vPot.xz * .05 + .3).g;
+    color: `float far = length(vPot.xz), turn = atan(vPot.z, vPot.x), wob = textureLod(noise, vPot.xz * .012, 3.).r - .5, arm = fract((turn * 2. + far * .16 + wob * 3.) / 6.2832); float thin = .012 + .034 * textureLod(noise, vPot.xz * .014 + .3, 3.).g;
       diffuseColor.rgb = soupAt(vPot.xz, fwidth(vPot.x) + fwidth(vPot.z), time, smoothstep(thin, thin * .45, abs(arm - .5)) * smoothstep(${f(r)}, ${f(r * 0.8)}, far) * .85);`, end: SKIN });
 }
 
@@ -76,18 +75,19 @@ const SURFACE = (o: Parts) => `
     if (D < .5) {
       // Wet cobbles, worn round, and pools of rain in which the windows hang upside down.
       float row = floor(s / .82), x = l / 1.18 + mod(row, 2.) * .5 + (hs(vec2(row, 2.)) - .5) * .2; vec2 id = vec2(row, floor(x)), g = (vec2(fract(s / .82), fract(x)) - .5) * 2.; float tone = hs(id), r = max(abs(g.x), abs(g.y)) * .55 + length(g) * .4, seam = smoothstep(.72, .98, r) * far;
-      k = mix(vec3(.1, .098, .115), mix(vec3(.062, .07, .098), vec3(.175, .138, .115), tone), .3 + .7 * far) * (.75 + .5 * big.g); k *= 1. - .66 * seam; k *= 1. + .22 * smoothstep(.75, .2, r) * far; k = mix(k, vec3(.05, .072, .028), seam * smoothstep(.45, .6, mid.g) * .7);
+      k = mix(vec3(.1, .098, .115), mix(vec3(.062, .07, .098), vec3(.175, .138, .115), tone), .3 + .7 * far) * (.75 + .5 * big.g); k *= 1. - .55 * seam; k *= 1. + .22 * smoothstep(.75, .2, r) * far; k = mix(k, vec3(.05, .072, .028), seam * smoothstep(.45, .6, mid.g) * .7);
       float pool = smoothstep(.55, .63, nz(q * .021 + 3.1).r * .7 + mid.r * .3); wet_ = .5 + .5 * pool; soft_ = .7 - .6 * pool; bend_ = vec3(g.x, 0., g.y) * .09 * far * (1. - pool) + vec3(fine.r - .5, 0., fine.g - .5) * .03; k *= 1. - .45 * pool; town_ = step(${f(o.cobbles + 40)}, s) + step(s, 262.);
     } else if (D < 1.5) {
       // Over the roofs: round tiles, that lie on each other like scales, with moss where nobody drives.
-      float x = l / 1.25, row = floor(s / 1.05); x += mod(row, 2.) * .5; float u = fract(x) * 2. - 1., v = fract(s / 1.05), edge = .5 * u * u, tone = hs(vec2(row, floor(x))), lip = smoothstep(edge + .2, edge, v), low = smoothstep(edge + .16, edge + .34, v) * smoothstep(edge + .62, edge + .34, v);
-      vec3 clay = mix(vec3(.215, .078, .045), vec3(.145, .066, .075), smoothstep(.35, .65, big.r)); k = clay * mix(1., (.72 + .56 * tone) * (1. - .55 * lip) * (1. + .3 * low), far * .95 + .05); k *= .85 + .3 * mid.g; k = mix(k, vec3(.075, .098, .028), smoothstep(.55, .68, mid.r * .5 + big.g * .5 + .12 * smoothstep(half_ * .55, half_, side_)) * .7);
+      float row = floor(s / 1.05), v = fract(s / 1.05), x = l / 1.25 + mod(row, 2.) * .5, u = fract(x) * 2. - 1.; v -= .5 * u * u; if (v < 0.) { row -= 1.; x = l / 1.25 + mod(row, 2.) * .5; u = fract(x) * 2. - 1.; v = fract(s / 1.05) + 1. - .5 * u * u; }
+      float tone = hs(vec2(row, floor(x))), lip = smoothstep(.2, .0, v), low = smoothstep(.16, .34, v) * smoothstep(.62, .34, v);
+      vec3 clay = mix(vec3(.215, .078, .045), vec3(.145, .066, .075), smoothstep(.35, .65, big.r)); k = clay * mix(1., (.8 + .4 * tone) * (1. - .6 * lip) * (1. + .3 * low), far * .95 + .05); k *= .85 + .3 * mid.g; k = mix(k, vec3(.075, .098, .028), smoothstep(.55, .68, mid.r * .5 + big.g * .5 + .12 * smoothstep(half_ * .55, half_, side_)) * .4);
       wet_ = .5; soft_ = .75; bend_ = vec3(-.05 * far, 0., u * .05 * far);
     } else if (D < 2.5) {
       // The rim of a plate: glaze with fine cracks, a painted border along both sides, and now and then a flower.
-      vec3 blue = vec3(.022, .065, .26); k = vec3(.33, .36, .34) * (.9 + .2 * big.g); float crack = abs(nz(q * .09 + 2.).g - .5) + abs(fine.r - .5) * .16; k *= 1. - .16 * smoothstep(.016, .004, crack) * far;
-      float in_ = half_ - side_, a = fract(s / 2.2) - .5, scallop = abs(in_ - 1.35 - .5 * cos(a * 6.2832)), ink = 0.; ink = max(smoothstep(.1 + e, .03, scallop), smoothstep(.07 + e, .02, abs(in_ - 2.25))); vec2 dot_ = vec2(a * 2.2, in_ - 1.05); ink = max(ink, smoothstep(.25 + e, .16, length(dot_))); float shade = smoothstep(2.35, 2.1, in_) * .34;
-      vec2 cell = vec2(floor(s / 24.), step(0., l)); vec2 at = vec2(fract(s / 24.) * 24. - 6. - 12. * cell.y, side_ - half_ * .36); at.x *= .55; float r = length(at), t = atan(at.y, at.x), petal = 1.05 + .5 * abs(cos(t * 3.)); float flower = max(smoothstep(.12 + e, .04, abs(r - petal)), smoothstep(.34 + e * .5, .26, r)) + .3 * smoothstep(petal, petal - .6, r);
+      vec3 blue = vec3(.022, .065, .26); k = vec3(.225, .255, .25) * (.9 + .2 * big.g); float crack = abs(nz(q * .09 + 2.).g - .5) + abs(fine.r - .5) * .16; k *= 1. - .16 * smoothstep(.016, .004, crack) * far;
+      float in_ = half_ - side_, a = fract(s / 2.2) - .5, scallop = abs(in_ - 1.35 - .5 * cos(a * 6.2832)), ink = 0.; ink = max(smoothstep(.1 + e, .03, scallop), smoothstep(.07 + e, .02, abs(in_ - 2.25))); vec2 dot_ = vec2(a * 2.2, in_ - 1.05); ink = max(ink, smoothstep(.25 + e, .16, length(dot_))); float shade = smoothstep(2.35, 2.1, in_) * .5;
+      vec2 cell = vec2(floor(s / 24.), step(0., l)); vec2 at = vec2(fract(s / 24.) * 24. - 6. - 12. * cell.y, side_ - half_ * .36); at.x *= .5; float r = length(at), t = atan(at.y, at.x), petal = .85 + .42 * abs(cos(t * 3.)); float flower = max(smoothstep(.12 + e, .04, abs(r - petal)), smoothstep(.34 + e * .5, .26, r)) + .3 * smoothstep(petal, petal - .6, r);
       k = mix(k, blue, min(1., max(ink * mix(.5, .9, far), shade))); k = mix(k, blue * 1.6, min(1., flower) * .6 * far); wet_ = .85; soft_ = .3; old = mix(1., old, .8);
     } else if (D < 3.5) {
       // Boards of the table, along the road, oiled.
@@ -95,14 +95,14 @@ const SURFACE = (o: Parts) => `
       k = mix(vec3(.25, .105, .036), mix(vec3(.16, .062, .022), vec3(.36, .17, .06), tone * .55 + grain * .45), .25 + .75 * far) * (.84 + .32 * big.g); k *= 1. - .6 * smoothstep(.04 + e * .4, .01, min(g, u)) * far; wet_ = .55; soft_ = .6; bend_ = vec3(0., 0., tone - .5) * .02 * far;
     } else if (D < 4.5) {
       // The handle of the ladle: brushed steel, with a groove along both sides.
-      float brush = nz(vec2(s * .012, l * 1.3)).r, in_ = half_ - side_, groove = smoothstep(.34 + e, .2, abs(in_ - 1.7)); k = mix(vec3(.105, .13, .14), vec3(.2, .225, .225), brush) * (.85 + .3 * big.g); k *= 1. - .55 * groove; k += vec3(.16, .17, .14) * smoothstep(.12 + e, .03, abs(in_ - 1.3)); wet_ = 1.; soft_ = .3; bend_ = vec3(0., 0., (brush - .5) * .08 + groove * sign(l) * .1); old = mix(1., old, .6);
+      float brush = mix(.5, nz(vec2(s * .012, l * .5)).r, .6), in_ = half_ - side_, groove = smoothstep(.34 + e, .2, abs(in_ - 1.7)); k = mix(vec3(.045, .075, .105), vec3(.115, .16, .2), brush) * (.85 + .3 * big.g); k *= 1. - .55 * groove; k += vec3(.16, .17, .14) * smoothstep(.12 + e, .03, abs(in_ - 1.3)); wet_ = 1.; soft_ = .3; bend_ = vec3(0., 0., (brush - .5) * .05 + groove * sign(l) * .1); old = mix(1., old, .6);
     } else if (D < 5.5) {
       // Bread: a crust, toast that is darker here and there, and holes.
       float in_ = half_ - side_ + (mid.g - .5) * .7, hole = smoothstep(.6, .7, fine.g * .7 + nz(q * .8).r * .3); k = mix(vec3(.5, .29, .09), vec3(.33, .145, .035), smoothstep(.4, .66, big.r * .5 + mid.r * .5)); k *= 1. - .42 * hole * far; k = mix(vec3(.17, .062, .02), k, smoothstep(.35, 1.3, in_)); wet_ = .12; soft_ = 1.;
     } else {
       // Crispbread through the herbs: long plates with rows of small dents, and crumbs along the sides.
       float plate = floor(s / 6.4), u = min(fract(s / 6.4), 1. - fract(s / 6.4)) * 6.4, tone = hs(vec2(plate, 4.)); vec2 d = (fract(vec2(s / .8, l / .8 + .5 * mod(floor(s / .8), 2.))) - .5) * .8; float dent = smoothstep(.2, .08, length(d)) * (1. - smoothstep(.03, .25, e)), joint = smoothstep(.17 + e * .4, .05, u + (fine.r - .5) * .12);
-      k = mix(vec3(.31, .16, .055), vec3(.2, .088, .03), smoothstep(.36, .66, big.r * .5 + mid.b * .5)) * (.88 + .24 * tone) * (.88 + .24 * fine.b); k *= 1. - .4 * dent; k *= 1. - .62 * joint; k *= 1. + .25 * smoothstep(.2, .4, u) * smoothstep(.9, .4, u);
+      k = mix(vec3(.26, .14, .055), vec3(.16, .075, .03), smoothstep(.36, .66, big.r * .5 + mid.b * .5)) * (.88 + .24 * tone) * (.88 + .24 * fine.b); k *= 1. - .4 * dent; k *= 1. - .62 * joint; k *= 1. + .25 * smoothstep(.2, .4, u) * smoothstep(.9, .4, u);
       k = mix(k, vec3(.4, .25, .1), smoothstep(half_ - 1.5, half_ + .4, side_ + (fine.r - .5) * 2.2 + (mid.r - .5) * 1.5) * .5); wet_ = .16; soft_ = 1.;
     }
     k *= old;
@@ -116,7 +116,7 @@ const SURFACE = (o: Parts) => `
   }`;
 /** Along the start the fronts of the houses stand in the wet stones, with their lit windows, worked out from two flat walls. */
 const SHINE = `if (wet_ > .01) { vec3 V = vAt - cameraPosition, N = normalize(vUp); V = normalize(V); vec3 R = reflect(V, normalize(N + bend_)); R.y = abs(R.y) + .003; float fr = pow(clamp(1. - dot(-V, N), 0., 1.), 3.); vec3 m = steamAt(vAt, R, soft_);
-  if (town_ > .5) { float t = ((R.z > 0. ? 14.5 : -14.5) - (vAt.z + 22.)) / (abs(R.z) < .002 ? .002 : R.z), h = R.y * t, x = vAt.x + R.x * t, blur = .1 + soft_ * .35; vec2 w = vec2(x / 3.4, h / 4.2), id = floor(w), g = abs(fract(w) - .5);
+  if (town_ > .5) { float t = ((R.z > 0. ? 14.5 : -14.5) - (vAt.z + 22.)) / (abs(R.z) < .01 ? (R.z > 0. ? .01 : -.01) : R.z), h = R.y * t, x = vAt.x + R.x * t, blur = .1 + soft_ * .35; vec2 w = vec2(x / 3.4, h / 4.2), id = floor(w), g = abs(fract(w) - .5);
     float seen = exp(-t * .012) * smoothstep(11., 8., h), lit = step(.42, hs(id + step(0., R.z) * 9.)) * smoothstep(.24 + blur, .24 - blur, g.x) * smoothstep(.3 + blur, .3 - blur, g.y); m = mix(m, vec3(.075, .058, .05) + vec3(1.5, .72, .2) * lit, seen); }
   outgoingLight = outgoingLight * (1. - .3 * fr * wet_) + min(m, vec3(1.4, 1.1, .7)) * (.06 + .8 * fr) * wet_; }`;
 
@@ -129,7 +129,7 @@ const foodMaterial = (): THREE.Material => (food ??= patch(solid({ roughness: 0.
     if (vDish.x < .5) { // Smoked sausage: a tight skin with small folds, fat that shows through, and burnt stripes of the pan.
       k = mix(vec3(.26, .05, .022), vec3(.42, .105, .04), smoothstep(.3, .7, a.r * .6 + b.g * .4)); k = mix(k, vec3(.55, .25, .13), smoothstep(.66, .74, nz(vec2(s * .33, v * 6.)).g) * .55); float band = abs(fract((s + v * 2.) / 4.6) - .5) * 4.6; k *= 1. - .62 * smoothstep(.5, .25, band) * smoothstep(.3, .5, a.g + .12); k *= .85 + .3 * nz(vec2(s * .9, v * 2.)).b; if (vDish.w > .5) k = vec3(.5, .4, .24) * (.6 + .6 * step(.5, fract(v * 14. + s * 3.))); gloss_ = .75; blur_ = .35; own_ = k * vec3(.16, .1, .07);
     } else if (vDish.x < 1.5) { // Copper on the outside, steel inside, or steel all over.
-      vec3 steel = vec3(.23, .25, .24), copper = vec3(.42, .16, .07); k = mix(steel, copper, vDish.w) * (.85 + .3 * nz(vec2(s * .02, v * 9.)).r); gloss_ = 1.; blur_ = .16; own_ = k * .08;
+      vec3 steel = vec3(.23, .25, .24), copper = vec3(.5, .17, .065); k = mix(steel, copper, vDish.w) * (.85 + .3 * nz(vec2(s * .02, v * 9.)).r); gloss_ = 1.; blur_ = .16; own_ = k * .08;
     } else if (vDish.x < 2.5) { // Soup that falls: folds that slide down.
       float fold = nz(vec2(v * 1.5, s * .035 - time * .22)).r * .6 + nz(vec2(v * 3., s * .06 - time * .31)).g * .4; k = mix(vec3(.15, .2, .018), vec3(.42, .46, .085), smoothstep(.32, .66, fold)); k = mix(k, vec3(.62, .6, .28), smoothstep(.62, .72, fold) * .6); gloss_ = 1.; blur_ = .2; own_ = k * .22;
     } else if (vDish.x < 3.5) { // Leek: white at the root and green at the top, with fibres along it.
@@ -137,7 +137,7 @@ const foodMaterial = (): THREE.Material => (food ??= patch(solid({ roughness: 0.
     } else { k = mix(vec3(.13, .23, .02), vec3(.33, .43, .055), smoothstep(-.1, .9, vUp.y)) * (.85 + .3 * vDish.w); gloss_ = .7; blur_ = .3; own_ = k * .1; }
     diffuseColor.rgb = k;`,
   light: "totalEmissiveRadiance += own_;",
-  end: `vec3 V = normalize(vAt - cameraPosition), N = normalize(vUp); if (dot(N, V) > 0.) N = -N; vec3 R = reflect(V, N); float fr = pow(clamp(1. - dot(-V, N), 0., 1.), 3.); vec3 m = R.y > 0. ? steamAt(vAt, R, blur_) : mix(vec3(.34, .44, .24), vec3(.17, .21, .03), smoothstep(0., -.35, R.y)); bool metal = vDish.x > .5 && vDish.x < 1.5; outgoingLight = metal ? outgoingLight * .55 + m * mix(diffuseColor.rgb * 2.6, vec3(1.), fr * .6) : outgoingLight + m * (.05 + .55 * fr) * gloss_;` }));
+  end: `vec3 V = normalize(vAt - cameraPosition), N = normalize(vUp); if (dot(N, V) > 0.) N = -N; vec3 R = reflect(V, N); float fr = pow(clamp(1. - dot(-V, N), 0., 1.), 3.); bool metal = vDish.x > .5 && vDish.x < 1.5; vec3 m = R.y > 0. ? steamAt(vAt, R, blur_) : mix(vec3(.34, .44, .24), metal ? vec3(.3, .33, .2) : vec3(.17, .21, .03), smoothstep(0., -.35, R.y)); outgoingLight = metal ? outgoingLight * .55 + m * mix(diffuseColor.rgb * 2.6, vec3(1.), fr * .6) : outgoingLight + m * (.05 + .55 * fr) * gloss_;` }));
 
 type Dish = [number, number, number, number];
 class Plate {
@@ -154,24 +154,27 @@ class Plate {
 }
 const curve = (points: readonly V3[], n: number): V3[] => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))).getPoints(n).map((p): V3 => [p.x, p.y, p.z]);
 
-export const SAUSAGE = 176, LADLE = 566, SPOON = 1268, LEEKS = 1968;
+export const SAUSAGE = 176, LADLE = 545, SPOON = 1268, LEEKS = 1968;
 /** Where something stands on the ground: no house and no herb there. */
 export const claimed = (y: Yard): [number, number, number][] => { const at = (s: number, lat: number, r: number): [number, number, number] => { const q = y.at(s, lat); return [q.x, q.z, r]; }; return [at(SAUSAGE, 16, 3), at(SAUSAGE, -16, 3), at(LADLE, -19, 9), at(LADLE, -27, 5), at(SPOON, -17, 4), at(LEEKS, 15, 2.5), at(LEEKS, -15, 2.5)]; };
 
-export function feast(y: Yard, peas: readonly [number, number, number][], street: number): THREE.Mesh[] {
+export function feast(y: Yard, peas: readonly [number, number, number][], street: number, afloat: V3): THREE.Mesh[] {
   const out: THREE.Mesh[] = [], from = (s: number) => (ahead: number, lat: number, up: number): V3 => { const q = y.at(s, 0), c = Math.cos(q.turn), n = Math.sin(q.turn); return [q.x + c * ahead - n * lat, q.y + up, q.z + n * ahead + c * lat]; };
   { // A smoked sausage as a gate, with string around it.
     const p = new Plate(), at = from(SAUSAGE), line = Array.from({ length: 33 }, (_, i): V3 => { const a = Math.PI * (i / 32); return at(Math.sin(a * 2) * 1.2, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.75 * 16, -2.5 + Math.sin(a) ** 0.8 * 15.2); }); p.bar(line, (t) => 2.5 * (0.93 + 0.07 * Math.cos(t * 18.8)), 16, (s, v) => [0, s, v, 0]);
     for (const i of [7, 25]) p.bar(line.slice(i, i + 2), () => 2.66, 14, (s, v) => [0, s, v, 1]); out.push(p.mesh());
+  }
+  { // Its brother, that floats in the pan.
+    const p = new Plate(), c = Math.cos(0.2), n = Math.sin(0.2); p.bar(Array.from({ length: 21 }, (_, i): V3 => { const u = i / 20 - 0.5, x = u * 30, z = Math.cos(u * 2.6) * 6 - 4; return [afloat[0] + c * x - n * z, afloat[1] + Math.cos(u * 3) * 1.4, afloat[2] + n * x + c * z]; }), (t) => 3.1 * Math.sqrt(Math.max(0.0004, 1 - Math.abs(t * 2 - 1) ** 8)), 14, (s, v) => [0, s, v, 0]); out.push(p.mesh());
   }
   /** A round bowl with an inside and an outside, long in one direction, tipped over. */
   const bowl = (p: Plate, at: (ahead: number, lat: number, up: number) => V3, mid: V3, r: [number, number], deep: number, tip: number, copper: number) => { const c = Math.cos(tip), n = Math.sin(tip); for (const wall of [1, 0.93]) p.sheet(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI * 0.5; return Array.from({ length: 21 }, (_q, j): V3 => { const b = (j / 20) * 6.2832, x = Math.cos(b) * Math.sin(a) * r[0] * wall, z = Math.sin(b) * Math.sin(a) * r[1] * wall, h = -Math.cos(a) * deep * wall; return at(mid[0] + x, mid[1] + z * c - h * n, mid[2] + h * c + z * n); }); }), (i, j) => [1, i, j / 20, wall === 1 ? copper : 0]);
     p.sheet(Array.from({ length: 2 }, (_, i) => Array.from({ length: 21 }, (_q, j): V3 => { const b = (j / 20) * 6.2832, w = i ? 1.03 : 0.93; return at(mid[0] + Math.cos(b) * r[0] * w, mid[1] + Math.sin(b) * r[1] * w * c, mid[2] + Math.sin(b) * r[1] * w * n); })), (i, j) => [1, i, j / 20, copper]);
     const fill = 0.86; p.sheet(Array.from({ length: 2 }, (_, i) => Array.from({ length: 21 }, (_q, j): V3 => { const b = (j / 20) * 6.2832; return i ? at(mid[0] + Math.cos(b) * r[0] * fill, mid[1] + Math.sin(b) * r[1] * fill * c + 0.4 * n, mid[2] + Math.sin(b) * r[1] * fill * n - 0.4) : at(mid[0], mid[1], mid[2] - 0.3); })), (i, j) => [2, i * 3, j / 20, 0]); };
   { // A copper ladle comes out of the steam over the road and pours beside it, into the streets.
-    const p = new Plate(), at = from(LADLE), floor = street - y.at(LADLE, 0).y; bowl(p, at, [0, -20, 14], [6.4, 6.4], 5.4, -0.42, 1);
-    p.bar(curve([at(0, -26, 16.4), at(0, -27, 21), at(0, -20, 24), at(0, 2, 29), at(0, 34, 44)], 18), (t) => 0.95 + t * 0.35, 9, (s, v) => [1, s, v, 1], 0.6);
-    p.bar(curve([at(0, -17, 13), at(0, -14.6, 12), at(0, -14, 8), at(0, -14, floor + 2), at(0, -14, floor - 0.4)], 18), (t) => (t < 0.12 ? 2.4 : 1.55 + 1.5 * Math.max(0, t - 0.82) * 6), 14, (s, v) => [2, s, v, 0], 0.62); out.push(p.mesh());
+    const p = new Plate(), at = from(LADLE), floor = street - y.at(LADLE, 0).y; bowl(p, at, [0, -21, 14.5], [8.2, 8.2], 7, -0.3, 1);
+    p.bar(curve([at(0, -28.6, 17), at(-1, -26, 20), at(-3, -14, 23.5), at(-8, 6, 28), at(-16, 40, 37)], 18), (t) => 1.7 - t * 0.2, 9, (s, v) => [1, s, v, 1], 0.45);
+    p.bar(curve([at(0, -16.5, 12.6), at(0, -14.2, 11.6), at(0, -13.8, 7), at(0, -13.8, floor + 2), at(0, -13.8, floor - 0.4)], 18), (t) => (t < 0.12 ? 3.2 : 2.3 + 1.5 * Math.max(0, t - 0.82) * 6), 14, (s, v) => [2, s, v, 0], 0.62); out.push(p.mesh());
   }
   { // A steel spoon hangs over the road and drips from its tip.
     const p = new Plate(), at = from(SPOON), floor = street - y.at(SPOON, 0).y; bowl(p, at, [0, -8, 13], [4.6, 7.6], 2.6, 0.22, 0); p.bar(curve([at(0, -1.2, 14.2), at(0, 3, 16.6), at(0, 12, 20), at(0, 36, 31)], 16), (t) => 0.62 + t * 1.5, 9, (s, v) => [1, s, v, 0], 0.55);
