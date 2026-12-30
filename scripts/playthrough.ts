@@ -115,7 +115,7 @@ function playWar(job: Job): Outcome {
       say(`${step}  ${s.sides.map((x, i) => `${sim.nameOf(i)} ${war.owned(i).length}/${Math.round(x.stars)}`).join("  ")}`);
       const hole = bad(s, "war") || (sim.front ? bad(sim.front.state, "front") : "");
       if (hole) wrong(`${hole} is not a number`);
-      for (const [i, x] of s.sides.entries()) for (const k of KINDS) if (x.goods[k] < 0 || x.goods[k] > s.rules.gives.store) wrong(`${sim.nameOf(i)} has ${x.goods[k]} ${k}`);
+      for (const [i, x] of s.sides.entries()) for (const k of KINDS) if (x.goods[k] < 0 || x.goods[k] > war.store(i)) wrong(`${sim.nameOf(i)} has ${x.goods[k]} ${k}`);
       // The server can stop at any moment. Then everything goes on from the file.
       if (job.people && stage !== "play" && stage !== "over" && chance(0.03)) {
         const kept = JSON.parse(JSON.stringify({ now: (sim as any).snapshot(), old: null })), before = JSON.stringify(s), id = sim.matchId;
