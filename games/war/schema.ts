@@ -42,7 +42,9 @@ export type Stage = "choose" | "bell" | "play" | "result" | "chapter" | "twist" 
 export interface Person { name: string; color: number; skin: string; bot: boolean; /** A bot plays for them until they are back, because the host said so. */ stand?: true }
 /** A proposal from one side to another, until the bell. `pact`: not to attack each other. `route`: a trade route. */
 export interface Offer { id: number; from: number; to: number; give: [Kind, number] | null; want: [Kind, number] | null; pact: boolean; route?: boolean }
-export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean; invited?: string[]; stake?: Stake }
+export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean; invited?: string[]; stake?: Stake;
+  /** A bot can finish this round for a new owner of the same seat. */ seats?: Record<string, string>;
+}
 /** What the last game changed. */
 export interface Last { game: string; dice: boolean; places: { id: string; place: number }[]; host: number; choices: Record<string, number>; flights: Flight[]; falls: { planet: number; from: number; to: number }[]; held: number[]; /** Planets where two sides came just as far, so that a rule decided. */ level?: number[]; gains: number[] | null }
 export interface Seen {

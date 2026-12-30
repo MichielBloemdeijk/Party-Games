@@ -570,14 +570,28 @@ there("the war goal uses the real place when a phone pins your portrait beside t
       const seen = { stage: "play", round: { id: "r" }, choices: { 0: 0, 1: 1, 2: 2, 3: 0 }, war, people: Object.fromEntries(people.map((p) => [p.id, p])) };
       board.update({ phase: "playing", me: "3", people }, 0.1, 390, 780, 0.8);
       sign.update(seen, "3", frame, 1000);
+      const mine = document.querySelector("#war-goal span")?.textContent;
+      // The visible rows put me last. A team game gives me a separate individual place.
+      const team = { ...seen, round: { id: "team", stake: { individual: "War", title: "Battle", prize: "" } } };
+      const ranks = { order: ["0", "3", "1", "2"].map((id, i) => ({ id, place: i + 1 })), teams: { 0: 1, 3: 1, 1: 2, 2: 2 }, final: false };
+      Object.assign(frame.contentWindow!, { partyRanks: { ...ranks, drawOnly: true } });
+      sign.update(team, "3", frame, 1250);
+      const opening = document.querySelector("#war-goal:not(.good):not(.bad) small")?.textContent;
+      Object.assign(frame.contentWindow!, { partyRanks: ranks });
+      sign.update(team, "3", frame, 1500);
+      const live = document.querySelector("#war-goal small")?.textContent;
+      ranks.final = true;
+      // The game hides its own chip as soon as the finish animation starts.
+      d.querySelector<HTMLElement>(".gh-stake")!.hidden = true;
+      sign.update(team, "3", frame, 2000);
       return {
-        mine: document.querySelector("#war-goal span")?.textContent,
+        mine, opening, live, final: document.querySelector("#war-goal:not([hidden]) small")?.textContent, team: document.querySelector("#war-goal span")?.textContent,
         rivals: [...d.querySelectorAll<HTMLElement>(".gh-row:has(.war-mark)")].map((e) => e.dataset.id),
         places: [...d.querySelectorAll<HTMLElement>(".gh-row")].map((e) => e.dataset.place),
       };
     });
     // Last of four, so nobody beaten, against the three that the first one beat.
-    expect(result).toEqual({ mine: "0 against 3", rivals: ["0"], places: ["1", "2", "2", "4"] });
+    expect(result).toEqual({ mine: "0 against 3", rivals: ["0"], places: ["1", "2", "2", "4"], opening: "All tied", live: "Now · Behind", final: "Final · Lost", team: "War #2 · 2 vs 3" });
   } finally { await page.close(); }
 }, 30_000);
 

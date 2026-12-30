@@ -122,3 +122,38 @@ it("the sign during the round has the numbers of the fight, and its colour is th
   expect(seen_).toBeGreaterThan(40); expect(both).toBeGreaterThan(2);
 });
 it("has no planet that is called like one of the bots", () => { expect(PLANETS.filter((p) => BOT_NAMES.includes(p))).toEqual([]); });
+
+it("uses the actual defence of an unexplored planet without revealing its inhabitants", () => {
+  const ids = ["ann", "ben", "cat", "dan", "eve", "fay"];
+  const sim: WarSim = new WarSim({ rng: rngFrom(41), rounds: { one: { race: { name: "Race", laws: [] } } }, ask: (o) => sim.onRound({ id: o.id, room: "r" }) });
+  sim.setBots(0);
+  for (const id of ids) sim.addPlayer(id, id);
+  sim.setMode("own"); sim.setLevel("pairs"); sim.startMatch();
+  const c = sim.war!, s = c.state, target = s.planets.findIndex((p) => p.hidden);
+  expect(target).toBeGreaterThanOrEqual(0);
+  s.planets[target].guest = "natives";
+  for (const x of s.sides) { x.gate = target; x.leaders = []; }
+  for (const id of ids) {
+    expect(sim.order(id, { k: "choose", planet: id === "ann" ? target : s.sides[c.sideOf(id)].home[0] })).toBe(true);
+    sim.order(id, { k: "go" });
+  }
+  for (let t = 0; t < 180 && sim.stage !== "play"; t++) sim.tick(0.5);
+  const seen: Seen = JSON.parse(sim.state.war);
+  expect(seen.stage).toBe("play");
+  expect(seen.war.planets[target]).toMatchObject({ hidden: true, guest: "" });
+  const result = ["ben", "cat", "dan", "eve", "ann", "fay"].map((id, i) => ({ id, name: id, place: i + 1, bot: false, team: 0, wins: 0, falls: 0, score: 6 - i }));
+  const places = Object.fromEntries(result.map((p) => [p.id, p.place]));
+  expect(standing(seen, "ann", (id) => places[id])).toEqual({ mine: 1, theirs: 2, ahead: false });
+  sim.onRound({ id: seen.round!.id, players: result });
+  sim.tick(0.05);
+  expect(s.fights!.find((f) => f.planet === target)).toMatchObject({ to: -1, defence: { n: 2 }, raids: [{ power: { n: 1 } }] });
+});
+
+it("shows the strongest rival on a defended planet when three sides fight", () => {
+  const f = { ...FIGHTS.twoAttackers, defence: force({ base: 1 }) };
+  expect(fightWords(f, 2, name(2)).sum).toBe("You 6 : 4 ann");
+  expect(fightWords(f, 1, name(1)).sum).toBe("cas 6 : 1 you");
+  const level = { ...f, tie: "small" as const, raids: [{ ...f.raids[0], power: force({ beaten: 4 }) }, f.raids[1]] };
+  expect(fightWords(level, 2, name(2))).toMatchObject({ sum: "You 4 : 4 ann", reason: "Tie. The side with fewer planets gets it." });
+  expect(fightWords(level, 1, name(1)).reason).not.toContain("Tie.");
+});
