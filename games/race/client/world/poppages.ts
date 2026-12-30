@@ -3,6 +3,7 @@ import { software, solid } from "../../../../core/client/device.ts";
 import { noiseUniform, patch, WORLD, WORLD_AT } from "../../../../core/client/shade.ts";
 import { Bag, lamplit, type Steps, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { HS } from "./glsl.ts";
 
 // The road of the pop-up book, for graphics on Max only: every page has its own print. It is sheet music at the start, a watercolour sea, a treasure map with a
 // dotted route, pleated paper, a comic with the castle and the dragon in it, and squared paper on which somebody still draws. At the edge of the book the
@@ -69,7 +70,7 @@ export function pagesOfRoad(y: Yard): void {
   });
 }
 const HEAD = `uniform sampler2D drawings;
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 float on_(float d, float e) { return smoothstep(e, -e, d); }
 /** One drawing: \`o\` from -.5 to .5, x to the right and y to where you drive. */
 vec2 draw_(float n, vec2 o, vec2 dx, vec2 dy) { if (max(abs(o.x), abs(o.y)) > .49) return vec2(0.); vec2 cell = vec2(mod(n, 4.), 3. - floor(n / 4.)); return textureGrad(drawings, (cell + .5 + o) * .25, dx * .25, dy * .25).rg; }`;

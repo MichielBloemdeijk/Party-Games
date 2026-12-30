@@ -14,6 +14,7 @@ import type { Site } from "./place.ts";
 import { neon } from "./nightshop.ts";
 import { room, sock, string, tube } from "./shapes.ts";
 import { claim, clear, club, CUP, cup, GLOBE, guest, mirrorBalls, partyRoad, record, tent } from "./wildparty.ts";
+import { NZ } from "./glsl.ts";
 
 // A living room at one in the morning, seen by somebody of ten centimetres: a TV as high as a building, friends as high as towers who dance and play,
 // a sofa with everything below it that was ever lost, a hill of books, a coffee table with crisps, and a pizza box that stands open.
@@ -329,7 +330,7 @@ let crust: THREE.Material | null = null;
 function baked(k: Kit, y: Yard, C: number, T: number, Z: number, R: number): void {
   const n = 72, line: [number, number][] = [[0, 1.2], [R * 0.5, 1.2], [R - 3.4, 1.25], [R - 2.8, 2.3], [R - 1.8, 2.75], [R - 0.8, 2.4], [R, 0.1]]; k.put(C, T, Z);
   for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, c = ((i + 1) / n) * 6.2832; if (Math.abs((a + c) / 2 - Math.PI) < 0.5) continue; const lump = (g: number, r: number) => (r > R - 3.4 ? 0.9 + 0.06 * Math.sin(g * 11) + 0.04 * Math.sin(g * 23 + 1) : 1), low = pressed(R), p = (g: number, [r, h]: [number, number]): V3 => [Math.cos(g) * r, h * lump(g, r) * low(g, r), Math.sin(g) * r]; for (let j = 0; j + 1 < line.length; j++) if (j) k.quad(p(a, line[j + 1]), p(a, line[j]), p(c, line[j]), p(c, line[j + 1]), { color: "#ffffff" }); else k.tri(p(a, line[0]), p(c, line[1]), p(a, line[1]), { color: "#ffffff" }); }
-  crust ??= patch(lamplit(solid({ vertexColors: true, roughness: 0.62 })), { key: "pizza", uniforms: { noise: noiseUniform }, head: "varying vec3 vP; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); }", vertex: "vP = transformed;",
+  crust ??= patch(lamplit(solid({ vertexColors: true, roughness: 0.62 })), { key: "pizza", uniforms: { noise: noiseUniform }, head: "varying vec3 vP; uniform sampler2D noise; " + NZ, vertex: "vP = transformed;",
     color: `vec2 q = vP.xz - vec2(${C.toFixed(2)}, ${Z.toFixed(2)}); float r = length(q); vec3 c;
       if (r < ${(R + 0.1).toFixed(1)} && vP.y > ${(T + 0.09).toFixed(2)} && vP.y < ${(T + 3.6).toFixed(2)} && min(diffuseColor.r, diffuseColor.b) > .98) {
         vec4 n = nz(q * .021), m = nz(q * .055 + .3), g = nz(q * .19); float rim = smoothstep(${(R - 3.5).toFixed(1)}, ${(R - 2.9).toFixed(1)}, r + (m.r - .5) * .8);

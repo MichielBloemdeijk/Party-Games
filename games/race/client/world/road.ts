@@ -6,6 +6,7 @@ import type { Drive } from "../../spec.ts";
 import { spot, KERB, along, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
 import { lamplit, rgb, type Kit, type Light, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
+import { RND, NZ } from "./glsl.ts";
 
 // The road: what you drive on, exactly as the rules see it, and what stands at its edges. The surface is one material that knows how far along the
 // lap and how far from the middle it is, and paints everything on it: tarmac, rubber on the ideal line, patches, lines, kerbs, the grid and puddles.
@@ -121,7 +122,7 @@ function roadMaterial(look: RoadLook): THREE.Material {
   const v = (c: string) => ({ value: new THREE.Color(c) });
   m = lamplit(patch(solid({ vertexColors: true, roughness: 0.84 }), {
     key: `road${look.style}${look.slabs ? "slabs" : ""}${look.own ?? ""}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand), roadC: v(look.road) }, attributes: "attribute vec4 road; attribute vec2 more;",
-    head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand, roadC; float roadR, roadG; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+    head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand, roadC; float roadR, roadG; " + NZ + " " + RND,
     move: "vRoad = road; vMore = more;", color: SHADE(look.style, look.slabs, look.own), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .46, 1.);",
     // A sheen in the colour of the air where you look along the road, and in that of the sun where it stands ahead. The smooth line that everybody drives has the most.
     light: `vec3 eye_ = normalize(vViewPosition); float flat_ = pow(1. - max(dot(eye_, normal), 0.), 4.) * roadG;

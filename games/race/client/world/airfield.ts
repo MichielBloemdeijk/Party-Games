@@ -4,6 +4,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { MIRROR, SKY } from "./dawnwet.ts";
 import { lamplit, type V3 } from "./kit.ts";
+import { RND, NZ } from "./glsl.ts";
 
 // What makes the airport more than boxes, all for graphics on Max only: round planes that mirror the sunrise, the glass of the terminal, concrete and
 // grass, mountains and a town behind them, and birds. Each of these is one draw call, however many there are of it.
@@ -204,7 +205,7 @@ export class Glass {
 
 // ---------------------------------------------------------------- the ground
 
-const NOISE = "varying vec3 vAt; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }";
+const NOISE = "varying vec3 vAt; uniform sampler2D noise; " + NZ + " " + RND;
 let concrete: THREE.Material | undefined, meadow: THREE.Material | undefined;
 /** Concrete of an airport: large slabs with joints, rubber of many wheels, oil, and puddles that hold the sky. */
 export const concreteMaterial = (): THREE.Material => (concrete ??= lamplit(patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), {

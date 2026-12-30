@@ -6,6 +6,7 @@ import type { Path } from "../../track.ts";
 import { rgb, type Kit, type Paint, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
 import { string } from "./shapes.ts";
+import { RND } from "./glsl.ts";
 
 // What makes the harbour wet and lived in: the lamps in the road, shop fronts, balconies and roofs, round ships, a tiled tunnel, the goods of the fish market.
 // None of it is for Low: whoever uses it checks `software` first.
@@ -222,7 +223,7 @@ export function tiles(y: Yard, from: number, to: number, line: (s: number) => [n
   const m = built({ position: [3, at], skin: [4, skin], inward: [3, up] }, index, new THREE.ShaderMaterial({
     uniforms: { time: clock, noise: noiseUniform }, side: THREE.DoubleSide, fog: false,
     vertexShader: "attribute vec4 skin; attribute vec3 inward; varying vec4 q; varying vec3 vAt, vN; void main() { q = skin; vAt = position; vN = inward; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }",
-    fragmentShader: `uniform float time; uniform sampler2D noise; varying vec4 q; varying vec3 vAt, vN; float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    fragmentShader: `uniform float time; uniform sampler2D noise; varying vec4 q; varying vec3 vAt, vN; ${RND}
       void main() {
         float s = q.x, h = q.y, round = q.w; vec2 size = vec2(.8, .46), uv = vec2(s, round) / size; uv.x += mod(floor(uv.y), 2.) * .5;
         vec2 id = floor(uv), f = fract(uv); vec2 d = min(f, 1. - f) * size; float e = fwidth(s) + fwidth(round), fade = 1. - smoothstep(.06, .4, e);

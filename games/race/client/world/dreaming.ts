@@ -5,6 +5,7 @@ import { heightAt, type Path } from "../../track.ts";
 import { fur, mix, Soft } from "./bedtime.ts";
 import { Bag, lamplit, rgb, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { HS, NZ } from "./glsl.ts";
 
 // A lap of falling asleep, for graphics on Max only. The road is something else in every part of it: a woven rug with the phases of the moon, boards with
 // the light of the window on them, the dark below the bed with stars that glow, the pages of a picture book, a patchwork sheet, the dream itself next to the
@@ -28,7 +29,7 @@ export function dreamRoad(y: Yard, lamp: V3): void {
   });
 }
 const HEAD = `
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 float on_(float d, float e) { return smoothstep(e, -e, d); }
 float star_(vec2 q, float r, float e) { float t = abs(fract(atan(q.x, q.y) * .79577) - .5) * 2.; return on_(length(q) - r * mix(.42, 1., pow(t, 1.8)), e); }
 float egg(vec2 p, vec2 r) { return (length(p / r) - 1.) * min(r.x, r.y); }
@@ -129,7 +130,7 @@ const made = new Map<string, THREE.Material>();
 /** One material per kind of surface. `vOn` is what each point says about its place on it, and `glow_` is light that it gives. */
 function surface(key: string, color: string): THREE.Material {
   let m = made.get(key); if (m) return m;
-  m = patch(lamplit(solid({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })), { key: `dream${key}`, uniforms: { noise: noiseUniform, time: clock }, head: `${WORLD} varying vec2 vOn; uniform sampler2D noise; uniform float time; vec3 glow_ = vec3(0.); vec4 nz(vec2 p) { return texture2D(noise, p); }\n${HEAD}`, move: "vOn = uv;", vertex: WORLD_AT, color, light: "totalEmissiveRadiance += glow_;" });
+  m = patch(lamplit(solid({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })), { key: `dream${key}`, uniforms: { noise: noiseUniform, time: clock }, head: `${WORLD} varying vec2 vOn; uniform sampler2D noise; uniform float time; vec3 glow_ = vec3(0.); ${NZ}\n${HEAD}`, move: "vOn = uv;", vertex: WORLD_AT, color, light: "totalEmissiveRadiance += glow_;" });
   made.set(key, m); return m;
 }
 const still = (y: Yard, b: Bag, key: string, color: string, shadow = false): THREE.Mesh => { const m = new THREE.Mesh(b.shape(y.light), surface(key, color)); m.receiveShadow = true; m.castShadow = shadow; m.matrixAutoUpdate = false; y.extra.push(m); return m; };
