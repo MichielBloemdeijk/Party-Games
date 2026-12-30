@@ -47,7 +47,7 @@ export const SPEC = {
     events: fair(anyway, bool(true, "Events, votes and comets. Only with resources")),
     twists: fair(anyway, bool(true, "Every new chapter brings a new rule")),
     hold: num(0, 0, 10, "Stars for staying at a planet of your own and keeping it when somebody attacks"),
-    acts: num(4, 1, 8, "Acts of the finale"),
+    acts: num(4, 1, 8, "Maximum acts of the finale"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
 /** Seconds left for the two reminders and the final ticks, if a fleet still needs to leave. */
@@ -63,7 +63,7 @@ export const EXPERT_ORDER_SECONDS = 3;
 /** What you can set for a battle without a war around it. */
 const BATTLE = {
   countdown: num(12, 1, 30, "Seconds to look at the map before it begins. Everybody can agree to begin earlier"),
-  acts: num(3, 1, 8, "Acts of the battle. The black hole eats a part of the map after every act but the last"),
+  acts: num(3, 1, 8, "Maximum acts of the battle. The black hole eats a part of the map after every act but the last"),
   act: num(90, 20, 600, "Seconds of an act"),
   minigames: bool(false, "Everybody plays a game between two acts, for crowns and ships"),
   fleets: num(2, 0, 12, "Fleets that everybody starts with, of four ships each"),

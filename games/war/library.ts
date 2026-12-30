@@ -23,7 +23,7 @@ export const { defaultContent } = store;
 
 /** The last battle by itself, without a war before it. */
 export const battleStore = createStore(BATTLE_SPEC, { ...LIBRARY, modes: {
-  quick: { name: "Quick battle", about: "Three short acts and no minigames. About five minutes." },
-  real: { name: "The real thing", about: "Four acts with a minigame between every two, just like the end of a war. About fifteen minutes.", acts: 4, act: 150, minigames: true },
-  grand: { name: "Old empires", about: "Five acts. Everybody starts with a big fleet, and there are forts and shipyards everywhere. About ten minutes.", acts: 5, act: 110, fleets: 6, buildings: 2 },
+  quick: { name: "Quick battle", about: "Up to three short acts and no minigames. About five minutes." },
+  real: { name: "The real thing", about: "Up to four acts with minigames between them, just like the end of a war. About fifteen minutes.", acts: 4, act: 150, minigames: true },
+  grand: { name: "Old empires", about: "Up to five acts. Everybody starts with a big fleet, and there are forts and shipyards everywhere. About ten minutes.", acts: 5, act: 110, fleets: 6, buildings: 2 },
 } }, SINGLES) as unknown as Store<Content>;

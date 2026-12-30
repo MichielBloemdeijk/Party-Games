@@ -10,7 +10,7 @@ type Count = "chapters" | "turns" | "acts";
 type Part = "economy" | "tech" | "leaders" | "events" | "twists";
 
 const COUNTS: [Count, string, string, readonly [number, number]][] = [
-  ["chapters", "Chapters", "You get stars after each", LIMITS.chapters], ["turns", "Turns in a chapter", "One game every turn", LIMITS.turns], ["acts", "Last battle", "Acts, with a game in between", [1, 8]]];
+  ["chapters", "Chapters", "You get stars after each", LIMITS.chapters], ["turns", "Turns in a chapter", "One game every turn", LIMITS.turns], ["acts", "Last battle", "Maximum acts, with games between", [1, 8]]];
 const PARTS: [Part, Icon, string, string][] = [
   ["economy", "minerals", "Resources", "Buildings, fleets, wonders and trade"], ["tech", "idea", "Tech tree", "Learn upgrades with science"], ["leaders", "crown", "Leaders", "Everybody gets a strong and a weak side"],
   ["events", "news", "Events and votes", "Surprises, votes and comets"], ["twists", "law", "New rules", "One more after every chapter"]];

@@ -15,8 +15,8 @@ function front(more: Partial<Front> = {}): Front {
 const after = (f: Front, change: (f: Front) => void): Front => { const c = structuredClone(f); change(c); return c; };
 
 test("the countdown only counts when it ends before the clock", () => {
-  expect(gripOf(front())).toEqual({ side: 0, left: 12, wins: true });
-  expect(gripOf(front({ act: 1 }))?.wins).toBe(false);
+  for (const act of [1, 2, 3]) expect(gripOf(front({ act }))).toEqual({ side: 0, left: 12 });
+  expect(gripOf(front({ shield: 4 }))).toBeNull();
   expect(gripOf(front({ left: 8 }))).toBeNull();
   expect(gripOf(front({ pause: 3 }))).toBeNull();
   expect(gripOf(front({ grip: undefined }))).toBeNull();
@@ -27,7 +27,7 @@ test("it begins, it is broken by whoever took a planet, or it runs out", () => {
   expect(turnOf(before, f)?.k).toBe("begins");
   expect(turnOf(f, after(f, (n) => { n.grip!.left = 11; }))).toBeNull();
   expect(turnOf(f, after(f, (n) => { delete n.grip; n.nodes[2].owner = 1; }))).toEqual({ k: "broken", from: 0, by: 1, planet: 2 });
-  expect(turnOf(f, after(f, (n) => { delete n.grip; n.phase = "over"; n.swept = true; }))).toEqual({ k: "held", side: 0 });
+  expect(turnOf(f, after(f, (n) => { delete n.grip; n.phase = "over"; n.swept = true; }))).toBeNull();
   // The clock was first, so nobody held on to anything.
   const late = front({ left: 0.1, grip: { side: 0, left: 6 } });
   expect(turnOf(late, after(late, (n) => { delete n.grip; n.phase = "over"; }))).toBeNull();

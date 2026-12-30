@@ -87,7 +87,7 @@ let warText = "", frontText = "", stage: Stage | "" = "", rang = false, holding 
 let lesson: ReturnType<typeof lessonOf> | null = null, orders: Order[] = [], owedTime = 0;
 const send = (o: Order) => { if (watch) return; if (lesson && o.k !== "hold") orders.push(o); else room.send("order", o); };
 /** Another map: nothing of the one before it stays. */
-const turnOver = () => { warText = frontText = "-"; stage = ""; seen = front = null; selected = lastLaunch = -1; orders = []; owedTime = took = 0; lead = holder = -1; owed = null; omen.stop(); spoils.clear(); danger = null; dirty = true; };
+const turnOver = () => { warText = frontText = "-"; stage = ""; seen = front = null; selected = lastLaunch = -1; orders = []; owedTime = took = 0; lead = -1; owed = null; omen.stop(); spoils.clear(); danger = null; dirty = true; };
 const practice = new Practice(() => { turnOver(); return lessonOf(state, content!, me, (f) => happened([f])); }, () => { lesson = null; turnOver(); });
 
 const side = () => (seen ? seen.war.sides.findIndex((s) => s.people.includes(me)) : -1);
@@ -457,7 +457,7 @@ addEventListener("keydown", (e) => {
 const opening = new Opening(view, (n) => tone(n, 0.45));
 let opened = saved("war-opening");
 /** The rules that end a battle which is decided, and that let people come back into it. */
-const HOLD = `Whoever holds every planet for ${FINALE.grip} seconds ends the act, and wins in the last one. Take one back in time and it goes on. Without any planet your ships hit ${FINALE.brave} times as hard, and every planet you take steals a tenth of the crowns of its owner.`;
+const HOLD = `Once shields drop, hold every planet for ${FINALE.grip} seconds in any act to win the whole battle. Take one back to stop the countdown. Without any planet your ships hit ${FINALE.brave} times as hard, and every planet you take steals a tenth of the crowns of its owner.`;
 function explain(eco: boolean, pairs: boolean, tech = eco, leaders = eco): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Fighting", [`Tap a fleet to see how many ships will leave. Tap a flight time to send them there, or drag between planets. A red time means they may arrive too late. ${padOn() ? `${keyHint("Space")} goes to your next fleet.` : `${keyHint("K")} shows the controls. ${keyHint("Space")} picks a fleet and the number beside a flight time sends ships.`}`, "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
@@ -706,8 +706,6 @@ let end = 0;
 /** Who was in front in the last act, the last time that it was said. */
 let lead = -1;
 let owed: Meal | null = null;
-/** Who held every planet until the act was over, until that is said. */
-let holder = -1;
 const spoils = new Spoils($("hud"));
 /** The moments of a battle that everybody has to notice: the hole gets hungry, it eats, the next act begins, and the end comes near. */
 function herald(was: Front | null, now: Front | null): void {
@@ -719,14 +717,13 @@ function herald(was: Front | null, now: Front | null): void {
   // The words of the countdown stay as long as it runs, see omens().
   if (turn?.k === "begins") { tone("alarm", 0.7); buzz(90); if (brave(now, s)) readyShip(); return; }
   if (turn?.k === "broken") { view.ripple(turn.planet, turn.by >= 0 ? colors()[turn.by] : "#ffffff"); tone("won", 0.6); buzz(60); return omen.say(`${turn.by >= 0 ? who(turn.by) : "Somebody"} took ${planetName(turn.planet)}!`, "The battle goes on", 1.9, "next"); }
-  if (turn?.k === "held") holder = turn.side;
   // With a game between the acts the hole waits until the map is back, and so do the words.
-  const fresh = meal(was, now, s); if (!next && (fresh || turn)) { owed = fresh; return; }
-  const eaten = fresh ?? (next ? owed : null); if (next) owed = null;
-  const early = next ? holder : -1; if (next) holder = -1;
-  const ate = () => (eaten ? omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), early >= 0 ? 1.7 : 2.7, "hole", act) : act());
-  if (early >= 0) { tone("won", 0.5); return omen.say(`${who(early)} held everything`, `So act ${now.act - 1} ended early`, 1.6, "next", ate); }
-  if (next) return ate();
+  const fresh = meal(was, now, s);
+  if (!next && fresh) { owed = fresh; return; }
+  if (next) {
+    const eaten = fresh ?? owed; owed = null;
+    return eaten ? omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), 2.7, "hole", act) : act();
+  }
   if (was.pause > 0 && now.pause <= 0) return omen.say("Go!", "", 0.8, "next");
   // The countdown says all there is to say.
   if (gripOf(now)) return;
@@ -742,9 +739,11 @@ function herald(was: Front | null, now: Front | null): void {
 view.swallowed = () => { if (!document.hidden && !round.frame) { tone("gulp", 0.8); buzz(60); } };
 /** What the countdown says to you. */
 function gripWords(g: Grip): { title: string; task: string; extra: string; color: string } {
-  const s = watch ? -1 : side(), people = seen!.war.sides[g.side].people, you = g.side === s, many = you || people.length > 1, name = you ? "You" : people.map((id) => seen!.people[id].name).join(" and ");
-  return { color: colors()[g.side], title: `${name} ${many ? "hold" : "holds"} everything`, task: you ? "Hold on!" : s < 0 ? "Can anybody take one back?" : "Take one planet back!",
-    extra: you ? (g.wins ? "Then you win the battle" : "Then the act ends early") : s >= 0 ? `Your ships hit ${FINALE.brave} times as hard` : g.wins ? `Or ${name} ${many ? "win" : "wins"} the battle` : "Or the act ends early" };
+  const s = watch ? -1 : side(), you = g.side === s;
+  // The clock above already names the leader. Leave room for the timer next to the instructions on phones.
+  return { color: colors()[g.side], title: you ? "You hold every planet" : "They hold every planet",
+    task: you ? "Hold on to win the battle!" : s < 0 ? "Can anyone stop them?" : "Take one back or lose!",
+    extra: you ? "Losing one resets the clock" : s < 0 ? "One planet stops the clock" : "Launch from home to any planet" };
 }
 /** Every frame: the number in the hole, and room to see it eat. */
 function omens(now: number): void {
