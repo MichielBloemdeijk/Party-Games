@@ -35,6 +35,7 @@ test("game.json only offers modes and laws that exist", async () => {
     for (const l of m.levels ?? []) expect(Object.keys(content.levels)).toContain(l);
     const menu = m.tournament;
     if (menu?.modes) expect(Object.keys(menu.modes)).toContain(mode);
+    if (menu?.usual) expect(menu.seconds).toContain(menu.usual);
     for (const [level, name] of Object.entries(menu?.maps ?? {})) expect(content.levels[level]?.name).toBe(name);
     for (const [key, variant] of Object.entries(menu?.modes ?? {})) {
       const option = content.modes[key];

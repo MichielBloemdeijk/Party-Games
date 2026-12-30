@@ -153,6 +153,8 @@ export interface RoundMenu {
   }>;
   maps?: Record<string, string>;
   seconds?: number[];
+  /** Which of those suits the game best, when nobody picked one. Left out: as long as the other rounds. */
+  usual?: number;
 }
 
 /** In game.json: the modes that another game can ask for, with the laws that do something there. */
