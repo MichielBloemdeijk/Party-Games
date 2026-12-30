@@ -133,7 +133,7 @@ function kitchen(y: Yard): void {
   k.put(-560, 0, 150, 0.25); k.box(0, 0, 0, 84, 128, 92, { color: "#f0f2e4", foot: 1 }); k.box(0, 128, 0, 84, 36, 92, { color: "#f0f2e4", foot: 1 }, { tip: 1, tipX: 0.05 }); k.box(0, 164, 0, 7, 10, 92, { color: "#7fa8b8" }); k.box(0.5, 30, 0, 84.4, 24, 92.6, { color: "#5f9ac0", foot: 1 }); for (const [h, z, l] of [[104, -20, 15], [90, 24, 11], [72, -8, 9], [116, 26, 8], [14, 18, 9]] as const) disc(k, 42.8, h, z, l, { color: "#3a4644" }, 14, 0.8);
   k.put(-400, 0, -150); k.round(0, 0, 0, [[40, 0], [58, 18], [62, 36], [46, 62], [16, 78], [10, 108]], 14, { color: "#efe4ea", foot: 1 }, { smooth: false });
   // The lamp above the table: enamel outside, light inside.
-  k.put(KITCHEN_LAMP.x, KITCHEN_LAMP.y, KITCHEN_LAMP.z); k.round(0, 0, 0, [[46, 0], [42, 9], [26, 24], [10, 32], [7, 40], [0, 41]], 20, { color: "#2f7f6a", foot: 1 }); k.round(0, 0.5, 0, [[0, 14], [30, 12], [45, 0]], 20, { color: "#ffd98a", glow: 1.4, foot: 1 }); k.ball(0, 4, 0, 11, { color: "#fff2c0", glow: 3 }, 1, 1); k.beam([0, 40, 0], [0, 260, 0], 1.6, { color: INK });
+  if (!software) { k.put(KITCHEN_LAMP.x, KITCHEN_LAMP.y, KITCHEN_LAMP.z); k.round(0, 0, 0, [[46, 0], [42, 9], [26, 24], [10, 32], [7, 40], [0, 41]], 20, { color: "#2f7f6a", foot: 1 }); k.round(0, 0.5, 0, [[0, 14], [30, 12], [45, 0]], 20, { color: "#ffd98a", glow: 1.4, foot: 1 }); k.ball(0, 4, 0, 11, { color: "#fff2c0", glow: 3 }, 1, 1); k.beam([0, 40, 0], [0, 260, 0], 1.6, { color: INK }); }
   // Whatever stands on the table comes out of the steam: hidden at its foot, clear at its top.
   y.extra.push(pale(k, (x, h, z) => (Math.hypot(x - KITCHEN_LAMP.x, z - KITCHEN_LAMP.z) < 50 && h > 105 ? 0.12 + Math.max(0, h - 150) * 0.008 : 0.4 + 0.5 * Math.max(0, 1 - Math.max(0, h - 8) / 62) ** 1.4 + Math.min(0.16, Math.max(0, h - 120) * 0.0018)))); if (!software) y.extra.push(lampGlow());
 }
@@ -156,7 +156,7 @@ function pan(y: Yard, t: Track): void {
   const soup = new Kit(y.light, true); soup.grain = SOUP;
   const way = (i: number): number => R * 0.97 * (1 - i / 46); soup.put(0, 0, 0); soup.round(0, 0, 0, [[R - 0.3, 0], [R * 0.8, 0.12], [R * 0.55, 0.05], [R * 0.3, 0.14], [0, 0.1]], 40, (j, i) => ({ color: ["#4f842c", "#5a9030", "#659a36", "#70a43c"][(j + ((i >> 2) % 2)) % 4], glow: 0.08, foot: 1 }));
   if (software) for (let i = 0; i < 42; i++) for (const o of [0, Math.PI]) { const a = i * 0.2 + o, b = a + 0.2, r = way(i), q = way(i + 1), w = 1.1 + Math.sin(i * 0.8) * 0.6, v = 1.1 + Math.sin((i + 1) * 0.8) * 0.6, p = (g: number, l: number): V3 => [Math.cos(g) * l, 0.22, Math.sin(g) * l]; soup.quad(p(b, q - v), p(a, r - w), p(a, r + w), p(b, q + v), { color: "#e8e0b8", glow: 0.12 }); }
-  const m = soup.whole(false); potted(m.material as THREE.Material, R); m.position.set(PAN.x, PAN.soup, PAN.z); y.extra.push(m); y.moving.push((time) => { m.rotation.y = -time * 0.045; });
+  const m = soup.whole(false); potted(m.material as THREE.Material, R); if (!software) m.renderOrder = 1; m.position.set(PAN.x, PAN.soup, PAN.z); y.extra.push(m); y.moving.push((time) => { m.rotation.y = -time * 0.045; });
 
   // What is in it: peas as large as cars, carrots, one sausage. All of it stays away from the ladle and the crust.
   const open = (x: number, z: number, r: number) => fromPan(x, z) + r < R - 2 && y.free(x, z) > r + 2.5, rnd = y.rnd; let left = 30;

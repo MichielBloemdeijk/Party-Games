@@ -26,7 +26,7 @@ vec3 soupAt(vec2 p, float e, float t, float cream) {
   float near_ = 1. - smoothstep(.12, .9, e); vec2 flow = vec2(t * .12, t * .07); float L = max(3., log2(e * 3. + .001));
   // Read with a blur: soup is smooth, and every sharp grain in it looks like grass.
   float a = textureLod(noise, (p + flow) * .0065, L).r, b = textureLod(noise, (p - flow) * .013 + a * .25, L).g, k = textureLod(noise, (p + flow) * .0058 + b * .12, L).b, w = smoothstep(.38, .62, a * .5 + b * .5);
-  vec3 c = mix(vec3(.075, .135, .004), vec3(.235, .31, .014), w); float line = abs(k - .5) + .02 * (1. - smoothstep(.45, .56, b)); c = mix(c, vec3(.56, .55, .23), max(smoothstep(.02, .004, line) * .7, cream));
+  vec3 c = mix(vec3(.1, .175, .006), vec3(.29, .385, .02), w); float line = abs(k - .5) + .02 * (1. - smoothstep(.45, .56, b)); c = mix(c, vec3(.62, .6, .26), max(smoothstep(.02, .004, line) * .7, cream));
   vec2 q = p * .034 + flow * .05; float h = textureLod(noise, q, L).r; soupN = vec3((h - textureLod(noise, q + vec2(.03, 0.), L).r) * 1.6, 1., (h - textureLod(noise, q + vec2(0., .03), L).r) * 1.6);
   // Peas, half under.
   vec2 u = p / 7.5, i = floor(u); float has = step(.6, hs(i)), r = .75 + .55 * hs(i + 4.); vec2 d = (u - i - .5 - (vec2(hs(i + 1.), hs(i + 2.)) - .5) * .6) * 7.5; float l = length(d) / r;
@@ -44,14 +44,15 @@ export function flooded(land: THREE.Mesh[]): THREE.Mesh[] {
   if (software) return land;
   flood ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.55 }), { key: "soupstreets", uniforms: { noise: noiseUniform, time: clock }, head: `${WORLD}\nuniform sampler2D noise; uniform float time;${STEAM}${SOUPY}`, vertex: WORLD_AT,
     color: "diffuseColor.rgb = soupAt(vAt.xz, fwidth(vAt.x) + fwidth(vAt.z), time, 0.);", end: SKIN }));
-  for (const m of land) m.material = flood; return land;
+  // Drawn after all that stands in front of it, so that nobody pays for soup below the road.
+  for (const m of land) { m.material = flood; m.renderOrder = 1; } return land;
 }
 
 /** The soup in the pan, with cream that somebody stirred in. Its mesh turns, so it counts from its own middle. */
 export function potted(m: THREE.Material, r: number): void {
   patch(m, { key: "peasoup2", uniforms: { noise: noiseUniform, time: clock }, head: `${WORLD}\nvarying vec3 vPot; uniform float time;${STEAM}${SOUPY}`, vertex: `${WORLD_AT} vPot = transformed;`,
-    color: `float far = length(vPot.xz), turn = atan(vPot.z, vPot.x), wob = textureLod(noise, vPot.xz * .012, 3.).r - .5, arm = fract((turn * 2. + far * .16 + wob * 3.) / 6.2832); float thin = .012 + .034 * textureLod(noise, vPot.xz * .014 + .3, 3.).g;
-      diffuseColor.rgb = soupAt(vPot.xz, fwidth(vPot.x) + fwidth(vPot.z), time, smoothstep(thin, thin * .45, abs(arm - .5)) * smoothstep(${f(r)}, ${f(r * 0.8)}, far) * .85);`, end: SKIN });
+    color: `float far = length(vPot.xz), turn = atan(vPot.z, vPot.x), wob = textureLod(noise, vPot.xz * .012, 3.).r - .5, arm = fract((turn * 2. + far * .16 + wob * 3.) / 6.2832); float thin = .03 + .055 * textureLod(noise, vPot.xz * .014 + .3, 3.).g;
+      diffuseColor.rgb = soupAt(vPot.xz, fwidth(vPot.x) + fwidth(vPot.z), time, smoothstep(thin, thin * .55, abs(arm - .5)) * smoothstep(${f(r)}, ${f(r * 0.8)}, far) * .85);`, end: SKIN });
 }
 
 // ---------------------------------------------------------------- the road
@@ -127,7 +128,7 @@ let food: THREE.Material | undefined;
 const foodMaterial = (): THREE.Material => (food ??= patch(solid({ roughness: 0.6, side: THREE.DoubleSide }), { key: "soupfood", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec4 dish;", head: `${WORLD}\nvarying vec4 vDish; uniform sampler2D noise; uniform float time; vec4 nz(vec2 p) { return texture2D(noise, p); } float gloss_ = 0., blur_ = .4; vec3 own_ = vec3(0.);${STEAM}`, vertex: `${WORLD_AT} vDish = dish;`,
   color: `float s = vDish.y, v = vDish.z; vec3 k; vec4 a = nz(vec2(s * .04, v * 1.)), b = nz(vec2(s * .17, v * 3.));
     if (vDish.x < .5) { // Smoked sausage: a tight skin with small folds, fat that shows through, and burnt stripes of the pan.
-      k = mix(vec3(.26, .05, .022), vec3(.42, .105, .04), smoothstep(.3, .7, a.r * .6 + b.g * .4)); k = mix(k, vec3(.55, .25, .13), smoothstep(.66, .74, nz(vec2(s * .33, v * 6.)).g) * .55); float band = abs(fract((s + v * 2.) / 4.6) - .5) * 4.6; k *= 1. - .62 * smoothstep(.5, .25, band) * smoothstep(.3, .5, a.g + .12); k *= .85 + .3 * nz(vec2(s * .9, v * 2.)).b; if (vDish.w > .5) k = vec3(.5, .4, .24) * (.6 + .6 * step(.5, fract(v * 14. + s * 3.))); gloss_ = .75; blur_ = .35; own_ = k * vec3(.16, .1, .07);
+      k = mix(vec3(.26, .05, .022), vec3(.42, .105, .04), smoothstep(.3, .7, a.r * .6 + b.g * .4)); k = mix(k, vec3(.55, .25, .13), smoothstep(.6, .78, nz(vec2(s * .33, v * 6.)).g) * .3); float band = abs(fract((s + v * 2.) / 4.6) - .5) * 4.6; k *= 1. - .62 * smoothstep(.5, .25, band) * smoothstep(.3, .5, a.g + .12); k *= .85 + .3 * nz(vec2(s * .9, v * 2.)).b; if (vDish.w > .5) k = vec3(.5, .4, .24) * (.6 + .6 * step(.5, fract(v * 14. + s * 3.))); gloss_ = .75; blur_ = .35; own_ = k * vec3(.16, .1, .07);
     } else if (vDish.x < 1.5) { // Copper on the outside, steel inside, or steel all over.
       vec3 steel = vec3(.23, .25, .24), copper = vec3(.5, .17, .065); k = mix(steel, copper, vDish.w) * (.85 + .3 * nz(vec2(s * .02, v * 9.)).r); gloss_ = 1.; blur_ = .16; own_ = k * .08;
     } else if (vDish.x < 2.5) { // Soup that falls: folds that slide down.
@@ -173,7 +174,7 @@ export function feast(y: Yard, peas: readonly [number, number, number][], street
     const fill = 0.86; p.sheet(Array.from({ length: 2 }, (_, i) => Array.from({ length: 21 }, (_q, j): V3 => { const b = (j / 20) * 6.2832; return i ? at(mid[0] + Math.cos(b) * r[0] * fill, mid[1] + Math.sin(b) * r[1] * fill * c + 0.4 * n, mid[2] + Math.sin(b) * r[1] * fill * n - 0.4) : at(mid[0], mid[1], mid[2] - 0.3); })), (i, j) => [2, i * 3, j / 20, 0]); };
   { // A copper ladle comes out of the steam over the road and pours beside it, into the streets.
     const p = new Plate(), at = from(LADLE), floor = street - y.at(LADLE, 0).y; bowl(p, at, [0, -21, 14.5], [8.2, 8.2], 7, -0.3, 1);
-    p.bar(curve([at(0, -28.6, 17), at(-1, -26, 20), at(-3, -14, 23.5), at(-8, 6, 28), at(-16, 40, 37)], 18), (t) => 1.7 - t * 0.2, 9, (s, v) => [1, s, v, 1], 0.45);
+    p.bar(curve([at(0, -28.9, 15.5), at(0, -28.4, 24), at(-0.5, -24.5, 35), at(-1.5, -17, 49), at(-2, -9, 62)], 18), (t) => 1.5 + t * 0.7, 9, (s, v) => [1, s, v, 1], 0.45);
     p.bar(curve([at(0, -16.5, 12.6), at(0, -14.2, 11.6), at(0, -13.8, 7), at(0, -13.8, floor + 2), at(0, -13.8, floor - 0.4)], 18), (t) => (t < 0.12 ? 3.2 : 2.3 + 1.5 * Math.max(0, t - 0.82) * 6), 14, (s, v) => [2, s, v, 0], 0.62); out.push(p.mesh());
   }
   { // A steel spoon hangs over the road and drips from its tip.
