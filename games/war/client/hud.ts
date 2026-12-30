@@ -141,7 +141,7 @@ export class WarHud {
     const turn = settled ? finishedTurn(seen) : war;
 
     /** What you do this turn, as a sentence. */
-    const going = (i: number) => `${c.state.planets[i].owner === side ? c.cradled(i) ? "You stay on" : "You defend" : c.state.planets[i].owner >= 0 ? "You attack" : "You go to"} ${planetName(i)}`;
+    const going = (i: number) => n.mine.plan === "dayoff" ? "Your day off" : `${c.state.planets[i].owner === side ? c.cradled(i) ? "You stay on" : "You defend" : c.state.planets[i].owner >= 0 ? "You attack" : "You go to"} ${planetName(i)}`;
     const danger_ = choosing && !front ? dangers(c, side) : new Map<number, number[]>(), at = (i: number) => (choosing ? c.state.sides[side].orders : S?.fleets ?? []).filter((to) => to === i).length;
 
     // ---- what is going on
@@ -375,13 +375,13 @@ export class WarHud {
           out.push(el("div", { className: "powers" }, power, o.kind === "unknown" ? force("Defence", "?", "Nobody knows", "#7d8bc4") : o.kind === "free" ? force("Defence", "0", "Nobody lives here", "#7d8bc4") : force(taken ? el("span", {}, "Defence", el("i", {}, ` of ${foe}`)) : "Defence", String(o.defence.n), made(o.defence) || "Nothing", taken ? n.colors[p.owner] : "#ff9d5c")),
             say("You also get 1 Power for everybody you beat.", ...(o.kind === "unknown" ? [] : [el("b", { className: "goal" }, icon("target"), takes(o))]), ...(taken && !war.sides[p.owner].away ? [el("small", {}, `Harder if ${foe} ${many(p.owner) ? "are" : "is"} there and ${many(p.owner) ? "do" : "does"} better.`)] : [])));
         }
-        if (n.mine.plan === "dayoff") out.push(say(el("b", {}, "Day Off."), " You count as not being here. Only your guards do."));
+        if (n.mine.plan === "dayoff") out.push(say(el("b", {}, "Day Off."), eco ? " Only your guards defend." : " You sit out each fight."));
       } else if ((choosing && !can) || p.dark) out.push(say(p.dark ? "Closed this turn, because everybody just fought here." : c.cradled(i) ? "Safe in the first chapter." : taken && war.sides[p.owner].safe ? `${verb(p.owner, "is", "are")} away, so nobody can attack this.` : p.shield ? "Defended last turn, so nobody can attack it now." : "Too far away. You can go to planets next to yours."));
       if (taken && side >= 0 && c.allied(side, p.owner)) out.push(el("p", { className: "bad" }, `You promised not to attack ${foe}. Breaking that costs ${R.star.traitor} stars.`));
       if (taken && side >= 0 && c.partners(side).includes(p.owner)) out.push(el("p", { className: "bad" }, `An attack ends your trade route with ${foe}.`));
 
       // ---- what to do about it: one yellow button, and after that only small things
-      if (can && !here) out.push(b([icon(own ? "shield" : taken ? "swords" : "target"), `${own ? (safe ? "Stay here" : "Stay and defend") : taken && !peace ? "Attack" : "Go here"}${n.mine.planet >= 0 ? " instead" : ""}`, ...big()], () => {
+      if (can && !here) out.push(b([icon(n.mine.plan === "dayoff" ? "target" : own ? "shield" : taken ? "swords" : "target"), `${n.mine.plan === "dayoff" ? "Pick this planet" : own ? (safe ? "Stay here" : "Stay and defend") : taken && !peace ? "Attack" : "Go here"}${n.mine.planet >= 0 ? " instead" : ""}`, ...big()], () => {
         const from = n.mine.planet;
         this.does.send({ k: "choose", planet: i }); tone("choose"); this.next = !eco;
         // The fleets that went along before come along now too.
