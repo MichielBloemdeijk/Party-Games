@@ -9,6 +9,7 @@ import { TREE } from "../../tracks/jungle.ts";
 import { drift, floorOf, Leaves, verge } from "./green.ts";
 import { Kit, kitMaterial, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
+import { oldRoad } from "./oldroad.ts";
 import { paper, plain, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
@@ -137,10 +138,10 @@ function greatTree(y: Yard, green: Leaves, high: (x: number, z: number) => numbe
   for (const [a, h] of [[0.4, 20], [2.4, 26], [4.5, 21]] as const) { k.put(TREE.x, base, TREE.y, a); k.box(13.4, h, 0, 8, 0.5, 8.5, { color: "#6a4528" }, { under: true }); k.beam([8, h - 5, 0], [16, h, 0], 0.7, { color: "#6a4528" }); k.box(13.2, h + 0.5, 0, 5, 3.6, 5.6, { color: WOOD }); k.box(13.2, h + 4.1, 0, 7.4, 2.8, 8, { color: "#c9a14a" }, { tip: 0.1, tipX: 0.5 }); for (const e of [-1.4, 1.4]) k.quad([15.75, h + 1.5, e + 0.7], [15.75, h + 1.5, e - 0.7], [15.75, h + 3.1, e - 0.7], [15.75, h + 3.1, e + 0.7], { color: "#ffdc94", glow: 2 }); }
 }
 
-/** Planks and ropes over the gorge, between four posts. */
+/** Planks and ropes over the gorge, between four posts. On Max the road itself has the planks, see oldroad.ts, and the floor of the temple too. */
 function ropeBridge(y: Yard): void {
   const { kit: k, rnd, main } = y, [A, B] = BRIDGE, c = S(), rope: Paint = { color: "#d9b878" }, pole: Paint = { color: "#7a5230" }, L = B - A;
-  for (let s = A, i = 0; s < B - 0.4; s += 0.92, i++) { const w = y.at(s + 0.4, 0), l = y.wall(s, 1) + 0.4 + rnd() * 0.4, h = 0.045; k.put(w.x, w.y, w.z, w.turn); const q: Paint = { color: ["#94754f", "#866843", "#a08259", "#7a5f3f"][Math.floor(rnd() * 4)] }; k.quad([-0.4, h, l], [0.4, h, l], [0.4, h, -l], [-0.4, h, -l], q); k.quad([0.4, h, l], [0.52, h, l], [0.52, h, -l], [0.4, h, -l], { color: "#2e2418" }); if (i % 4 === 0) k.box(0, -0.75, 0, 0.45, 0.6, l * 2 + 0.6, pole, { under: true }); }
+  for (let s = A, i = 0; s < B - 0.4; s += 0.92, i++) { const w = y.at(s + 0.4, 0), l = y.wall(s, 1) + 0.4 + rnd() * 0.4, h = 0.045; k.put(w.x, w.y, w.z, w.turn); const q: Paint = { color: ["#94754f", "#866843", "#a08259", "#7a5f3f"][Math.floor(rnd() * 4)] }; if (software) { k.quad([-0.4, h, l], [0.4, h, l], [0.4, h, -l], [-0.4, h, -l], q); k.quad([0.4, h, l], [0.52, h, l], [0.52, h, -l], [0.4, h, -l], { color: "#2e2418" }); } if (i % 4 === 0) k.box(0, -0.75, 0, 0.45, 0.6, l * 2 + 0.6, pole, { under: true }); }
   for (const side of [-1, 1]) {
     const at = (s: number, up: number): V3 => { const q = y.at(s, side * (y.wall(s, side) + 0.35)); return [q.x, q.y + up, q.z]; }, join = (a: V3, b: V3, thick: number, q: Paint) => { k.put(a[0], a[1], a[2]); k.beam([0, 0, 0], [b[0] - a[0], b[1] - a[1], b[2] - a[2]], thick, q); };
     for (let s = A; s < B - 0.5; s += 4.7) { const e = Math.min(B, s + 4.7), sag = (v: number) => 1.55 + 8.2 * (2 * ((v - A) / L) - 1) ** 2; join(at(s, 0), at(s, sag(s)), 0.13, rope); join(at(s, sag(s)), at(e, sag(e)), 0.26, rope); join(at(s, 1.1), at(e, 1.1), 0.16, rope); join(at(s, 0.5), at(e, 0.5), 0.12, rope); join(at(s, 0.5), at(e, 1.1), 0.08, rope); }
@@ -157,7 +158,7 @@ function temple(y: Yard): void {
   // Inside: blocks, a band of signs that glow, pillars with fires, and a floor of large stones.
   const line = (s: number): [number, number][] => { const r = half(s, 1), l = -half(s, -1); return [[r, -0.8], [r, 2], [r, 3.6], [r, 4.2], [r, 6.6], [r - 2, HIGH], [l + 2, HIGH], [l, 6.6], [l, 4.2], [l, 3.6], [l, 2], [l, -0.8]]; };
   sweep(k, main, A, B, 3.4, line, (i, j) => (j === 2 || j === 8 ? { color: i % 3 ? RUNE : "#1f6a5a", glow: i % 3 ? 1.5 : 0.1, foot: 1 } : { color: ["#4d4f4c", "#474946", "#535552", "#424441"][(i * 3 + j * 5) % 4], foot: 1 }));
-  for (let s = A + 1, n = 0; s < B - 26; s += 3.4, n++) for (let i = 0; i < 4; i++) { const e = 1.7, f = (v: number, u: number) => { const h = main.half[nearest(main, v)] - 0.6, q = y.at(v, (u / 4) * 2 * h - h, 0.04); return [q.x, q.y, q.z] as V3; }, a = f(s, i), o = (v: V3): V3 => [v[0] - a[0], v[1] - a[1], v[2] - a[2]]; if (Math.abs(s - y.t.pads[0].s) < 6) continue; k.put(a[0], a[1], a[2]); k.quad(o(f(s, i + 0.97)), o(f(s + e * 1.94, i + 0.97)), o(f(s + e * 1.94, i + 0.02)), o(f(s, i + 0.02)), { color: ["#62635d", "#585953", "#6a6b64", "#5d5e58"][(i * 7 + n * 5) % 4] }); }
+  if (software) for (let s = A + 1, n = 0; s < B - 26; s += 3.4, n++) for (let i = 0; i < 4; i++) { const e = 1.7, f = (v: number, u: number) => { const h = main.half[nearest(main, v)] - 0.6, q = y.at(v, (u / 4) * 2 * h - h, 0.04); return [q.x, q.y, q.z] as V3; }, a = f(s, i), o = (v: V3): V3 => [v[0] - a[0], v[1] - a[1], v[2] - a[2]]; if (Math.abs(s - y.t.pads[0].s) < 6) continue; k.put(a[0], a[1], a[2]); k.quad(o(f(s, i + 0.97)), o(f(s + e * 1.94, i + 0.97)), o(f(s + e * 1.94, i + 0.02)), o(f(s, i + 0.02)), { color: ["#62635d", "#585953", "#6a6b64", "#5d5e58"][(i * 7 + n * 5) % 4] }); }
   for (let s = A + 9, i = 0; s < B - 4; s += 11, i++) for (const side of [-1, 1]) { const q = y.at(s, side * (half(s, side) - 0.35)); k.put(q.x, q.y, q.z, q.turn); k.box(0, -0.4, 0, 1.7, 7.2, 1.3, { color: STONE[(i + 1) % 4] }); k.box(0, 6.6, -side * 0.5, 2.1, 0.8, 2.4, { color: STONE[2] }, { under: true }); k.box(0, 3, -side * 0.85, 0.7, 0.35, 0.7, { color: "#5a4a34" }, { under: true }); flame(y, 0, 3.3, -side * 0.9, 0.9, q.y); if (i % 2) for (const e of [-0.42, 0.42]) k.box(e, 5.2, -side * 0.68, 0.36, 0.5, 0.1, { color: RUNE, glow: 2.6 }); }
   for (let s = A + 4; s < B; s += 11) { const q = y.at(s, 0, 6); y.light.add(q.x, q.y, q.z, "#ffbe7a", 0.55, 16); }
   // Traps from long ago, that only still swing for show: high above your head.
@@ -213,6 +214,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (const [s, side, cell] of [[60, -1, J.map], [235, -1, J.feed], [352, 1, J.vine], [470, -1, c.juice], [700, 1, J.feed], [860, 1, J.map], [1040, 1, J.elephant], [1430, 1, J.gifts], [1530, -1, J.vine], [1690, 1, J.bananas], [1800, -1, P[8]], [1985, -1, J.curse]] as const) y.sign(s, side, cell, { w: 7, up: 1.6, off: 3, glow: 0.3, pole: "#6a4528" });
   yield; y.way(1, J.gate, { color: "#c8ff5a", at: 20, high: 5, glow: 1.1 });
 
+  if (!software) { const p = y.t.paths[1]; let mid = 0, least = Infinity; for (let i = 0; i < p.n; i++) { const d = Math.hypot(p.x[i] - TREE.x, p.y[i] - TREE.y); if (d < least) { least = d; mid = i * p.step; } } y.extra.push(oldRoad(y, mid)); }
   yield; greatTree(y, green, high); yield; ropeBridge(y); yield; k.soft = 0.35; temple(y); k.soft = 0;
 
   // Old towers, and a stone monkey as high as a church, who shows the way at the end of the first straight.
