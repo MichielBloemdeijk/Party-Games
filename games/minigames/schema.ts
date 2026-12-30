@@ -25,6 +25,7 @@ export const Player = schema({
   score: t.float32().default(0),
   hold: t.string().default(""), // what or who you are holding on to
   place: t.uint8().default(0), // after the finish: 1 is the winner
+  tray: t.uint8().default(0), // completed mugs in Cheers
 }, "MiniPlayer");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "stun", "pace", "tag", "meter", "dashCd", "alive", "ghost"] as const;
