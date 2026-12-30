@@ -201,6 +201,23 @@ describe("the car", () => {
       expect(c.heard.map((h) => h.k), `at ${v}`).not.toContain("fall"); expect(c.p.air, `at ${v}`).toBe(0); expect(c.p.s, `at ${v}`).toBeGreaterThan(j.s + j.hole);
     }
   });
+  test("every real leap ends in one landing that pays the trick, also when the car comes down softly", () => {
+    const missed: string[] = [];
+    for (const level of ["funfair", "canyon", "deep", "popup", "jungle"] as const) for (const [n, jump] of trackOf(TRACKS[level]).jumps.entries()) for (const v of [24, 30, 38, 46, 56]) {
+      if (jump.path) continue;
+      const c = car(level, jump.s - 20, 0, v);
+      let high = 0, air = 0;
+      for (let t = 0; t < 4 && !(c.p.air === 0 && (air > 0.4 || c.heard.some((h) => h.k === "land"))); t += DT) {
+        stepCar(c.p, { ...GAS, help: true, drift: c.p.air > 0.1 }, c.road, DT, (h) => c.heard.push(h));
+        air = Math.max(air, c.p.air); if (c.p.air) high = Math.max(high, c.p.z - heightAt(c.track.paths[0], c.p.s, c.p.lat));
+      }
+      // Only the leaps that are clearly one: long in the air, well above the road, and not into the hole.
+      if (air <= 0.4 || high < 1 || c.heard.some((h) => h.k === "fall")) continue;
+      const heard = c.heard.map((h) => h.k), lands = heard.filter((k) => k === "land").length;
+      if (lands !== 1 || heard.filter((k) => k === "trick").length !== 1 || c.p.kick < c.R.kick2 - DT * 2) missed.push(`${level} leap ${n} at ${v}: ${heard.join()} air ${air.toFixed(2)} kick ${c.p.kick.toFixed(2)}`);
+    }
+    expect(missed).toEqual([]);
+  });
 });
 
 describe("the race", () => {

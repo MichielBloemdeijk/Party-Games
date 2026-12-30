@@ -241,7 +241,9 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   // ---- up and down
   const now = groundAt(q, p.s, p.lat), height = now === "drop" ? -1e3 : heightAt(q, p.s, p.lat), fall = p.z + p.vz * dt - (R.gravity * dt * dt) / 2;
   if (height >= fall - (flying ? 0 : 0.045)) {
-    if (flying && p.air > 0.12) {
+    // A car that came down softly ends a step just above the road, and is then no longer "flying" in the next one. After a
+    // long time in the air, or after a trick, that is a landing all the same. A short hop over a bump stays nothing.
+    if (p.air > 0.12 && (flying || p.trick || p.air > 0.4)) {
       happened?.({ k: "land", p: clamp(-p.vz / 14, 0, 1) });
       if (p.trick) { p.kick = Math.max(p.kick, R.kick2); charge(p, R, R.charge1 * C.charge); }
     }
