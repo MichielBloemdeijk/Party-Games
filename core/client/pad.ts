@@ -162,7 +162,8 @@ export function menuHasPad(): void { menu = true; }
 /** The same, and the sticks are for the menu too: a game under it gets none, or it would walk while you scroll. */
 export function menuHasSticks(): void { menu = sticks = true; }
 let sticks = false, before = false;
-const lent = (): boolean => sticks || before;
+/** The sticks are for a menu now. For what reads the controller itself. */
+export const lent = (): boolean => sticks || before;
 /** The browser can't shake a Switch 2 Pro Controller, but pad-usb.ts can. */
 export const cable: { buzz: (() => void) | null } = { buzz: null };
 /** Shakes the controller, when somebody plays with one. */

@@ -7,6 +7,9 @@ import { colorOf } from "./character.ts";
 import { el, setText } from "./dom.ts";
 import { buzz } from "./feel.ts";
 import * as sound from "./law-sounds.ts";
+import { hint, hintsNow, padOn } from "./pad.ts";
+import { openPane } from "./records.ts";
+import { steer } from "./steer.ts";
 import { Tattletale } from "./tattletale.ts";
 import "./laws.css";
 
@@ -315,6 +318,14 @@ class Judge {
       else return;
       e.preventDefault(); e.stopImmediatePropagation();
     }, true);
+    // With a controller: Select, and then the buttons on the panel. The keyboard keeps its own keys.
+    addEventListener("pad-practise", (e) => { if (e.defaultPrevented || !this.open.checkVisibility()) return; e.preventDefault(); this.toggle(); });
+    const { classList } = document.body, close = () => this.toggle(false);
+    steer({
+      root: () => null, back: close, minus: close,
+      pad: () => (this.panel.hidden || classList.contains("in-menu") || classList.contains("console") || openPane() ? null : this.panel),
+      first: () => this.panel.querySelector<HTMLElement>("button:not(:disabled)"),
+    });
   }
   private toggle(on = this.panel.hidden === true): void { this.panel.hidden = !on; }
   private pick(id: string): void { this.toggle(false); this.point(id); }
@@ -324,14 +335,14 @@ class Judge {
     this.ids = !live || !here ? [] : [...state.players].filter(([id, p]) => id !== me && !p.bot && p.inGame && (!news.judge || mine || id === news.judge)).map(([id]) => id);
     this.open.hidden = !this.ids.length;
     if (!this.ids.length) this.panel.hidden = true;
-    const key = [this.ids.join(), mine, news.judge, now < this.wait, ...this.ids.map((id) => now < (this.again.get(id) ?? 0))].join();
+    const key = [hintsNow(), this.ids.join(), mine, news.judge, now < this.wait, ...this.ids.map((id) => now < (this.again.get(id) ?? 0))].join();
     if (key === this.key) return;
     this.key = key;
     this.open.disabled = now < this.wait;
-    this.open.replaceChildren(el("b", {}, news.judge && !mine ? "The judge laughed!" : "Who laughed?"), el("small", { className: "key" }, "J"));
+    this.open.replaceChildren(el("b", {}, news.judge && !mine ? "The judge laughed!" : "Who laughed?"), el("small", { className: "key" }, padOn() ? hint("Esc") : "J"));
     this.panel.replaceChildren(el("h2", {}, mine ? "Who made a sound?" : news.judge ? "Did the judge make a sound?" : "Who made a sound?"), el("p", {}, mine ? "You are the judge." : "It counts when two people point at the same person."),
-      el("div", {}, ...this.ids.map((id, i) => { const p = state.players.get(id)!, b = el("button", { disabled: now < this.wait || now < (this.again.get(id) ?? 0), onclick: () => this.pick(id) }, el("i"), el("span", {}, p.name), el("small", { className: "key" }, "1234567890-="[i] ?? "")); (b.firstChild as HTMLElement).style.background = colorOf(p); return b; })),
-      el("button", { className: "nobody", onclick: () => this.toggle(false) }, "Nobody"));
+      el("div", {}, ...this.ids.map((id, i) => { const p = state.players.get(id)!, b = el("button", { disabled: now < this.wait || now < (this.again.get(id) ?? 0), onclick: () => this.pick(id) }, el("i"), el("span", {}, p.name), ...(padOn() ? [] : [el("small", { className: "key" }, "1234567890-="[i] ?? "")])); (b.firstChild as HTMLElement).style.background = colorOf(p); return b; })),
+      el("button", { className: "nobody close", onclick: () => this.toggle(false) }, "Nobody"));
   }
 }
 

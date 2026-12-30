@@ -1,4 +1,4 @@
-import { aimStick, buttonName, findPad, hint, menuButtons, padKeys, padList, padOn } from "../../../core/client/pad.ts";
+import { aimStick, buttonName, findPad, hint, lent, menuButtons, padKeys, padList, padOn } from "../../../core/client/pad.ts";
 
 /** A controller, with the buttons counted by place: 0 is the lowest of the four. The left stick walks and the right one aims. */
 padKeys("breach", [["Dig, fight, place", "MouseLeft", 7], ["Bow, stop building", "MouseRight", 6], ["Dash, ride", "Space", 0, 4], ["Bomb", "KeyQ", 5], ["Forge and build", "KeyE", 3], ["Zoom", "KeyZ", 11]]);
@@ -30,7 +30,7 @@ export class Choosing {
   get yes(): string { const pad = findPad(); return pad ? buttonName(menuButtons(pad)[0]) : ""; }
   stop(): void { this.was = null; }
   look(): { yes: boolean; back: boolean; /** One of the buttons for this key went down. */ key(code: string): boolean; /** To the next one, or the one before. */ step: -1 | 0 | 1 } | null {
-    const pad = padOn() && document.hasFocus() ? findPad() : null;
+    const pad = padOn() && !lent() && document.hasFocus() ? findPad() : null;
     if (!pad) { this.was = null; return null; }
     // A button that was already down when this came does not count.
     const { buttons: b, x, y } = pad, was = this.was ?? b, hit = (i: number) => b[i] && !was[i], [ok, no] = menuButtons(pad), now = performance.now();

@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
-import { A, B, drawn, PLUS, press, pretendPad } from "../scripts/pretend-pad.ts";
+import { A, B, drawn, heard, PLUS, press, pretendPad } from "../scripts/pretend-pad.ts";
 import { openSite, testBrowser, visit } from "../scripts/site.ts";
 
 // Every window that is longer than the screen scrolls with the sticks, and a controller always comes back to where it was.
@@ -90,5 +90,35 @@ test.skipIf(!browser).each([[780, 390], [1280, 720]])("the achievements, the set
   await page.locator("#menu .pause button").last().evaluate((e: HTMLElement) => e.focus()); await press(page, B); await menu.waitFor({ state: "hidden" });
   await press(page, PLUS); await expect.poll(() => chosen(page)).toBe("Resume");
   expect(await page.locator("#menu .pause").evaluate((e) => e.querySelector(".big")!.getBoundingClientRect().top - e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+/** A silent movie in a round, with a judge who plays with a controller. */
+const FILM = `<!DOCTYPE html><link rel="stylesheet" href="/core/client/style.css"><canvas id="game"></canvas>
+  <script type="module">
+    import { LawScreen } from "/core/client/laws.ts"; import { aimStick, padKeys, stick } from "/core/client/pad.ts";
+    padKeys("test", [["Jump", "Space", 0, 1]]);
+    const who = (name) => ({ name, color: 1, team: 0, bot: false, inGame: true, alive: true, kos: 0, falls: 0 }), state = { phase: "playing", timer: 60, players: new Map([["me", who("Me")], ["ann", who("Ann")], ["bob", who("Bob")]]) };
+    let news; const pointed = [], room = { state, onMessage: (_, f) => { news = f; }, send: (_, m) => { if (m.point) pointed.push(m.point); } }, screen = new LawScreen(room, "me", ["silent"]);
+    news({ news: { written: [], judge: "me", leader: "", chains: [], ill: "" } });
+    const loop = () => { requestAnimationFrame(loop); screen.look({}, () => null); }; loop();
+    Object.assign(window, { pointed, state, sticks: () => [stick(), aimStick()] });
+  </script>`;
+
+test.skipIf(!browser)("the judge of a silent movie points with a controller", { timeout: 60_000 }, async () => {
+  const page = await (await device()).newPage(), errors: string[] = [], SELECT = 8, RIGHT = 15; page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/film-test", (r) => r.fulfill({ contentType: "text/html", body: FILM })); await page.goto(`${site.url}/film-test`); await page.waitForFunction(() => "pointed" in window);
+  const sign = page.locator("#judge .key"), panel = page.locator("#judge-panel"), pointed = () => page.evaluate(() => (window as any).pointed), sticks = () => page.evaluate(() => (window as any).sticks());
+  await expect.poll(() => sign.textContent()).toBe("J"); await press(page, DOWN); await drawn(page); expect(await sign.textContent()).not.toBe("J");
+  // Select opens it and closes it, and so does the button for back.
+  for (const shut of [SELECT, B]) { await press(page, SELECT); await expect.poll(() => chosen(page)).toBe("Ann"); await press(page, shut); expect(await panel.isVisible()).toBe(false); }
+  // The game hears nothing while it is open, also not of the button that closes it.
+  await press(page, SELECT); await expect.poll(() => chosen(page)).toBe("Ann"); await heard(page);
+  await lean(page, 1, 0, 0, 0); await drawn(page); expect(await sticks()).toEqual([null, null]); expect(await chosen(page)).toBe("Bob"); await rest(page);
+  await press(page, LEFT); expect(await chosen(page)).toBe("Ann"); await press(page, RIGHT);
+  await press(page, A); expect(await pointed()).toEqual(["bob"]); expect(await panel.isVisible()).toBe(false); expect(await heard(page)).toEqual([]);
+  await press(page, A); expect(await heard(page)).toEqual(["keydown Space", "keyup Space"]);
+  // Without that button Select opens the menu, as always.
+  await page.evaluate(() => { (window as any).state.phase = "results"; }); await drawn(page); await press(page, SELECT); expect(await heard(page)).toEqual(["keydown Escape", "keyup Escape"]);
   expect(errors).toEqual([]);
 });

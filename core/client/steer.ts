@@ -6,7 +6,7 @@ import { asking, buttonName, findPad, menuButtons, menuHasSticks, padOn, pushed 
  * Enter or A presses it, and Escape or B goes back, wherever A and B are on the controller. A mouse or a finger never notices.
  * What is longer than the screen scrolls, see pad-scroll.ts.
  */
-export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** What + does here. Without it, + presses the chosen button. */ plus?(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean; /** A window with arrow keys of its own, so only a controller goes through it. */ pad?(): HTMLElement | null; /** The two buttons on the shoulders of a controller: the group before this one, or the next. */ turn?(d: -1 | 1): void }
+export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** What + does here. Without it, + presses the chosen button. */ plus?(): void; /** What - does here. Without it, nothing. */ minus?(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean; /** A window with arrow keys of its own, so only a controller goes through it. */ pad?(): HTMLElement | null; /** The two buttons on the shoulders of a controller: the group before this one, or the next. */ turn?(d: -1 | 1): void }
 export type { Way };
 
 /** Rows of tabs that somebody can see, the top one first: whatever has the class "pad-tabs" and more than one button. L and R go through the first, ZL and ZR through the second, or through the only one. */
@@ -107,6 +107,7 @@ export function steer(s: Steering): void {
     held = way; scroll.hold(way, b[12] || b[13] || b[14] || b[15] ? ARROW : muchOf(way, x, y), now, dt);
     if (!before.length) return;
     if (hit(9) && s.plus) { s.plus(); return; }
+    if (hit(8) && s.minus) { s.minus(); return; }
     if (hit(ok) || hit(9)) { dispatchEvent(new Event("pad")); const f = document.activeElement as HTMLElement | null, r = rootNow(); if (f && r?.contains(f) && f.matches(OK)) { if (f instanceof HTMLSelectElement) next(f); else f.click?.(); } else if (r) (first(r) ?? s.first?.())?.focus(); }
     if (hit(no)) { if (s.pad?.()) s.pad()!.querySelector<HTMLElement>(".close")?.click(); else s.back(); }
     if (hit(4) || hit(5)) tab(0, hit(4) ? -1 : 1); else if (hit(6) || hit(7)) tab(root && rows(root).length > 1 ? 1 : 0, hit(6) ? -1 : 1);
