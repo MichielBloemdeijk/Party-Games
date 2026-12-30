@@ -174,7 +174,7 @@ Everything happens at the same time and in secret, until the bell. The big butto
    | **Big Mouth** | End in the top third | 4 of everything, or lose 2 of everything | 1 star, or lose half a star |
    | **Grudge** | End above one person | Take 4 from them, 7 from the leader, or give them 4 | Half a star from them, a whole one from the leader, or give them half |
    | **Take Notes** | End better than you usually do | 8 science, otherwise 2 | 1 star, otherwise nothing |
-   | **All In** | Take a planet from somebody, or be there and hold yours when somebody attacks | 1 star, costs 4 energy | 1 star, or lose half a star |
+   | **All In** | Take a planet from somebody, or be there and hold yours when somebody attacks | 1 star, costs 5 energy | 1 star, or lose half a star |
    | **Day Off** | You take and defend no planets yourself. Your guards do | 2 of everything, or 4 in the top half | Half a star, or a whole one in the top half |
 
    Nobody ends below zero stars. The numbers are `plans` and `bets` in `spec.ts`.
@@ -195,7 +195,7 @@ Some turns bring more. On the second and fifth turn of a chapter something happe
 2. Every planet shows its Defence. Come with more Power and it is yours. A tie keeps it.
 
 - **Defence** of a planet by itself is half of the people who play, minus one: 1 with four people, 3 with eight. Is the owner there, and did they beat more people than that? Then that number counts instead. Guards and a fort come on top.
-- **Help** has a limit. Fleets, forts, technologies and leaders together add at most as much as a planet has by itself, never more than 3, and always at least 1.
+- **Help** has a limit. Fleets, forts, technologies and leaders together add at most as much as a planet has by itself, never more than 3, and always at least 1. Whoever comes to take a planet may always bring 2, also with few people.
 - **A big empire** is hard to guard: from the fourth planet on, every one takes 1 Defence off all its planets.
 - **Two attackers:** the one with the most Power gets it. With the same Power it is the side with fewer planets.
 - **A free planet** where nobody lives has no Defence. The one with the most Power who came gets it.

@@ -111,6 +111,8 @@ const trim = (all: Force["parts"], most: number, least = -Infinity): Force["part
 };
 const pair = (a: number, b: number) => a < b ? `${a}-${b}` : `${b}-${a}`;
 
+/** The fleets that can still be sent to a planet: those that stand somewhere else, and those that were called home. */
+export const spare = (fleets: number[], orders: number[], planet: number): number[] => fleets.flatMap((from, i) => { const to = orders[i] ?? from; return to !== planet && (to === from || to < 0) ? [i] : []; });
 /** The war between the games: who owns what, and what a result changes. The state is plain JSON, so a war can wait for days. */
 export class Campaign {
   readonly state: WarState;
@@ -634,9 +636,9 @@ export class Campaign {
     x.orders[fleet] = to;
     return true;
   }
-  /** Sends one more fleet to a planet: one that is home, or else one that stands guard somewhere. */
+  /** Sends one more fleet to a planet: one that is home or on its way there, or else one that stands guard somewhere. */
   escort(side: number, planet: number): boolean {
-    const x = this.state.sides[side], idle = x?.fleets.map((_, i) => i).filter((i) => x.orders[i] === x.fleets[i] && x.fleets[i] !== planet).sort((a, b) => x.fleets[a] - x.fleets[b]);
+    const x = this.state.sides[side], idle = x && spare(x.fleets, x.orders, planet).sort((a, b) => x.orders[a] - x.orders[b]);
     return !!idle?.length && this.fly(side, idle[0], planet);
   }
   /** Every fleet that goes somewhere this turn. */
@@ -796,7 +798,7 @@ export class Campaign {
   /** What a planet has by itself, when `n` people play. */
   private base(n: number): number { return Math.max(0, Math.floor(n / 2) - 1); }
   /** The most that fleets, forts and cards of a side add at one planet. */
-  private most(side: number, n: number): number { return this.limited(n) + Number(this.knows(side, "cannons")); }
+  private most(side: number, n: number, raid = false): number { return Math.max(raid ? this.state.rules.help.raid : 0, this.limited(n)) + Number(this.knows(side, "cannons")); }
   private limited(n: number): number { const { least, most } = this.state.rules.help; return Math.min(most, Math.max(least, this.base(n))); }
   /** The fleets that go to a planet, and what the cards of an attacker do there. All of it, also what is above the limit. */
   private along(side: number, planet: number): Force["parts"] {
@@ -813,7 +815,7 @@ export class Campaign {
   /** What a side has at a planet it wants, before the game. With `beaten`, how many people it beat, it is what it has after it. */
   power(side: number, planet: number, beaten?: number): Force { return this.powerOf(side, planet, this.crowd(), beaten); }
   private powerOf(side: number, planet: number, n: number, beaten?: number): Force {
-    const s = this.state, p = s.planets[planet], help = trim(this.along(side, planet), this.most(side, n));
+    const s = this.state, p = s.planets[planet], help = trim(this.along(side, planet), this.most(side, n, true));
     // For Uncle Fang a monster is as strong as anybody else who lives somewhere. That is no help, so the limit does not count.
     const fang = p.owner < 0 && p.guest === "monster" && s.mood !== "wild" && this.led(side, "fang") ? s.rules.tough.monster : 0;
     if (beaten === undefined) return force([...help, { why: "leader", n: fang }]);
@@ -827,11 +829,11 @@ export class Campaign {
     const { free, each } = s.rules.spread, big = Math.max(0, this.owned(o).length - free) * each;
     const f = force(trim([beaten > base ? { why: "beaten", n: beaten } : { why: "base", n: base }, ...trim(this.walls(planet), this.most(o, n)), { why: "big", n: -big }], Infinity, 0));
     // Nobody can have this much Power, not even with every fleet and card.
-    if (s.mood === "peace") return force([...f.parts, { why: "rule", n: n + this.limited(n) + 1 - f.n }]);
+    if (s.mood === "peace") return force([...f.parts, { why: "rule", n: n + Math.max(s.rules.help.raid, this.limited(n)) + 1 - f.n }]);
     return wild(f);
   }
   /** How many more fleets of a side still count at a planet. */
-  room(side: number, planet: number): number { const own = this.state.planets[planet].owner === side; return Math.max(0, this.most(side, this.crowd()) - (own ? this.walls(planet) : this.along(side, planet)).reduce((a, p) => a + p.n, 0)); }
+  room(side: number, planet: number): number { const own = this.state.planets[planet].owner === side; return Math.max(0, this.most(side, this.crowd(), !own) - (own ? this.walls(planet) : this.along(side, planet)).reduce((a, p) => a + p.n, 0)); }
   /**
    * The same rule in the words of a round sign, that only knows places. Everybody at a planet counts `ahead` places better, and with that somebody has to be among the first `top` to take it.
    * They also have to come before the owner, if they are there. Without a `top` any place is good enough.

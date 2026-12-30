@@ -161,6 +161,17 @@ describe("resources", () => {
       expect([c.state.planets[at].owner, c.state.sides[0].fleets.length]).toEqual([owner, left]);
     }
   });
+  test("a fleet that was called home can go along at once, so two attack together", () => {
+    const c = start(), x = c.state.sides[0], at = c.reach(0).find((i) => c.state.planets[i].owner < 0)!; c.state.planets[at].owner = 1;
+    const post = c.state.planets.findIndex((_, i) => i !== at && c.state.planets[i].owner < 0); c.state.planets[post].owner = 0; x.fleets = [post, -1]; x.orders = [post, -1];
+    expect([c.fly(0, 0, -1), x.orders]).toEqual([true, [-1, -1]]);
+    expect([c.escort(0, at), c.escort(0, at), c.escort(0, at), x.orders]).toEqual([true, true, false, [at, at]]);
+    expect(c.power(0, at).n).toBe(2);
+    // The guard of another planet goes last.
+    x.orders = [post, -1]; c.escort(0, at); expect(x.orders).toEqual([post, at]);
+    // Called back to where it stood, it stays there.
+    x.orders = [-1, at]; expect([c.escort(0, post), x.orders]).toEqual([true, [post, at]]);
+  });
   test("nobody can take more fleets along than they have, or keep more than they can feed", () => {
     const c = Campaign.start(rngFrom(1), [["ann", "abe"], ["bob"]]);
     for (const i of [0, 1]) expect(c.escort(0, c.reach(0)[i])).toBe(true);
