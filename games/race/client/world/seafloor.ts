@@ -10,7 +10,7 @@ const f = (n: number) => n.toFixed(2);
 const ROAD = { stone: 292, glass: 981, city: 1131, planks: 1603, pool: 1856 } as const;
 /** Mosaics in the paving: how far along the lap, and which picture. They keep away from boxes, pads and corners. */
 const FLOORS: [number, number][] = [[440, 0], [526, 1], [612, 2], [812, 3], [1300, 1], [1438, 0], [1548, 2]];
-const LONG = 15, WIDE = 7;
+const LONG = 17, WIDE = 8.4;
 
 let drawn: THREE.CanvasTexture | null = null;
 /** Four pictures next to each other, twice as high as wide: an octopus, a turtle, two fish and a shell. */
@@ -34,7 +34,7 @@ export function seafloor(y: Yard): THREE.Object3D {
     head: `uniform float time; uniform sampler2D floors; vec3 below_ = vec3(0.);
 const vec2 FLOOR[${FLOORS.length}] = vec2[${FLOORS.length}](${FLOORS.map(([s, k]) => `vec2(${f(s)}, ${f(k)})`).join(", ")});
 /** Light that the surface of the sea throws on the ground: wide, soft and slow. */
-float net(vec2 q) { vec2 w = (texture2D(noise, q * .017 + time * .003).rg - .5) * 6.; float a = texture2D(noise, (q + w) * .031 + time * vec2(.007, .004)).r, b = texture2D(noise, (q - w) * .035 - time * vec2(.005, .008)).g, d = max(0., 1. - abs(a - b) * 6.5); return d * d; }
+float net(vec2 q) { vec2 w = (texture2D(noise, q * .017 + time * .003).rg - .5) * 6.; float a = texture2D(noise, (q + w) * .031 + time * vec2(.007, .004)).r, b = texture2D(noise, (q - w) * .035 - time * vec2(.005, .008)).g, d = a - b; return exp(-d * d * 110.); }
 /** Planks along the road, so that they stay calm at speed. */
 vec3 planks(vec2 q, float e, float el, vec3 dark, vec3 pale) { float x = q.y / .46, i = floor(x), u = abs(fract(x) - .5), k = q.x / 6.5 + rnd(vec2(i + 50., 3.)) * 5., j = floor(k), end_ = min(fract(k), 1. - fract(k)) * 6.5, near_ = 1. - smoothstep(.1, .7, e);
   float grain = nz(vec2(q.x * .035 + rnd(vec2(i + 50., 9.)), q.y * .9)).g; vec3 c = mix(dark, pale, clamp(.1 + .5 * rnd(vec2(i + 50., j)) * (.4 + .6 * near_) + .3 * (1. - near_) + .45 * grain, 0., 1.)); c *= 1. - .62 * smoothstep(.43 - el, .49, u) * (1. - smoothstep(.06, .3, el)); c *= 1. - .5 * smoothstep(.07 + e * .5, .02, end_) * near_;
@@ -70,10 +70,10 @@ const PAINT = (L: number) => `
       // Thick glass in a frame of old bronze. Below it the sea goes on: it bends what you see, so that all of it lies nearly straight below.
       vec3 eye = refract(normalize(at - cameraPosition), vec3(0., 1., 0.), .75); vec2 go = vec2(-eye.x, -eye.z) / max(.3, -eye.y), p1 = vec2(S, l) + go * 7., p2 = vec2(S, l) + go * 16.;
       float cell = abs(fract((S - ${f(ROAD.glass)}) / 12.5) - .5) * 12.5, frame = max(smoothstep(5.9 - e, 5.9 + e, cell), max(smoothstep(1.05 + el, 1.05 - el, in_), smoothstep(.2 + el, .2 - el, a)));
-      vec4 v = nz(p2 * .016 + time * .002); below_ = mix(vec3(.004, .085, .15), vec3(.012, .25, .31), smoothstep(.25, .75, v.r)); below_ += vec3(.05, .2, .2) * net(p1 * 1.2 + 40.) * .55;
+      vec4 v = nz(p2 * .016 + time * .002); below_ = mix(vec3(.002, .034, .075), vec3(.006, .115, .165), smoothstep(.25, .75, v.r)); float glow_ = net(p1 * .7 + 40.); below_ += vec3(.012, .08, .09) * glow_;
       // Two whales and a few large fish that take their time.
-      for (int i = 0; i < 5; i++) { float k = float(i), big = i < 2 ? 1. : .36; vec2 pp = i < 2 ? p2 : p1, o = vec2(${f(ROAD.glass + 18)} + k * 27. + 7. * sin(time * .09 + k * 2.), (mod(k, 2.) < .5 ? -1.8 : 2.2) + 1.6 * sin(time * .13 + k * 1.7)), d = (pp - o) / big; d.y += sin(d.x * .3 - time * .8 + k) * .5 * smoothstep(2., -9., d.x);
-        float body = 1. - length(vec2(d.x / 7.5, d.y / (1.9 + d.x * .09))), tail = 1. - max(abs(d.x + 8.2) / 1.5, abs(abs(d.y) - 1.1 - (-7.2 - d.x) * .5) / .9), fin = 1. - max(abs(d.x - 1.2 + abs(d.y) * .6) / 1.2, abs(abs(d.y) - 2.3) / 1.5); below_ *= 1. - .85 * smoothstep(.0, .22, max(body, max(tail, fin))); }
+      for (int i = 0; i < 2; i++) { bool fish = i > 0; float every = fish ? 19. : 44., big = fish ? .5 : 1.25; vec2 pp = fish ? p1 : p2; float k = floor(pp.x / every); vec2 o = vec2((k + .5) * every + (fish ? 3. : 6.) * sin(time * .11 + k * 2.), (rnd(vec2(k, 4.)) - .5) * (fish ? 9. : 4.) + .8 * sin(time * .13 + k * 1.7)), d = (pp - o) / big; d.y += sin(d.x * .3 - time * .8 + k) * .5 * smoothstep(2., -9., d.x);
+        float body = 1. - length(vec2(d.x / 7.5, d.y / (1.9 + d.x * .09))), tail = 1. - max(abs(d.x + 7.4) / 1.6, abs(abs(d.y) - .8 - (-6.6 - d.x) * .6) / 1.1), fin = 1. - max(abs(d.x - 1.2 + abs(d.y) * .6) / 1.2, abs(abs(d.y) - 2.3) / 1.5); below_ += (fish ? vec3(.03, .16, .17) : vec3(.035, .2, .26)) * smoothstep(.0, .5, max(body, max(tail, fin))); }
       // Worn dull where everybody drives, so it grips.
       float dull = clamp(.1 + worn * .5 + .06 * m.b, 0., .6); vec3 frost = vec3(.17, .29, .31) * (.85 + .3 * m.g); c = frost * dull; below_ *= 1. - dull * .75;
       vec3 bronze = mix(vec3(.15, .085, .04), vec3(.07, .13, .105), smoothstep(.42, .66, m.r * .6 + g.g * .4 * near_ + n.b * .2)) * (.85 + .3 * m.b); bronze *= 1. - worn * .35; vec2 st = vec2(abs(fract(S / 1.25) - .5) * 1.25, in_ - .8); bronze *= 1. + .5 * smoothstep(.1 + e, .05, length(st)) * near_;
@@ -82,7 +82,7 @@ const PAINT = (L: number) => `
       // Paving of a city that sank: long rows of slabs, a border of waves, and mosaics. Past the drain it is older, green and half below the sand.
       float old = smoothstep(${f(ROAD.city)}, ${f(ROAD.city + 120)}, S), show = 1. - smoothstep(.12, .85, e), inner = half_ - 1.86, row = floor((l + inner) / inner * 2.5), v = fract((l + inner) / inner * 2.5), x = s / (3.1 + rnd(vec2(row + 20., 5.)) * 1.3) + rnd(vec2(row + 20., 1.)) * 7.;
       vec2 id = vec2(floor(x), row + 20.), d2 = vec2(min(fract(x), 1. - fract(x)) * 3.7, min(v, 1. - v) * inner * .4) + (m.rg - .5) * .14; float gap = min(d2.x, d2.y), r = rnd(id);
-      vec3 pale = mix(vec3(.25, .19, .125), vec3(.165, .2, .125), old), deep_ = mix(vec3(.13, .105, .08), vec3(.065, .115, .085), old); c = mix(deep_, pale, smoothstep(.25, .75, n.r * .6 + m.b * .4)) * (.88 + .24 * mix(.5, g.r, near_)); c *= mix(1., .8 + .4 * r, .25 + .75 * show); c *= row > 1.5 && row < 2.5 ? .9 : 1.;
+      vec3 pale = mix(vec3(.33, .245, .155), vec3(.2, .24, .15), old), deep_ = mix(vec3(.17, .125, .09), vec3(.075, .13, .095), old); c = mix(deep_, pale, smoothstep(.25, .75, n.r * .6 + m.b * .4)) * (.88 + .24 * mix(.5, g.r, near_)); c *= mix(1., .68 + .6 * r, .3 + .7 * show); c *= row > 1.5 && row < 2.5 ? .9 : 1.;
       c = mix(c, mix(vec3(.05, .055, .042), vec3(.025, .06, .035), old), smoothstep(.11 + e * .5, .02, gap) * show * .75); c *= 1. + .16 * smoothstep(.09, .15, gap) * smoothstep(.34, .18, gap) * show;
       // The border: a wave that runs along, in two colours.
       float h = (in_ - .56) / 1.25, wave = h - .5 - .27 * sin(s * 1.75 + sin(s * 1.75) * .6 + h * 1.4), clear_ = 1. - smoothstep(.35, 1.3, e), band = smoothstep(.0, .08, h) * smoothstep(1., .92, h); vec3 two = mix(vec3(.018, .1, .15), vec3(.33, .26, .165), mix(.3, smoothstep(-.06 - e * .4, .06 + e * .4, wave), clear_)); two = mix(two, vec3(.26, .06, .03), smoothstep(.83, .88, h) + smoothstep(.17, .12, h));
@@ -93,8 +93,8 @@ const PAINT = (L: number) => `
         vec3 stone_ = pic.rgb * .62 * (.88 + .24 * mix(.5, rnd(floor(u * many) + fl.x), sharp)) * (1. - .4 * sharp * smoothstep(.14, .05, min(fine.x, fine.y))); c = mix(c, stone_, pic.a * (.86 - .5 * smoothstep(.5, .72, m.g * .5 + n.g * .5) - .2 * old)); } }
       c *= 1. - worn * .55;
       // Sand from the verge, in tongues that never reach the line where everybody drives.
-      float side_ = l > 0. ? 1. : -1., room_ = abs(vMore.x - side_ * half_) - 2.4, reach_ = min(smoothstep(.5 - .12 * old, .72, nz(vec2(s * .0135 + side_ * 3.7, side_ * 3.7 + 11.)).r) * (.9 + (3.4 + old) * nz(vec2(s * .052, side_ * 2.6)).g) + (g.r - .5) * .14 + (m.b - .5) * .6, room_), dust = smoothstep(el + .05, -el - .05, in_ - reach_) * step(.3, reach_);
-      vec3 heap = sand * (.84 + .16 * m.g) * (.94 + .1 * sin(l * 5.5 + s * 1.3 + m.r * 7.) * near_); c = mix(c, heap, dust * .94); c *= 1. - (1. - dust) * smoothstep(.45, .0, in_ - reach_) * step(.3, reach_) * .25; line_ *= 1. - dust * .5;
+      float side_ = l > 0. ? 1. : -1., room_ = abs(vMore.x - side_ * half_) - 2.4, reach_ = min(smoothstep(.56 - .1 * old, .76, nz(vec2(s * .0135 + side_ * 3.7, side_ * 3.7 + 11.)).r) * (.5 + (1.9 + old) * nz(vec2(s * .052, side_ * 2.6)).g) + (g.r - .5) * .14 + (m.b - .5) * .6, room_), dust = smoothstep(el + .05, -el - .05, in_ - reach_) * step(.3, reach_);
+      vec3 heap = sand * (.84 + .16 * m.g) * (.94 + .1 * sin(l * 5.5 + s * 1.3 + m.r * 7.) * near_); c = mix(c, heap, dust * .94); c *= 1. - (1. - dust) * smoothstep(.45, .0, in_ - reach_) * step(.3, reach_) * .25; line_ *= 1. - dust * .25;
       c *= 1. + light_ * .55; roadG *= .4; roughnessFactor = .88;
     }
     // A sill of bronze where one road ends and the next begins.
