@@ -61,8 +61,8 @@ export class World {
     const m = new THREE.InstancedMesh(new THREE.CircleGeometry(0.72, 24), new THREE.MeshBasicMaterial(), 5), o = new THREE.Object3D(); for (let i = 0; i < 5; i++) { const [x, h, z] = k.world(-1.08, 8.02, (i - 2) * 1.95); o.position.set(x, h, z); o.rotation.y = -q.turn - Math.PI / 2; o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, this.color.set("#2a1520")); } m.computeBoundingSphere(); this.obj.add(m); return m;
   }
 
-  update(state: RaceState, dt: number): void {
-    this.time += dt; for (const m of this.yard.moving) m(this.time, dt, state);
+  update(state: RaceState, dt: number, camera: THREE.Camera): void {
+    this.time += dt; for (const m of this.yard.moving) m(this.time, dt, state); for (const l of this.yard.looking) l(camera);
     const on = state.stage === "race" ? 0 : state.lights; if (on === this.shown) return; this.shown = on; // you go when they go out
     for (let i = 0; i < 5; i++) this.lights.setColorAt(i, on > i ? this.color.set("#ff2036").multiplyScalar(3.4) : this.color.set("#33151f")); this.lights.instanceColor!.needsUpdate = true;
   }

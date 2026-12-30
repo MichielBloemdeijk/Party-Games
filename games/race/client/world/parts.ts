@@ -23,6 +23,8 @@ export class Yard {
   /** Where stands are, so that nothing else is built there. */ readonly taken: { x: number; z: number; r: number }[] = [];
   /** Things that move: called every frame with the time in seconds, and with the race for whoever wants to look at it. The first time there is none yet. */
   readonly moving: ((time: number, dt: number, race?: RaceState) => void)[] = [];
+  /** Called every frame with the camera, for what is only drawn close to it. */
+  readonly looking: ((camera: THREE.Camera) => void)[] = [];
   readonly extra: THREE.Object3D[] = [];
   readonly ground: (x: number, z: number, y?: number) => number;
   constructor(t: Track, seed: number, ground: (x: number, z: number, y?: number) => number) { this.t = t; this.main = t.paths[0]; this.rnd = dice(seed); this.ground = ground; }

@@ -84,6 +84,7 @@ export class Kit {
   }
   /** Thin things go into a shape of their own that is left out from FAR away, where they are smaller than a dot on the screen. */
   private thin(size: number): void { this.bag = this.fine && size * this.k < THIN ? this.fine : this.big; }
+  /** How many times larger than drawn this frame is. */ get size(): number { return this.k; }
   /** Where a place of this frame is in the world. */
   world(x: number, y: number, z: number): V3 { const { c, s, k } = this; return [this.ox + (x * c - z * s) * k, this.oy + y * k, this.oz + (x * s + z * c) * k]; }
   private p(x: number, y: number, z: number, nx: number, ny: number, nz: number, col: RGB, dark: number, u: number, v: number, glow: number): number {
