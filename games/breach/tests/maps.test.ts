@@ -89,7 +89,7 @@ test("a barricade over a hazard is a bridge for everybody, until a bomb hits it"
   expect(sim.buy("p1", ann, "barricade", 8.5, 12.5)).toBe(true);
   const at = 12 * sim.cave.w + 8, bridge = built(1, "bridge");
   expect(sim.cells[at]).toBe(bridge);
-  expect([passable(bridge, 1), passable(bridge, 2)]).toEqual([true, true]);
+  expect(passable(bridge)).toBe(true);
   Object.assign(ann, { x: 8.5 }); run(1);
   expect(ann.hp).toBe(sim.rules.health);
   // A sword or pickaxe leaves it alone.
@@ -162,7 +162,7 @@ test("an event is the same for every clan, and opens or breaks nothing it should
       expect(sim.known[t].every((c, i) => !cave.land[i] || cave.land[i] === t || c === CELL.UNKNOWN)).toBe(true);
       for (const i of sim.bare) if (cave.land[i] === t && sim.cells[i] === CELL.GEM) expect(sim.known[t][i]).toBe(CELL.GEM);
     }
-    expect(passable(sim.at(ann.x, ann.y), 1)).toBe(true);
+    expect(passable(sim.at(ann.x, ann.y))).toBe(true);
   }
 });
 
@@ -176,7 +176,7 @@ test("bots cope with every level, and lava is not what beats them", () => {
     sim.setBots(8); sim.setMode("quick"); sim.setLevel(id); sim.toLobby(); sim.startMatch();
     for (let t = 0; t < 300 && sim.state.phase !== "results"; t += DT) {
       sim.tick(DT);
-      for (const p of sim.state.players.values()) if (p.alive && !passable(sim.at(p.x, p.y), p.team)) throw new Error(`${p.name} is inside a rock at ${p.x}, ${p.y} on ${id}`);
+      for (const p of sim.state.players.values()) if (p.alive && !passable(sim.at(p.x, p.y))) throw new Error(`${p.name} is inside a rock at ${p.x}, ${p.y} on ${id}`);
     }
     expect(sim.state.phase, `${id} ${teams}`).toBe("results");
     expect([...sim.state.players.values()].reduce((n, p) => n + p.kos, 0), `${id} ${teams}`).toBeGreaterThan(3);

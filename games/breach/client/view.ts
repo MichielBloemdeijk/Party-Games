@@ -6,7 +6,7 @@ import { Marks } from "../../../core/client/marks.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
-import { BLOCKS, BUILT, CELL, teamOf } from "../cave.ts";
+import { BLOCKS, BUILT, CELL, passable, teamOf, upright } from "../cave.ts";
 import { safeFor } from "../events.ts";
 import { loadOf, type BreachState, type Player } from "../schema.ts";
 import type { Build, Content, LevelDef, SkinId } from "../spec.ts";
@@ -379,11 +379,11 @@ export class BreachView {
   /** Marks the block that a swing would hit. */
   setMark(i: number): void {
     const { w, cells } = this.known!, c = cells[i];
-    this.mark.visible = !!BLOCKS[c] || c === CELL.KEG;
+    this.mark.visible = !!BLOCKS[c] || c === CELL.KEG || upright(c);
     if (!this.mark.visible) return;
-    this.mark.position.set(i % w + 0.5, Math.max(0.55, this.rock.top(i)), Math.floor(i / w) + 0.5);
+    this.mark.position.set(i % w + 0.5, upright(c) ? 1.02 : Math.max(0.55, this.rock.top(i)), Math.floor(i / w) + 0.5);
     const tint = this.mark.material.uniforms.tint.value as THREE.Color;
-    tint.set(c === CELL.KEG ? "#ff4433" : c === CELL.DIRT ? "#ffe8ac" : this.rocks!.content.blocks[BLOCKS[c]].blockColor);
+    tint.set(c === CELL.KEG ? "#ff4433" : c === CELL.DIRT || upright(c) ? "#ffe8ac" : this.rocks!.content.blocks[BLOCKS[c]].blockColor);
     this.mark.material.uniforms.health.value = this.left.get(i) ?? 1;
   }
   /** A line that shows where a shot goes, with a circle for how wide a bomb blows up. */
@@ -407,7 +407,7 @@ export class BreachView {
     for (let i = 1; i < this.route.length && n < 26; i++) {
       const a = this.route[i - 1], b = this.route[i], l = Math.hypot(b.x - a.x, b.y - a.y) || 1e-3;
       for (; next < walked + l && n < 26; next += 0.9) {
-        const k = (next - walked) / l, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k; if (!this.isFloor(Math.floor(y) * this.known!.w + Math.floor(x))) continue;
+        const k = (next - walked) / l, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k; if (!this.isOpen(Math.floor(y) * this.known!.w + Math.floor(x))) continue;
         this.stepAt.makeRotationY(-Math.atan2(b.y - a.y, b.x - a.x)).setPosition(x, 0.045, y); m.setMatrixAt(n, this.stepAt);
         m.setColorAt(n++, c.set(color).multiplyScalar(this.seenWay * Math.min(1, (next - 0.7) * 0.8) * Math.max(0, 1 - next / 23) * (0.75 + 0.45 * Math.sin(next * 1.4 - this.now * 7))));
       }
@@ -423,19 +423,21 @@ export class BreachView {
       if (cost[i] < c) continue; if (i === end) { rows.length = 0; break; }
       for (const d of [1, -1, w, -w]) {
         const j = i + d, k = cells[j]; if (j < 0 || j >= w * h || k === CELL.BEDROCK || k === CELL.WALL || k === CELL.UNKNOWN) continue;
-        const n = c + (k === CELL.FLOOR || k >= 16 ? 1 : k === CELL.HAZARD ? 6 : 4); if (n < cost[j]) { cost[j] = n; back[j] = i; (rows[n] ??= []).push(j); }
+        const n = c + (k === CELL.HAZARD ? 6 : passable(k) ? 1 : 4); if (n < cost[j]) { cost[j] = n; back[j] = i; (rows[n] ??= []).push(j); }
       }
     }
     if (back[end] < 0) return [];
     const way: { x: number; y: number }[] = []; for (let i = end; i >= 0; i = back[i]) way.push({ x: i % w + 0.5, y: Math.floor(i / w) + 0.5 }); way.reverse(); way[0] = { x: from.x, y: from.y };
     // As straight as the tunnels let you.
-    const clear = (a: { x: number; y: number }, b: { x: number; y: number }) => { const l = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / (l || 1) * 0.3, ny = (b.x - a.x) / (l || 1) * 0.3; for (let d = 0; d <= l; d += 0.25) for (const s of [-1, 1]) if (!this.isFloor(Math.floor(a.y + (b.y - a.y) * d / (l || 1) + ny * s) * w + Math.floor(a.x + (b.x - a.x) * d / (l || 1) + nx * s))) return false; return true; };
+    const clear = (a: { x: number; y: number }, b: { x: number; y: number }) => { const l = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / (l || 1) * 0.3, ny = (b.x - a.x) / (l || 1) * 0.3; for (let d = 0; d <= l; d += 0.25) for (const s of [-1, 1]) if (!this.isOpen(Math.floor(a.y + (b.y - a.y) * d / (l || 1) + ny * s) * w + Math.floor(a.x + (b.x - a.x) * d / (l || 1) + nx * s))) return false; return true; };
     const out = [way[0]]; for (let i = 0; i < way.length - 1;) { let j = i + 1; while (j + 1 < way.length && j - i < 14 && clear(way[i], way[j + 1])) j++; out.push(way[j]); i = j; } return out;
   }
 
   // ---------------------------------------------------------------- every frame
 
-  private isFloor = (i: number) => { const c = this.known!.cells[i]; return c === CELL.FLOOR || c === CELL.HAZARD || (c >= 16 && c < CELL.UNKNOWN); }; private topOf = (i: number) => this.rock.top(i);
+  private isFloor = (i: number) => { const c = this.known!.cells[i]; return c === CELL.FLOOR || c === CELL.HAZARD || (c >= 16 && c < CELL.UNKNOWN); };
+  /** Floor that you can walk on, so nothing solid stands on it. */
+  private isOpen = (i: number) => passable(this.known!.cells[i]); private topOf = (i: number) => this.rock.top(i);
   private isNear = (x: number, y: number) => Math.abs(x - this.at.x) < this.at.zoom * Math.max(1, innerWidth / innerHeight) * 0.62 + 3 && Math.abs(y - this.at.y) < this.at.zoom + 3;
   private dustColor = new THREE.Color();
   private tmp = new THREE.Color(); private drip = 0; private away: { x: number; y: number } = { x: 0, y: 0 };
@@ -471,7 +473,7 @@ export class BreachView {
         let px = 0, py = 0;
         for (const [other, o] of state.players) if (other !== id && o.alive && o.inGame && o.team === p.team) { const b = pos(o), ex = at.x + d.offX - b.x, ey = at.y + d.offY - b.y, far = Math.hypot(ex, ey); if (far > 0.95) continue; const turn = far > 0.05 ? Math.atan2(ey, ex) : p.color * 2.4, much = (0.95 - far) * (other === me ? 1 : 0.5); px += Math.cos(turn) * much; py += Math.sin(turn) * much; }
         const e = Math.min(1, dt * 9); d.offX += (px - (px || py ? 0 : d.offX)) * e; d.offY += (py - (px || py ? 0 : d.offY)) * e; const l = Math.hypot(d.offX, d.offY); if (l > 0.7) { d.offX *= 0.7 / l; d.offY *= 0.7 / l; }
-        for (const [a, b] of [[at.x + d.offX * 1.5, at.y], [at.x, at.y + d.offY * 1.5]]) if (!this.isFloor(Math.floor(b) * w + Math.floor(a))) { if (b === at.y) d.offX *= 0.5; else d.offY *= 0.5; }
+        for (const [a, b] of [[at.x + d.offX * 1.5, at.y], [at.x, at.y + d.offY * 1.5]]) if (!this.isOpen(Math.floor(b) * w + Math.floor(a))) { if (b === at.y) d.offX *= 0.5; else d.offY *= 0.5; }
       }
       let foe = false;
       for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;

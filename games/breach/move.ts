@@ -1,15 +1,21 @@
-import { CELL, isBuilt, teamOf } from "./cave.ts";
+import { CELL, isBuilt, openLine, teamOf, upright } from "./cave.ts";
 import { along, type Rail } from "./rails.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
 
 export const RADIUS = 0.33;
-/** First straight ahead, then either side, as wide as the dwarf. The pick and the local preview use the same reach. */
+/** Can these two hit each other past what stands around them? A corner that only just comes between them does not count, and it is the same for both. */
+export function openSwing(a: { x: number; y: number }, b: { x: number; y: number }, cells: Uint8Array, w: number): boolean {
+  const d = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = -(b.y - a.y) / d * RADIUS * 0.8, sy = (b.x - a.x) / d * RADIUS * 0.8;
+  return [0, 1, -1].some((k) => openLine(cells, w, a.x + sx * k, a.y + sy * k, b.x + sx * k, b.y + sy * k));
+}
+/** First straight ahead, then either side, as wide as the dwarf. What your own clan built only counts straight ahead, so nobody breaks it by accident. The pick and the local preview use the same reach. */
 export function swingBlock(p: { x: number; y: number; aim: number }, team: number, reach: number, cells: Uint8Array, w: number): number {
   const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
   for (const side of [0, RADIUS * 0.9, -RADIUS * 0.9]) for (let d = 0.1; d <= reach; d += 0.1) {
     const x = Math.floor(p.x + ax * d - ay * side), y = Math.floor(p.y + ay * d + ax * side), i = y * w + x, c = cells[i];
     if (x < 0 || x >= w || i < 0 || i >= cells.length) return -1;
+    if (teamOf(c) === team && upright(c)) { if (side) break; return i; }
     // Only bombs can break a bridge.
     if (c !== CELL.FLOOR && c !== CELL.HAZARD && !isBuilt(c, "bridge") && teamOf(c) !== team) return i;
   }
@@ -106,6 +112,7 @@ export function seatFor(p: Mover, ix: number, iy: number, world: MoveWorld): { x
   const track = world.track?.(), s = track?.cart(), R = world.rules;
   if (!track || s === null || s === undefined) return null;
   along(track.rails, s, spot);
+  if (world.solid(Math.floor(spot.x), Math.floor(spot.y))) return null;
   const { x, y } = spot, dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy), walk = Math.hypot(ix, iy);
   if (d < SEAT / 2) return { x, y, dx: 0, dy: 0 };
   if (d > R.dashSpeed * R.dashTime || (walk > 0.1 && (ix * dx + iy * dy) / (walk * d) < 0.5)) return null;
@@ -117,7 +124,8 @@ function board(p: Mover, world: MoveWorld): boolean {
   const track = world.track?.(), s = track?.cart();
   if (!track || s === null || s === undefined || world.frozen) return false;
   along(track.rails, s, spot);
-  if (p.rail < 0 || Math.hypot(spot.x - p.x, spot.y - p.y) > SEAT) return false;
+  // An empty cart may stand in a barricade of its clan, and there is no room for anybody else.
+  if (p.rail < 0 || Math.hypot(spot.x - p.x, spot.y - p.y) > SEAT || world.solid(Math.floor(spot.x), Math.floor(spot.y))) return false;
   const way = p.dashX * Math.cos(spot.a) + p.dashY * Math.sin(spot.a);
   p.riding = true; p.rail = s; p.railV = Math.abs(way) > 0.35 ? Math.sign(way) * world.rules.cartSpeed : 0;
   p.x = spot.x; p.y = spot.y; p.vx = p.vy = p.mx = p.my = p.dashT = 0; p.dashCd = SIT;

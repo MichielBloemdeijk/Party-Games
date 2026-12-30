@@ -10,18 +10,35 @@ export const built = (team: number, what: keyof typeof BUILT): number => team * 
 /** The clan that a building belongs to, or 0. */
 export const teamOf = (c: number): number => (c === CELL.UNKNOWN ? 0 : c >> 4);
 export const isBuilt = (c: number, what: keyof typeof BUILT): boolean => teamOf(c) > 0 && (c & 15) === BUILT[what];
-/** Can somebody of this clan walk through it? Your own barricades and turrets let you pass, and a hazard only hurts. */
-export function passable(c: number, team: number): boolean {
+/** Can somebody walk through it, and can a sword or an arrow? Barricades and turrets stop everybody, also the clan that built them. A hazard only hurts. */
+export function passable(c: number): boolean {
   if (c === CELL.FLOOR || c === CELL.HAZARD) return true;
-  const t = teamOf(c), what = c & 15;
-  return t > 0 && (what === BUILT.spikes || what === BUILT.bridge || (t === team && what !== BUILT.forge && what !== BUILT.core));
+  const what = c & 15;
+  return teamOf(c) > 0 && (what === BUILT.spikes || what === BUILT.bridge);
 }
-/** Can the cart of this clan roll over it? Not over what an enemy built there, and not through rock. */
-export const rolls = (c: number, team: number): boolean => c === CELL.FLOOR || (teamOf(c) === team && passable(c, team));
+/** Something that stands up and that people build: a barricade or a turret. */
+export const upright = (c: number): boolean => isBuilt(c, "barricade") || isBuilt(c, "turret");
+/** Does it stop a turret of this clan? A turret shoots over what its own clan built. */
+export const stopsTurret = (c: number, team: number): boolean => !passable(c) && !(teamOf(c) === team && upright(c));
+/** Can the cart of this clan roll over it with somebody in it? Not over what an enemy built there, and not through rock or a barricade. */
+export const rolls = (c: number, team: number): boolean => c === CELL.FLOOR || (teamOf(c) === team && passable(c));
+/** And when it is empty? Then their own barricades let it through. */
+export const rollsEmpty = (c: number, team: number): boolean => rolls(c, team) || (teamOf(c) === team && isBuilt(c, "barricade"));
 /** Why the ground rules out a building, both for the preview and at the forge. */
 export function whyNotHere(kind: Build, cell: number, i: number, rails: readonly number[]): "room" | "track" | "" {
   if (cell !== CELL.FLOOR && !(kind === "barricade" && cell === CELL.HAZARD)) return "room";
   return kind === "turret" && rails.includes(i) ? "track" : "";
+}
+/** Does somebody stand in the way of a building at this block? An enemy only has to touch it. Your own clan, and you, are only in the way of something solid, and step aside when they just touch it. */
+export function inTheWay(kind: Build, cell: number, x: number, y: number, p: { x: number; y: number }, radius: number, mine: boolean): boolean {
+  const near = mine ? kind === "spikes" || cell === CELL.HAZARD ? -1 : 0.51 : 0.5 + radius;
+  return Math.abs(p.x - x - 0.5) < near && Math.abs(p.y - y - 0.5) < near;
+}
+/** Does nothing stand between these two places? */
+export function openLine(cells: Uint8Array, w: number, ax: number, ay: number, bx: number, by: number, stops: (c: number) => boolean = (c) => !passable(c)): boolean {
+  const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 0.2);
+  for (let i = 1; i < n; i++) if (stops(cells[Math.floor(ay + (by - ay) * i / n) * w + Math.floor(ax + (bx - ax) * i / n)])) return false;
+  return true;
 }
 /** How far a shot gets before something stops it, and never further than `far`. */
 export function freeWay(x: number, y: number, angle: number, far: number, stops: (x: number, y: number) => boolean): number {

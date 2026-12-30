@@ -1,7 +1,7 @@
 import { isBuilt, teamOf } from "./cave.ts";
 import type { Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
-import type { Kind } from "./spec.ts";
+import type { Build } from "./spec.ts";
 
 /**
  * How a clan of bots plays a round together:
@@ -17,13 +17,12 @@ export const pickTactic = (often: number, rng: () => number): Tactic => (rng() <
 /** With people in the clan, its bots don't push through a plan of their own. */
 export const tacticOf = (sim: BreachSim, team: number): Tactic => ([...sim.state.players.values()].some((p) => !p.bot && p.inGame && p.team === team) ? "mixed" : sim.tactics[team] ?? "mixed");
 
-/** The fort, in the order in which they build it. Counted from the outer edges, like everything in cave.ts. The barricades close a ring around the core, and spikes lie in front. */
-export const fort = (mid: number): [Kind, number, number][] => [
+/** The fort, in the order in which they build it. Counted from the outer edges, like everything in cave.ts. The barricades close a ring around the core and stand in front of the turrets, which shoot over them. Spikes lie on the way in. */
+export const fort = (mid: number): [Build, number, number][] => [
   ["turret", 5, mid - 2], ["turret", 5, mid + 1],
-  ["barricade", 5, mid - 1], ["barricade", 5, mid], ["spikes", 6, mid - 1], ["spikes", 6, mid],
-  ["barricade", 4, mid - 2], ["barricade", 4, mid + 1], ["barricade", 3, mid - 2], ["barricade", 3, mid + 1], ["barricade", 2, mid - 1], ["barricade", 2, mid],
+  ["barricade", 5, mid - 1], ["barricade", 5, mid], ["barricade", 6, mid - 2], ["barricade", 6, mid + 1], ["spikes", 6, mid - 1], ["spikes", 6, mid],
+  ["barricade", 4, mid - 2], ["barricade", 4, mid + 1], ["barricade", 5, mid - 3], ["barricade", 5, mid + 2], ["barricade", 3, mid - 2], ["barricade", 3, mid + 1], ["barricade", 2, mid - 1], ["barricade", 2, mid],
   ["turret", 2, mid - 2], ["turret", 2, mid + 1],
-  ["spikes", 6, mid - 2], ["spikes", 6, mid + 1],
 ];
 
 /** Is this a moment to leave home? When we are with two more than they are, or they are all down. Everybody hears who is down, so this is fair to know. */

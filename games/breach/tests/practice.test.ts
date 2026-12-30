@@ -33,7 +33,7 @@ describe("practice of Breach", () => {
       expect(Math.cos(p.aim - Math.atan2(step.y - p.y, step.x - p.x))).toBeGreaterThan(0.99);
       const f = sim.cave.forges[p.team]; expect(Math.hypot(f.x - p.x, f.y - p.y)).toBeLessThan(sim.rules.forgeReach);
       // Upright on a phone you see about four blocks to each side.
-      expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeLessThan(3.8); expect(sim.clear(p.x, p.y, q.x, q.y, p.team)).toBe(false);
+      expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeLessThan(3.8); expect(sim.clear(p.x, p.y, q.x, q.y)).toBe(false);
     }
   });
   it("lets you look first, and nobody comes until you did it", () => {

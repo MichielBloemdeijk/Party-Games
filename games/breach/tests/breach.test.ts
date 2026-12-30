@@ -36,15 +36,18 @@ function match(change: (c: ReturnType<typeof defaultContent>) => void = () => {}
 }
 const cell = (sim: BreachSim, x: number, y: number) => Math.floor(y) * sim.cave.w + Math.floor(x);
 
-test("the pick aims through friendly defences and bridges, then widens a narrow tunnel", () => {
+test("the pick opens your own barricade only straight ahead, aims through bridges, and widens a narrow tunnel", () => {
   const cells = new Uint8Array(24), p = { x: 1.5, y: 1.85, aim: 0 };
-  cells[8] = built(1, "barricade"); cells[9] = built(2, "bridge");
+  cells[8] = built(1, "spikes"); cells[9] = built(2, "bridge");
   cells[14] = CELL.WOOD; cells[10] = CELL.IRON;
   expect(swingBlock(p, 1, 3, cells, 6)).toBe(10);
   expect(swingBlock(p, 1, 1, cells, 6)).toBe(14);
   expect(swingBlock(p, 1, 0.4, cells, 6)).toBe(-1);
-  cells[8] = built(2, "barricade");
-  expect(swingBlock(p, 1, 3, cells, 6)).toBe(8);
+  for (const team of [1, 2]) { cells[8] = built(team, "barricade"); expect(swingBlock(p, 1, 3, cells, 6)).toBe(8); }
+  // Next to where you swing, only that of somebody else counts.
+  cells[8] = cells[9] = cells[10] = CELL.FLOOR;
+  cells[14] = built(1, "barricade"); expect(swingBlock(p, 1, 3, cells, 6)).toBe(-1);
+  cells[14] = built(2, "barricade"); expect(swingBlock(p, 1, 3, cells, 6)).toBe(14);
 });
 
 test("both clans get the same mountain, with a wall in between", () => {
@@ -245,7 +248,7 @@ test("you walk through your own buildings, others don't", () => {
   rich(); ann.x = 5.5; ann.y = 12.5;
   order("barricade", { aim: 0, dist: 2 });
   expect(sim.cells[cell(sim, 7.5, 12.5)]).toBe(built(1, "barricade"));
-  expect([passable(built(1, "barricade"), 1), passable(built(1, "barricade"), 2), passable(built(1, "spikes"), 2), passable(built(1, "core"), 1)]).toEqual([true, false, true, false]);
+  expect((["barricade", "turret", "spikes", "bridge", "core"] as const).map((b) => passable(built(1, b)))).toEqual([false, false, true, true, false]);
   order("turret", { aim: 0, dist: 2 });
   expect(sim.state.piles[pileAt(1, 2)]).toBe(500);
 });
@@ -440,6 +443,59 @@ test("arrows wear down a wall, but never a core", () => {
   shoot(60); expect(sim.cells[cell(sim, x, y)]).toBe(CELL.FLOOR);
 });
 
+test("a barricade and a turret stop everybody the same way, whoever built them", () => {
+  const { sim, ann, bob, run, open } = match(), at = (x: number, y: number) => cell(sim, x, y);
+  open(); run(1);
+  const put = (x: number, y: number, c: number) => (sim as any).set(at(x, y), c), clean = () => { for (let y = 8; y < 17; y++) for (let x = 5; x < 14; x++) put(x, y, CELL.FLOOR); sim.state.arrows.clear(); };
+  for (const what of ["barricade", "turret"] as const) for (const team of [1, 2]) {
+    // On both sides of it, both swing and shoot, and nobody gets hurt.
+    const stand = () => { Object.assign(ann, { x: 8.6, y: 12.5, bow: 1, hp: 100, guard: 0, vx: 0 }); Object.assign(bob, { x: 10.4, y: 12.5, bow: 1, hp: 100, guard: 0, vx: 0 }); };
+    clean(); put(9, 12, built(team, what)); (sim as any).turrets.clear(); stand();
+    run(0.05, { use: true, shoot: true, aim: 0 }, { use: true, shoot: true, aim: Math.PI }); run(0.3);
+    expect(Math.min(ann.hp, bob.hp), `${what} of ${team}`).toBeGreaterThanOrEqual(100);
+    // And nobody walks through.
+    stand(); run(1, { mx: 1 }, { mx: -1 });
+    expect(ann.x, `${what} of ${team}`).toBeLessThan(9); expect(bob.x, `${what} of ${team}`).toBeGreaterThan(10);
+  }
+  // Next to it both can hit, also when its corner only just comes between them.
+  for (const team of [1, 2]) {
+    clean(); put(9, 12, built(team, "barricade")); run(0.5);
+    Object.assign(ann, { x: 8.67, y: 12.8, hp: 100, guard: 0, vx: 0, vy: 0 }); Object.assign(bob, { x: 9.6, y: 13.4, hp: 100, guard: 0, vx: 0, vy: 0 });
+    const a = Math.atan2(bob.y - ann.y, bob.x - ann.x);
+    run(DT, { use: true, aim: a }, { use: true, aim: a + Math.PI });
+    expect([ann.hp < 100, bob.hp < 100], `${team}`).toEqual([true, true]);
+  }
+});
+
+test("a turret shoots over what its own clan built, and not over that of others", () => {
+  for (const team of [1, 2]) {
+    const { sim, bob, run, open } = match();
+    open(); run(1);
+    for (let y = 8; y < 17; y++) for (let x = 5; x < 14; x++) (sim as any).set(cell(sim, x, y), CELL.FLOOR);
+    (sim as any).set(cell(sim, 7, 12), built(1, "turret")); (sim as any).turrets.set(cell(sim, 7, 12), 0); (sim as any).set(cell(sim, 8, 12), built(team, "barricade"));
+    for (let t = 0; t < 0.6; t += DT) { Object.assign(bob, { x: 11.5, y: 12.5, guard: 0 }); run(DT); }
+    expect(bob.hp < sim.rules.health, `${team}`).toBe(team === 1);
+  }
+});
+
+test("nobody builds where somebody stands, and your own barricade opens quickly", () => {
+  const { sim, ann, bob, run, rich, open } = match(), put = (x: number, y: number, c: number) => (sim as any).set(cell(sim, x, y), c);
+  open(); rich(); bob.x = 20;
+  for (let y = 8; y < 17; y++) for (let x = 5; x < 14; x++) put(x, y, CELL.FLOOR);
+  Object.assign(ann, { x: 8.5, y: 12.5 });
+  expect((["barricade", "turret", "spikes"] as const).map((k) => sim.whyNot(ann, k, 8.5, 12.5))).toEqual(["taken", "taken", ""]);
+  // Whoever only touches it steps aside, wherever they stand.
+  for (const x of [8.67, 8.9, 9]) {
+    Object.assign(ann, { x, y: 12.5 }); put(9, 12, CELL.FLOOR);
+    if (sim.buy("ann", ann, "barricade", 9.5, 12.5)) { run(DT); expect(ann.x).toBeLessThan(8.68); } else expect(x).toBe(9);
+  }
+  // An enemy who touches it is in the way.
+  put(9, 12, CELL.FLOOR); Object.assign(ann, { x: 7.5 }); Object.assign(bob, { x: 10.2, y: 12.5 }); expect(sim.whyNot(ann, "barricade", 9.5, 12.5)).toBe("taken"); bob.x = 20;
+  const opens = (c: number) => { put(9, 12, c); Object.assign(ann, { x: 8.6, y: 12.5, pick: 1 }); let t = 0; for (; t < 30 && sim.cells[cell(sim, 9, 12)]; t += DT) run(DT, { use: true, aim: 0 }); return t; };
+  expect(opens(built(1, "barricade"))).toBeLessThan(1.2);
+  expect(opens(built(2, "barricade"))).toBeGreaterThan(10);
+});
+
 test("a blow on somebody who can't be hurt yet is shown as one that bounces off", () => {
   const { sim, fx, ann, bob, run, open } = match();
   const strike = (cmd: Partial<Command>, seconds: number, guard: number) => {
@@ -499,7 +555,7 @@ test("whoever breaks a core gives the whole clan an extra life in the last stand
 test("nobody comes back inside something that an enemy built at their core", () => {
   const { sim, ann } = match(), at = { x: ann.x, y: ann.y };
   (sim as any).set(cell(sim, at.x, at.y), built(2, "barricade")); sim.spawn("ann");
-  expect(passable(sim.at(ann.x, ann.y), 1)).toBe(true);
+  expect(passable(sim.at(ann.x, ann.y))).toBe(true);
   expect(Math.hypot(ann.x - at.x, ann.y - at.y)).toBeLessThan(2);
 });
 
@@ -516,14 +572,15 @@ test("a bomb thrown into the rock opens a cave, and leaves what was in there on 
   }
 });
 
-test("a good bot throws two bombs at a turret and keeps the rest, and only bombs people with what is left over", () => {
+test("a good bot throws as many bombs at a turret as it takes and keeps the rest, and only bombs people with what is left over", () => {
   const { sim, bob, open } = match((c) => { for (const b of Object.values(c.bots)) b.tricks = 1; }), { w } = sim.cave;
   const bot = sim.addPlayer("bo", "bo", true);
   open(); Object.assign(bot, { inGame: true, team: 1, x: 14.5, y: 8.5, bombs: 5 }); Object.assign(bob, { x: 1.5, y: 1.5 });
   for (let y = 3; y < 14; y++) for (let x = 9; x < 21; x++) (sim as any).set(y * w + x, CELL.FLOOR);
   (sim as any).set(8 * w + 19, built(2, "turret")); sim.known[1].set(sim.cells);
   const aims = () => { const spot = bombSpot(sim, bot, sim.known[1]); if (spot) { const id = String(sim.state.bombs.size); sim.state.bombs.set(id, new Bomb().assign({ x: bot.x, y: bot.y, tx: spot.x, ty: spot.y, team: 1, owner: "bo" })); } return !!spot; };
-  expect([aims(), aims(), aims()]).toEqual([true, true, false]);
+  const enough = Math.ceil(sim.rules.turretHealth / sim.rules.bombDig);
+  expect(Array.from({ length: enough + 1 }, aims)).toEqual([...Array(enough).fill(true), false]);
   sim.state.bombs.clear(); (sim as any).set(8 * w + 19, CELL.FLOOR); sim.known[1].set(sim.cells);
   Object.assign(bob, { x: 18.5, y: 8.5, hp: 40, guard: 0 });
   const left = (bombs: number) => { sim.state.bombs.clear(); bot.bombs = bombs; return aims(); };
@@ -553,7 +610,7 @@ test("a bot walks out of the blast of a bomb", () => {
   expect(move.my).toBeCloseTo(0);
 });
 
-test("good bots fetch the treasure, dig at a core from inside a barricade, and let the others fight first in the last stand", () => {
+test("good bots fetch the treasure, put a barricade between themselves and a bow while they dig at a core, and let the others fight first in the last stand", () => {
   const { sim, open } = match((c) => { for (const b of Object.values(c.bots)) b.tricks = 1; c.modes.clans.teams = 3; });
   const bot = sim.addPlayer("bo", "bo", true), b = newBrain(rngFrom(1)), { w } = sim.cave, plan = () => { b.plan = 0; b.want = 0; return botThink(sim, "bo", bot, b, DT); };
   Object.assign(bot, { inGame: true, team: 1 });
@@ -566,8 +623,10 @@ test("good bots fetch the treasure, dig at a core from inside a barricade, and l
   // Next to their core, with somebody around.
   const theirs = sim.cave.cores[2], front = sim.cave.spot(2, 5.5, sim.cave.mid + 0.5);
   sim.state.piles.fill(20); for (const i of sim.cave.chests) sim.known[1][i] = CELL.FLOOR;
-  Object.assign(bot, front); b.ordered = 99; const { act } = plan();
-  expect([KINDS[act - 1], Math.hypot(theirs.x - bot.x, theirs.y - bot.y) < 2.6]).toEqual(["barricade", true]);
+  const archer = sim.cave.spot(2, 9.5, sim.cave.mid + 0.5); Object.assign(sim.state.players.get("bob")!, archer, { bow: 1 });
+  Object.assign(bot, front, { hp: 60 }); b.ordered = 99; const { act, aim } = plan();
+  expect([KINDS[act - 1], Math.hypot(theirs.x - bot.x, theirs.y - bot.y) < 3.2]).toEqual(["barricade", true]);
+  expect(Math.cos(aim) * (archer.x - bot.x)).toBeGreaterThan(0); bot.hp = 120;
   // With two other clans in the last stand they wait, and with one they don't.
   const cy = sim.addPlayer("cy", "cy");
   Object.assign(cy, { inGame: true, team: 3 }); sim.spawn("cy");
@@ -585,7 +644,7 @@ test("bots dig, forge, build and finish whole matches on every difficulty", () =
     for (let t = 0; t < 400 && sim.state.phase !== "results"; t += DT) {
       sim.tick(DT);
       if (!gear && sim.state.open) { gear = [...sim.state.players.values()].reduce((n, p) => n + GEAR.reduce((m, g) => m + p[g], 0), 0); buildings = sim.cells.filter((c) => teamOf(c) && (c & 15) < 3).length; }
-      for (const p of sim.state.players.values()) if (p.alive && !(Number.isFinite(p.x) && passable(sim.at(p.x, p.y), p.team))) throw new Error(`${p.name} is inside a rock at ${p.x}, ${p.y}`);
+      for (const p of sim.state.players.values()) if (p.alive && !(Number.isFinite(p.x) && passable(sim.at(p.x, p.y)))) throw new Error(`${p.name} is inside a rock at ${p.x}, ${p.y}`);
     }
     expect(sim.state.phase, level).toBe("results");
     expect(gear, level).toBeGreaterThan(6 * 2 + 4);

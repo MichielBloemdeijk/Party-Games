@@ -104,7 +104,7 @@ export class PracticeSim extends BreachSim {
   }
   /** Stands there until you made something and opened the way, and hits back a little. When you know how it works, it walks and digs right at you. */
   private think(dt: number): void {
-    const p = this.them, q = this.you, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), sees = q.alive && this.clear(p.x, p.y, q.x, q.y, p.team), close = sees && d < 1.4;
+    const p = this.them, q = this.you, dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), sees = q.alive && this.clear(p.x, p.y, q.x, q.y), close = sees && d < 1.4;
     this.next -= dt;
     // You get to hit first.
     if (!close) this.next = Math.max(this.next, 0.6);

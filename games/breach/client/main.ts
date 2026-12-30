@@ -16,10 +16,10 @@ import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, rolls, teamOf, whyNotHere } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, built, fallen, freeWay, inTheWay, isSafe, passable, rolls, teamOf, whyNotHere } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
-import { seatFor, stepPlayer, swingBlock, type Mover, type MoveWorld, type Track } from "../move.ts";
+import { RADIUS, openSwing, seatFor, stepPlayer, swingBlock, type Mover, type MoveWorld, type Track } from "../move.ts";
 import { lessonOf } from "../practice.ts";
 import { railsOf, type Rail } from "../rails.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
@@ -60,7 +60,7 @@ const cellAt = (x: number, y: number) => (!known || x < 0 || y < 0 || x >= known
 const sees = (x: number, y: number) => cellAt(x, y) !== CELL.UNKNOWN;
 /** What stops an arrow of yours, and what stops a bomb. */
 const STOPS = {
-  shoot: (x: number, y: number) => !passable(cellAt(x, y), self().team),
+  shoot: (x: number, y: number) => !passable(cellAt(x, y)),
   bomb: (x: number, y: number) => ([CELL.WALL, CELL.BEDROCK] as number[]).includes(cellAt(x, y)),
 };
 const say = (text: string) => (content ? sayIn(skinOf(content), text) : text);
@@ -221,7 +221,7 @@ const world: MoveWorld = {
   get rules() { return dressed!.world.main; },
   get frozen() { return match.phase === "countdown" || match.phase === "lobby" || heldByWall(match, prepare(), dressed!.world.main); },
   get self() { return match.players.get(me)!; }, get team() { return match.players.get(me)!.team; }, bow: () => match.players.get(me)!.bow > 0, others: () => match.players.values() as never, track: trackNow,
-  solid: (x, y) => !passable(cellAt(x, y), self().team) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
+  solid: (x, y) => !passable(cellAt(x, y)) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
   hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };
 let rails: Rail[] = [], railsFrom: number[] | null = null;
@@ -332,11 +332,14 @@ function frame(now: number): void {
   playStory(p, now);
   if (building && on) {
     const i = Math.floor(c.y) * known.w + Math.floor(c.x);
-    const ok = Math.hypot(c.x - at.x, c.y - at.y) <= R.buildReach && !whyNotHere(building, cellAt(c.x, c.y), i, known.rails[p.team]);
+    const ok = Math.hypot(c.x - at.x, c.y - at.y) <= R.buildReach && !whyNotHere(building, cellAt(c.x, c.y), i, known.rails[p.team])
+      && ![...state.players.values()].some((q) => q.alive && q.inGame && (q.team === p.team || sees(q.x, q.y)) && inTheWay(building!, cellAt(c.x, c.y), Math.floor(c.x), Math.floor(c.y), q === p ? at : pos(q), RADIUS, q.team === p.team));
     view.setGhost({ ...c, what: building, ok }, TEAM_COLORS[p.team]);
   } else view.setGhost(null);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
-  const pick = on && state.phase === "playing" && (lesson || !world.frozen) && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
+  // With somebody right in front of you the mark is in the way, unless something stands between you and them.
+  const pick = on && state.phase === "playing" && (lesson || !world.frozen) && !building && !hud.wheel.open && !shot && !down("shoot")
+    && !enemies.some((e) => Math.hypot(e.x, e.y) < 2 && openSwing(at, { x: at.x + e.x, y: at.y + e.y }, known!.cells, known!.w));
   view.setMark(pick ? swingBlock(pos(p), p.team, R.swingReach, known.cells, known.w) : -1);
   // A controller has no cursor, so whoever aims with it sees where the arrow or the bomb goes.
   const ray = pad?.held && on && !building && !hud.wheel.open && (p.bombs || p.bow) ? pad.to : null, way = ray ? Math.atan2(ray.y, ray.x) : 0;
