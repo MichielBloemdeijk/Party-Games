@@ -132,7 +132,7 @@ export class RaceMusic {
   }
 
   private strike(c: AudioContext, n: Note, at: number): void {
-    const out = this.out!.bus, g = c.createGain(); g.gain.setValueAtTime(0, at); g.connect(out);
+    const out = this.out!.bus, g = c.createGain(), clean = this.piece?.clean; if (clean) g.gain.value = 0; g.gain.setValueAtTime(0, at); g.connect(out);
     const hiss = NOISE[n.voice as Drum], fall = FALL[n.voice as Drum];
     if (hiss) {
       const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = this.noise; f.type = hiss.type; f.frequency.value = hiss.at; f.Q.value = hiss.q; s.connect(f).connect(g);
@@ -142,7 +142,7 @@ export class RaceMusic {
       g.gain.exponentialRampToValueAtTime(0.0006, at + hiss.long); s.start(at, Math.random() * Math.max(0, 0.98 - hiss.long), hiss.long + 0.02); s.onended = () => g.disconnect();
     }
     if (fall) {
-      const o = c.createOscillator(), k = c.createGain(); o.frequency.setValueAtTime(fall.from, at); o.frequency.exponentialRampToValueAtTime(fall.to, at + 0.07); k.gain.setValueAtTime(fall.gain * n.loud, at); k.gain.exponentialRampToValueAtTime(0.0008, at + fall.long); o.connect(k).connect(out); o.start(at); o.stop(at + 0.24); o.onended = () => { k.disconnect(); if (!hiss) g.disconnect(); };
+      const o = c.createOscillator(), k = c.createGain(); if (clean) k.gain.value = 0; o.frequency.setValueAtTime(fall.from, at); o.frequency.exponentialRampToValueAtTime(fall.to, at + 0.07); k.gain.setValueAtTime(fall.gain * n.loud, at); k.gain.exponentialRampToValueAtTime(0.0008, at + fall.long); o.connect(k).connect(out); o.start(at); o.stop(at + 0.24); o.onended = () => { k.disconnect(); if (!hiss) g.disconnect(); };
     }
     if (hiss || fall) return;
     const v = n.by ?? BAND[n.voice as keyof typeof BAND], end = at + n.long, peak = v.gain * n.loud, a = Math.min(v.attack, n.long * 0.4); let w = this.waves.get(v); if (!w) this.waves.set(v, (w = c.createPeriodicWave(new Float32Array(v.tones.length + 1), new Float32Array([0, ...v.tones]))));
