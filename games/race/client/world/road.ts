@@ -12,6 +12,7 @@ import { paper, type Cell } from "./paper.ts";
 
 export interface RoadLook {
   /** 0 is a street in the city, 1 an old desert road, 2 painted planks. */ style: 0 | 1 | 2; /** Old slabs of stone instead of tarmac. */ slabs?: boolean;
+  /** Places where nothing is blown from the verge onto the road, for the sand of style 1: indoors. */ swept?: (x: number, z: number) => boolean;
   road: string; kerb: [string, string]; line: string;
   ground: Record<Exclude<Ground, "road" | "kerb" | "drop">, string>;
   /** The wall: how high, its colours, a strip of light on top, and a fence above it. */
@@ -63,7 +64,7 @@ const SHADE = (style: number, slabs = false) => `
     `}
     ${style === 1 ? `// Sand that the wind blew in from the verge: tongues with a clear edge, never on the line where everybody drives.
     float side_ = l > 0. ? 1. : -1., lane_ = side_ * 3.7 + 11., in_ = half_ - abs(l), blown = nz(vec2(s * .0135 + lane_, lane_)).r, long_ = nz(vec2(s * .052, lane_ * .7)).g, room_ = abs(vMore.x - side_ * half_) - 2.4;
-    float reach_ = min(smoothstep(.57, .74, blown) * (.9 + 3.8 * long_) + (g.r - .5) * .14 + (m.b - .5) * .5, room_), dust = kind < .5 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
+    float reach_ = min(smoothstep(.57, .74, blown) * (.9 + 3.8 * long_) + (g.r - .5) * .14 + (m.b - .5) * .5, room_), dust = kind < .2 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
     vec3 heap = sand * (.9 + .16 * m.g) * (.93 + .12 * sin(l * 5.5 + s * 1.3 + m.r * 7.) * fade); heap *= mix(1., .8, smoothstep(.35, .0, reach_ - in_)); c = mix(c, heap, dust); c = mix(c, c * .72, (1. - dust) * smoothstep(.45, .0, in_ - reach_) * step(.3, reach_) * .6);` : ""}
     if (kind < .5) {
       // Rubber: two tracks on the ideal line, darker where everybody brakes and turns, with marks of tyres that slid.
@@ -130,8 +131,9 @@ export function* surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): St
     if (!number) { for (let i = 0; i < p.n; i++) { const v = line.fast[i], w = line.fast[(i + 9) % p.n]; wear[i] = Math.min(1, 0.22 + Math.max(0, v - w) * 0.09 + Math.abs(line.bend[i]) * 16); } for (let k = 0; k < 6; k++) { const was = wear.slice(); for (let i = 0; i < p.n; i++) wear[i] = (was[(i + p.n - 1) % p.n] + was[i] * 2 + was[(i + 1) % p.n]) / 4; } }
     for (let from = 0; from < count; from += PART) {
       const at: number[] = [], up: number[] = [], col: number[] = [], lit: number[] = [], road: number[] = [], more: number[] = [], index: number[] = [];
-      const put = (i: number, lat: number, lift: number, kind: number, c: RGB, a: number, b: number, far: number) => {
+      const put = (i: number, lat: number, lift: number, kind0: number, c: RGB, a: number, b: number, far: number) => {
         const [x, own, z] = by(p, i, lat, lift - sink), y = number ? Math.min(own, under(x, z, own)) : own, j = p.closed ? (i + 1) % p.n : Math.min(p.n - 1, i + 1), h = p.closed ? (i + p.n - 1) % p.n : Math.max(0, i - 1), rise = p.hole[i] || p.hole[j] || p.hole[h] ? 0 : (p.z[j] - p.z[h]) / (2 * p.step), tilt = p.tilt[i], co = Math.cos(p.a[i]), si = Math.sin(p.a[i]), nx = -rise * co + tilt * si, nz = -rise * si - tilt * co, l = Math.hypot(nx, 1, nz), k = at.length;
+        const kind = kind0 < 0.5 && look.swept?.(x, z) ? 0.25 : kind0;
         at.push(x, y, z); up.push(nx / l, 1 / l, nz / l); lit.push(0, 0, 0); light.on(x, y, z, nx / l, 1 / l, nz / l, lit, k); const e = software ? [1 + lit[k] * 0.7, 1 + lit[k + 1] * 0.7, 1 + lit[k + 2] * 0.7] : [1, 1, 1]; col.push(c[0] * e[0], c[1] * e[1], c[2] * e[2]); road.push(far, lat, p.half[i], kind); more.push(a, b); return k / 3;
       };
       const strip = (i: number, j: number, a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], m2: [number, number], la = 0, lb = 0) => { let s = i * p.step; if (!number && s > L / 2) s -= L; const s2 = s + p.step, q = [put(i, a, la, kind, c, ...m, s), put(i, b, lb, kind, c, ...m, s), put(j, a2, la, kind, c, ...m2, s2), put(j, b2, lb, kind, c, ...m2, s2)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };
