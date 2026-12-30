@@ -208,6 +208,7 @@ export const SPEC = {
     name: text("New track"),
     track: pick("harbour", TRACK_IDS, "The road"),
     laps: num(3, 1, 20),
+    bots: num(1, 0.9, 1.1, "How fast bots are here, so that they are equally hard on every track. They never go faster than a car can"),
   },
   modes: {
     ...MODE_FIELDS,

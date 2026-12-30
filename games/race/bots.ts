@@ -39,8 +39,8 @@ function own(K: BotDef, b: Brain): BotDef {
   return { ...K, pace: K.pace * (1 + u * 0.035), straight: Math.min(1, K.straight * (1 + u * 0.015)), late: part(K.late, u * 0.1 + w * 0.3), drift: part(K.drift, u * 0.15 + w * 0.2), precise: part(K.precise, u * 0.15 - w * 0.2), boost: part(K.boost, u * 0.25), items: part(K.items, u * 0.1), slips: Math.max(0, K.slips * (1 - u * 0.4 + w * 0.5)) };
 }
 
-/** How much of the top speed this one uses. The weaker ones would otherwise only lose time in corners, and be much better on a track with few of them. */
-export const straightOf = (K: BotDef, b: Brain): number => (b.k ??= own(K, b)).straight;
+/** How much of the top speed this one uses. The weaker ones would otherwise only lose time in corners, and be much better on a track with few of them. `here` evens out what is left between tracks. */
+export const straightOf = (K: BotDef, b: Brain, here = 1): number => Math.min(1, (b.k ??= own(K, b)).straight * here);
 
 /** Whoever has finished drives on calmly, without anybody at the wheel. */
 export function cruise(sim: RaceSim, p: Player, top = 26): Command {
@@ -84,7 +84,7 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   let lat = clamp(lineAt(t, line, now + look) + b.off + drunk, -half, half), q = main, at = now + look, limit: number, bend: number;
   const cut = b.cut ? t.cuts[b.cut - 1] : undefined, into = cut ? ahead(t, cut.from, now) : -1e9;
   if (p.path) { q = t.paths[p.path]; at = p.s + look; lat = 0; if (at > q.length) { const c = t.cuts[p.path - 1]; at = c.to + (at - q.length); q = main; lat = clamp(p.lat, -3, 3); } }
-  else if (cut && into > -look && into < 45) { q = t.paths[b.cut]; at = Math.max(0, into + look); lat = 0; }
+  else if (cut && into > -look && into < Math.max(45, line.leaves[b.cut - 1] + 12)) { q = t.paths[b.cut]; at = Math.max(0, into + look); lat = 0; }
   else for (const z of t.surges) if (b.surge && p.surge <= 0) { const d = ahead(t, now + look, z.s); if (d < 26 && d > -z.long / 2 - 4) lat = z.lat * along(main, main.half, z.s); }
   const w = spot(q, at), x = w.x - Math.sin(w.a) * lat, y = w.y + Math.cos(w.a) * lat;
 
@@ -123,7 +123,10 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   if (v > limit * 1.03 + 0.5) { cmd.brake = true; }
 
   // ---- the battery
-  let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, speedAt(t, b.dares ? line.slide : line.fast, now + d));
+  // On a shortcut that is the room on the shortcut itself.
+  let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, p.path ? line.cuts[p.path - 1][nearest(q, p.s + d)] ?? Infinity : speedAt(t, b.dares ? line.slide : line.fast, now + d));
+  // Nobody boosts past the shortcut they want.
+  if (cut && !p.path && into > -v * 1.8 && into < Math.max(45, line.leaves[b.cut - 1] + 12)) open = 0;
   const last = lap >= s.laps - 1, rich = p.power > 78, spill = p.power > 97 - 12 * K.boost, room = !cmd.brake && open > v + (spill ? -10 : rich ? -6 : p.power > 50 ? -3 : 1) && (spill || Math.abs(cmd.steer) < (rich ? 0.95 : 0.75)), keep = last ? 0 : 34 * K.boost;
   if (b.react >= 0) { cmd.boost = sim.ranks.time >= b.react && sim.ranks.time < b.react + 0.35 && K.boost > 0.4; if (sim.ranks.time > b.react + 0.35) b.react = -1; }
   else {
