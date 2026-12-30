@@ -251,6 +251,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     slot.cd = slot.reload = 0;
   }
 
+  /** This bot leaves first, when there have to be fewer. */
+  unwanted = "";
   setBots(count: number): void {
     this.state.botCount = this.bots = count;
     this.fillBots();
@@ -259,7 +261,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   private fillBots(joining = 0): void {
     const bots = [...this.state.players].filter(([, p]) => p.bot).map(([id]) => id), people = [...this.state.players.keys()].length - bots.length;
     const count = Math.min(this.bots, Math.max(0, MAX_PLAYERS - people - joining));
-    while (bots.length > count) this.removePlayer(bots.pop()!);
+    while (bots.length > count) { const i = bots.indexOf(this.unwanted); this.removePlayer(bots.splice(i, 1)[0]); }
     for (let n = bots.length; n < count; n++) {
       const names = new Set([...this.state.players.values()].map((p) => p.name));
       this.addPlayer(`bot${this.nextId++}`, BOT_NAMES.find((b) => !names.has(b)) ?? "Bot", true);

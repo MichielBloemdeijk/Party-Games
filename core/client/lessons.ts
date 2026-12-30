@@ -13,11 +13,11 @@ const SAYS: Record<string, string> = {
   never: "Nobody practises. There is only a card that explains the game.",
 };
 
-/** What you practised already, when that happens, and a way to do it again. The button for it is next to the leaderboards. */
+/** What you practised already, when that happens, and a way to do it again. Behind the cup, next to the leaderboards. */
 export class Lessons extends Pane {
-  readonly button = el("button", { onclick: () => { this.toggle(); this.button.blur(); if (!this.box.hidden) void this.refresh(); } }, "Practice");
   private readonly game: string;
   constructor(game = "") { super("lessons"); this.game = game; this.fill("Practice", [], []); }
+  override toggle(on = this.box.hidden): void { super.toggle(on); if (on) void this.refresh(); }
 
   private async refresh(change: { again?: string; when?: string } = {}): Promise<void> {
     let all: Practised;

@@ -357,5 +357,5 @@ export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
   arcade: { wide: { from: [-2.4, 2.6, 12.4], to: [-2.1, 1.8, -1], fov: 34 }, tall: { from: [0, 3.2, 18.5], to: [0, 0.7, -1], fov: 40 } },
   ship: { wide: { from: [-2.4, 2.9, 12.8], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.6, 18.5], to: [0.45, 0.35, -1], fov: 40 } },
   mirror: { wide: { from: [2.0, 1.85, 7.0], to: [-0.12, 1.42, 0], fov: 32 }, tall: { from: [2.4, 2.1, 9.8], to: [-0.1, -0.05, 0], fov: 38 } },
-  lobby: { wide: { from: [0, 5.0, 12.4], to: [0.25, 1.05, -0.9], fov: 34 }, tall: { from: [0, 6.6, 16.0], to: [0, 0.2, -0.4], fov: 38 } },
+  lobby: { wide: { from: [0, 5.0, 12.4], to: [0.25, 1.05, -0.9], fov: 34 }, tall: { from: [0, 6.6, 16.4], to: [0, 1.0, -0.4], fov: 38 } },
 };

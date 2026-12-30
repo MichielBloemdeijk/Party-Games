@@ -18,7 +18,6 @@ import { invite, invited, uninvite } from "./invite.ts";
 import { onLevels } from "./levels.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { soundSettings } from "./sound-settings.ts";
-import { nightButton } from "./night.ts";
 import type { Place } from "./party-planet.ts";
 import { askLogin, closeLogin, knowMe, loginOpen, pinField } from "./login.ts";
 import { loggedIn, logout, newPin, save, saved, whoAmI } from "./player.ts";
@@ -111,9 +110,7 @@ function words(): void {
   }
   setText(busy, chosen.id === "arcade" || chosen.id === "mirror" || chosen.id === onward.dataset.game ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${chosen.id === "ship" ? "aboard now" : live(g) ? "playing now" : "in the lobby"}` : "");
 }
-const records = new Records(), recap = nightButton();
-recap.classList.add("candy", "small");
-records.root.append(recap);
+const records = new Records();
 const cover = el("img", { alt: "" }), action = el("b"), playing = el("small");
 const onward = el("button", { className: "candy gold onward", hidden: true }, cover, el("span", {}, action, playing), icon(RIGHT));
 const share = el("div", { className: "friends" });
@@ -284,7 +281,6 @@ async function refresh(): Promise<void> {
   if (!document.hidden) {
     news(await overview());
     // Only when the games have started, there is something to earn.
-    if (records.list.button.hidden) void records.list.refresh();
   }
   setTimeout(refresh, 2000);
 }

@@ -12,12 +12,15 @@ import { GAMES, joinNow, roundImage, stillOf } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { padSettings } from "./pad-settings.ts";
 import { invite, invited, uninvite } from "./invite.ts";
+import { CHECK, CROWN, choice, crewBar, down } from "./lobby.ts";
 import { Lounge, type Someone } from "./lounge.ts";
+import { sign, type Sign } from "./game-signs.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { face } from "./portraits.ts";
+import { fullScreen, type Option } from "./options.ts";
 import { Picker, type Choice, type Step } from "./picker.ts";
 import { saved, save, type Lounge as Said } from "./session.ts";
-import { Sides, leaveWith, shortName, splitBar } from "./split-bar.ts";
+import { Sides, leaveWith, splitBar } from "./split-bar.ts";
 import { soundSettings } from "./sound-settings.ts";
 import { steer } from "./steer.ts";
 import { MOST_TEAMS, splitName, teamsSeen } from "../shared/split.ts";
@@ -49,7 +52,7 @@ export type MenuContent = Omit<MatchContent, "modes" | "classes" | "weapons" | "
   weapons?: Record<string, GunLook & { name: string }>; levels: Record<string, Level>; skins: Record<string, SkinDef>;
   bots?: Record<string, object>;
 };
-export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string; rehearse?: string };
+export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string; rehearse?: string; old?: string };
 /** What differs between games. */
 export interface MenuOptions {
   /** The name of its folder. */
@@ -75,14 +78,34 @@ export interface MenuOptions {
   homes?(level: never): number;
   /** About how many minutes a match takes. Left out: what the time limit and the rounds say. */
   minutes?(mode: never, id: string): number | undefined;
-  /** Extra personal settings, below the classes. */
-  extra?: Node[];
-  /** Game settings shared by the room, in the host's rules panel. */
-  hostOptions?: Node[];
+  /** Settings that are only for you: options.ts. */
+  personal?: Option[];
+  /** Settings that count for everybody, behind the gear. Whoever may not change them can read them there. */
+  shared?: Option[];
+  /** How the classes look and work here. Left out: a list with their names. */
+  kit?: Kit;
+  /** Another way to play this game, as a button under the card of what you play. */
+  other?: { label: string; sign: Sign; act(): void; shown(): boolean };
+  /** What people choose about who they play with, on the card with the teams. */
+  beside?: HTMLElement;
+  /** Goes on with the long match that somebody stopped. The state says in `old` where that was. */
+  resume?: { name: string; act(): void };
+  /** The address of the game for a big screen that everybody can see, without buttons. */
+  watch?(): string;
   /** Opens the explanation of the game. */
   help?(): void;
   /** Where the way out goes, when that is not the main menu. */
   back?: { label: string; act(): void };
+}
+
+export interface Kit {
+  /** Opens a screen of the game itself, in place of the list. */
+  open?(): void;
+  /** Which one somebody has, when they never chose. */
+  now?(self: MatchPlayer): string;
+  picture?(id: string, self: MatchPlayer): HTMLElement;
+  /** What it is good at, below its name. */
+  about?(id: string): Node[];
 }
 
 function describeMode(m: MatchMode, points: string): string {
@@ -103,7 +126,7 @@ function describeClass(c: { primary?: string; secondary?: string; about?: string
   return [content.weapons?.[c.primary ?? ""]?.name, content.weapons?.[c.secondary ?? ""]?.name].filter(Boolean).join(" + ");
 }
 
-type Page = "" | "settings" | "players" | "match" | "dress" | "host";
+type Page = "" | "settings" | "players" | "match" | "dress" | "host" | "me";
 const EMOTE_ICONS: Record<Emote, string> = {
   wave: '<path d="M7.500 11V5a1.600 1.600 0 0 1 3.200 0V3.600a1.600 1.600 0 0 1 3.200 0V5a1.600 1.600 0 0 1 3.200 0v2.500a1.500 1.500 0 0 1 3 0V15c0 5-3 8-7 8-3.500 0-5.200-1.500-7-4.500L3 13.800c-.900-1.700 1.300-3 2.500-1.500z"/>',
   dance: '<path d="M9 3.500 21 1v14.500a3.700 3.700 0 1 1-3-3.600V7L12 8.300v10.200a3.700 3.700 0 1 1-3-3.600z"/>',
@@ -111,7 +134,7 @@ const EMOTE_ICONS: Record<Emote, string> = {
   spin: '<path d="M12 2a10 10 0 0 1 9 5.600L23.500 6 23 14.500 15.500 11l2.600-1.600A6.800 6.800 0 0 0 5.300 11L2 10.500A10 10 0 0 1 12 2zM1 9.700l7.400 3.500-2.500 1.500a6.800 6.800 0 0 0 12.700-1.400l3.300.600A10 10 0 0 1 3 16.600L.700 18z"/>',
   cheer: '<path d="M12 1l2.800 7 7.500-1.800-4.800 6 4.600 6.200-7.400-1.500L12 23.500l-2.700-6.600-7.400 1.500L6.500 12.200l-4.800-6L9.200 8z"/>',
 };
-const CROWN = '<path d="M2 6.500l5.500 4L12 3l4.500 7.500 5.500-4L19.800 20H4.200z"/>', CHECK = '<path d="M9.300 20.500L1.800 13l3.500-3.500 4 4L18.700 4l3.500 3.500z"/>', GEAR = '<path fill-rule="evenodd" d="M10 1h4l.700 3 2.100.900L19.500 3.300l2.700 2.700-1.600 2.700.900 2.100 3 .700v4l-3 .700-.900 2.100 1.600 2.700-2.700 2.700-2.700-1.600-2.100.900L14 23.500h-4l-.700-3-2.100-.900-2.700 1.600-2.700-2.700 1.600-2.700-.900-2.100L0 14v-4l3-.700.900-2.100L2.300 4.500 5 1.800l2.700 1.600L9.300 4zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z"/>';
+const GEAR = '<path fill-rule="evenodd" d="M10 1h4l.700 3 2.100.900L19.500 3.300l2.700 2.700-1.600 2.700.900 2.100 3 .700v4l-3 .700-.900 2.100 1.600 2.700-2.700 2.700-2.700-1.600-2.100.900L14 23.500h-4l-.700-3-2.100-.900-2.700 1.600-2.700-2.700 1.600-2.700-.900-2.100L0 14v-4l3-.700.900-2.100L2.300 4.500 5 1.800l2.700 1.600L9.300 4zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z"/>';
 const badge = (d: string, className: string) => { const s = icon(d); s.setAttribute("class", className); return s; };
 /** These have music of their own in the lobby. */
 const OWN_MUSIC = ["war"];
@@ -141,6 +164,7 @@ export class Menu {
   private phase = "";
   private kind = "";
   private records: Records;
+  private screen = fullScreen();
   /** The built-in settings, and what the last look at the settings of now said. */
   private normal: object;
   private counting: { content?: object; mode?: string; note: string } = { note: "" };
@@ -167,14 +191,16 @@ export class Menu {
     const out = opts.back ?? { label: "Main menu", act: home };
     const back = () => { menuSounds.back(); if (this.page) this.turn(""); else out.act(); };
     this.root.append(
-      el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", tip: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", { className: GAMES[opts.game].name.length > 8 ? "long" : "" }, GAMES[opts.game].name)), part("last"), part("join"), this.records.root, part("desk")),
+      el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", tip: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1")), part("last"), part("join"), this.records.root, part("desk")),
+      el("div", { className: "what" }, part("now"), part("other")),
       el("section", { className: "mid" }, part("unfair"), part("players")),
-      el("div", { className: "what" }, part("now"), part("split"), part("crew")),
-      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), soundSettings(), ...padSettings(), graphicsSettings(), ...accelerationHint()),
+      part("side"),
+      el("section", { className: "you plate2" }, part("classes"), ...(opts.personal?.length ? [el("div", { className: "options" }, ...opts.personal.map((o) => o.root))] : []), soundSettings(), ...padSettings(), graphicsSettings(), el("div", { className: "options" }, ...this.screen.map((o) => o.root)), ...accelerationHint()),
       el("section", { className: "match plate2" }, this.picker.root),
-      el("section", { className: "host plate2" }, part("rules")),
+      el("section", { className: "host plate2" }, ...(opts.shared?.length ? [el("div", { className: "options" }, ...opts.shared.map((o) => o.root))] : []), part("rules")),
       part("pause", "nav"),
-      part("go", "footer"),
+      el("section", { className: "me-box plate2" }, part("mine")),
+      el("footer", { className: "go" }, part("own"), part("crew"), part("start")),
       el("div", { className: "dress" }, this.wardrobe.root),
     );
     act.onLobby?.((id, m) => {
@@ -182,8 +208,10 @@ export class Menu {
       this.lounge?.heard(id, m);
     });
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => wake());
+    // A press on the floor closes what lies over it.
+    addEventListener("pointerdown", (e) => { if (this.visible && this.kind === "lobby" && ["me", "settings", "host"].includes(this.page) && (e.target as Element).matches?.(".lounge")) { menuSounds.back(); this.turn(""); } });
     addEventListener("keydown", (e) => { if (e.key === "Escape" && this.visible && (this.page || invited())) { e.stopImmediatePropagation(); if (uninvite()) menuSounds.back(); else back(); } }, true);
-    const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? ".host" : this.page === "settings" ? ".you" : "");
+    const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? "section.host" : this.page === "settings" ? ".you" : this.page === "me" ? ".me-box" : "");
     const rules = openPane;
     /** A window of the game itself over the menu, like the tournament of Party. The last one is on top. */
     const modal = () => (this.visible ? [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].filter((d) => !d.querySelector(".pane")).at(-1) : null) ?? null;
@@ -195,9 +223,6 @@ export class Menu {
       way: (w) => (!modal() && this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
       back: () => { const m = modal(); if (m) { if (m.dispatchEvent(new Event("cancel", { cancelable: true }))) m.close(); } else if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
     });
-    // The first time can fail, for example while the game is still starting.
-    const poll = async () => { if (this.visible && !document.hidden && this.records.list.button.hidden) await this.records.list.refresh(); setTimeout(poll, 3000); };
-    setTimeout(poll, 100);
   }
 
   /** Says so when the settings are too far from normal for the leaderboards. */
@@ -211,7 +236,7 @@ export class Menu {
   }
 
   /** Another page over the lobby or in the pause menu. */
-  private turn(page: Page, came = false): void { if (page === this.page) page = ""; const from = this.page; this.page = page; this.sure = ""; this.root.dataset.page = page; this.lounge?.dress(page === "dress"); if (page === "match") this.picker.open(came); if (page && document.body.classList.contains("steered")) setTimeout(() => (page === "match" ? this.picker.first : [...this.root.querySelectorAll<HTMLElement>(page === "host" ? ".host button" : page === "settings" ? ".you button" : ".look.on")].find((e) => e.checkVisibility()))?.focus());
+  private turn(page: Page, came = false, step?: Step): void { if (page === this.page) page = ""; const from = this.page; this.page = page; this.sure = ""; this.root.dataset.page = page; this.lounge?.dress(page === "dress"); if (page === "match") this.picker.open(came, step); if (page && document.body.classList.contains("steered")) setTimeout(() => (page === "match" ? this.picker.first : [...this.root.querySelectorAll<HTMLElement>(page === "host" ? "section.host button" : page === "settings" ? ".you button" : page === "me" ? ".me-box button" : ".look.on")].find((e) => e.checkVisibility()))?.focus());
     // Back to the button of that page in the pause menu.
     else if (from && this.kind === "pause" && this.open && document.body.classList.contains("steered")) setTimeout(() => { if (!this.page) this.root.querySelector<HTMLElement>(`.pause [data-to="${from}"]`)?.focus(); });
   }
@@ -247,6 +272,13 @@ export class Menu {
     this.act.lobby?.({ go: id }); setTimeout(() => go(mode ? `${g.href}${g.href.includes("?") ? "&" : "?"}play=${mode}` : g.href, name, image), 120);
   }
 
+  /** The title says where you are. In the lobby that is the game too, and whoever may choose another one presses its name. */
+  private headed = "";
+  private head(text: string, game: string, may: boolean): void {
+    const key = JSON.stringify([text, game, may]); if (key === this.headed) return; this.headed = key;
+    this.title.classList.toggle("long", !text && game.length > 8);
+    this.title.replaceChildren(...(text ? [text] : [el("span", {}, "Lobby - "), may ? el("button", { className: "gname", ariaLabel: `${game}. Play something else`, tip: "Play something else", onclick: () => { menuSounds.press(); this.turn("match", false, "game"); } }, game, down()) : el("span", { className: "gname" }, game)]));
+  }
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
     requestAnimationFrame(this.frame);
@@ -254,12 +286,14 @@ export class Menu {
     l.draw();
     if (!l.shown || !this.floating) return;
     // The names float over the heads, and make room for each other.
+    // They stay between the two cards, or below them on a phone that is held upright.
+    const [a, b] = [this.parts.now.box, this.parts.side.box].map((e) => e.getBoundingClientRect()), wide = b.width > 0 && a.right < b.left, left = wide ? a.right : 0, right = wide ? b.left : innerWidth, top = wide ? 124 : Math.max(124, b.bottom + 38);
     const placed: { x: number; y: number; w: number }[] = [], all = [...this.tags].map(([id, e]) => ({ e, at: l.above(id) })).sort((a, b) => (a.at?.far ?? 9) - (b.at?.far ?? 9));
     for (const { e, at } of all) {
-      if (!at || at.y < 124 || !l.loud(e.dataset.id!)) { e.style.visibility = "hidden"; continue; }
-      const w = e.offsetWidth, x = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, at.x)); let y = at.y - 6;
+      if (!at || at.y < top || at.x < left || at.x > right || (!wide && this.tags.size > 6) || !l.loud(e.dataset.id!)) { e.style.visibility = "hidden"; continue; }
+      const w = e.offsetWidth, x = Math.max(left + w / 2 + 6, Math.min(right - w / 2 - 6, at.x)); let y = at.y - 6;
       for (const p of placed) if (Math.abs(p.x - x) < (p.w + w) / 2 + 2 && Math.abs(p.y - y) < 31) y = p.y - 32;
-      y = Math.max(y, 124);
+      y = Math.max(y, top);
       placed.push({ x, y, w }); e.style.visibility = ""; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   };
@@ -290,7 +324,6 @@ export class Menu {
       this.visible = show;
       this.root.hidden = !show;
       document.body.classList.toggle("in-menu", show);
-      if (show) void this.records.list.refresh();
       // Games in the first person hold on to the mouse.
       if (show && document.pointerLockElement) document.exitPointerLock();
       if (!show) { document.body.classList.remove("in-lobby"); this.turn(""); (document.activeElement as HTMLElement | null)?.blur?.(); }
@@ -320,48 +353,46 @@ export class Menu {
     const ids = new Map([...state.players].map(([id, p]) => [p, id])), players = [...ids.keys()], people = players.filter((p) => !p.bot), canEdit = self.host || state.openAdmin, host = people.find((p) => p.host);
     const many = Object.keys(content.classes).length > 1;
     const press = (f: () => void) => () => { menuSounds.press(); f(); };
-    setText(this.title, this.page === "match" ? "What do we play?" : pause && this.page === "host" ? "Bots and rules" : this.page === "settings" ? (many ? this.opts.classes ?? "Class" : "Settings") : pause && this.page === "players" ? "Players" : pause ? "Paused" : GAMES[this.opts.game].name);
+    const name = GAMES[this.opts.game].name, travel = lobby && self.host && !this.opts.back;
+    this.head(this.page === "match" ? "What do we play?" : pause && this.page === "host" ? "Bots and rules" : this.page === "settings" && pause ? "Settings" : pause && this.page === "players" ? "Players" : pause ? "Paused" : "", name, travel);
 
     // ---- you
     if (this.page === "dress") this.wardrobe.show(self, content.skins, skinOf(content, self), people.filter((p) => p !== self).map((p) => ({ color: p.color, skin: skinOf(content, p), name: p.name })));
-    this.part("classes", [self.cls, content.classes, Object.values(content.weapons ?? {}).map((w) => w.name)], () => (!many ? [] : [
-      el("div", { className: "kinds" }, ...Object.entries(content.classes).map(([id, c], i) => el("button", { className: "kind" + (id === self.cls ? " on" : ""), tip: { name: c.name, text: describeClass(c, content) }, onclick: () => { menuSounds.wear(i); act.profile({ cls: id }); } }, el("b", {}, c.name), el("span", {}, describeClass(c, content)))))]));
+    const kit = this.opts.kit, cls = kit?.now?.(self) ?? self.cls, looks = kit?.picture && [colorOf(self), self.skin, content.skins[self.skin]];
+    this.part("classes", [cls, content.classes, looks, Object.values(content.weapons ?? {}).map((w) => w.name)], () => (!many || kit?.open ? [] : [
+      el("div", { className: "kinds" + (kit?.picture ? " pictures" : "") }, ...Object.entries(content.classes).map(([id, c], i) => el("button", { className: "kind" + (id === cls ? " on" : ""), tip: { name: c.name, text: describeClass(c, content) }, onclick: () => { menuSounds.wear(i); act.profile({ cls: id }); } }, ...(kit?.picture ? [kit.picture(id, self)] : []), el("b", {}, c.name), el("span", {}, describeClass(c, content)), ...(kit?.about?.(id) ?? []))))]));
+    if (this.page === "settings") for (const o of [...(this.opts.personal ?? []), ...this.screen]) o.update(true);
+    if (this.page === "host") for (const o of this.opts.shared ?? []) o.update(canEdit);
 
     // ---- everybody
     this.part("join", [state.joinUrl], () => (state.joinUrl ? [invite(state.joinUrl + GAMES[this.opts.game].path)] : []));
     this.part("last", [lobby, state.winner], () => (lobby && state.winner ? [badge(CROWN, "crown"), `${state.winner}`] : []));
     const order = [...players].sort((a, b) => Number(a.bot) - Number(b.bot));
     if (!pause && this.lounge) this.lounge.sync(order.map((p): Someone => ({ id: ids.get(p)!, name: p.name, host: p.host, color: colorOf(p), skin: skinOf(content, p), team: p.team, bot: p.bot, me: p === self, ready: lobby && p.ready && !p.host && !p.bot })), teamCount);
-    // A crowd gets a permanent roll call beside the floor, so names do not pile up above the back row.
-    this.floating = !pause && !!this.lounge && innerHeight > 520 && (innerWidth >= 900 ? !!teamCount || players.length <= 6 : players.length <= 5);
+    this.floating = !pause && !!this.lounge && innerHeight > 520;
     this.root.classList.toggle("floating", this.floating); this.root.classList.toggle("set", !pause && !!this.lounge?.allReady);
     const unfair = !mode || mode.winBy === "none" ? "" : this.unfair(content, state.mode);
     this.part("unfair", unfair, () => (unfair ? [unfair] : []));
-    const row = (p: MatchPlayer) => {
-      const status = p.bot ? "bot" : !lobby ? (p.host ? "host, " : "") + (p.inGame ? "playing" : "not in yet") : p.host ? "host" : p.ready ? "ready" : "";
-      const e = el("div", { className: "who" + (p.bot ? " bot" : "") + (p === self ? " me" : "") + (lobby && p.ready && !p.host && !p.bot ? " set" : "") }, el("i"), ...(p.host ? [badge(CROWN, "crown")] : []), el("b", {}, p.name), el("span", { className: status === "ready" ? "ready" : "" }, status), ...(status === "ready" ? [badge(CHECK, "check")] : []));
-      if (p === self && !this.floating) e.append(el("small", {}, "You"));
-      e.dataset.id = ids.get(p)!; e.style.setProperty("--c", colorOf(p)); if (this.floating) e.style.visibility = "hidden"; this.tags.set(ids.get(p)!, e);
-      return e;
-    };
-    this.part("players", [this.floating, teamCount, lobby, pause, self.team, self.inGame, players.map((p) => [ids.get(p), p.name, p.color, p.team, p.ready, p.host, p.inGame, p.bot])], () => {
+    const seated = (p: MatchPlayer) => lobby && p.ready && !p.host && !p.bot;
+    this.part("players", [pause, teamCount, self.team, players.map((p) => [ids.get(p), p.name, p.color, p.team, p.ready, p.host, p.inGame, p.bot])], () => {
       this.tags.clear();
+      // On the floor a name is over the head for a moment, when somebody comes in or does something.
+      if (!pause) return order.map((p) => {
+        const e = el("div", { className: "tag" + (p === self ? " me" : "") + (seated(p) ? " set" : "") }, el("i"), ...(p.host ? [badge(CROWN, "crown")] : []), el("b", {}, p.name), ...(seated(p) ? [badge(CHECK, "check")] : []));
+        e.dataset.id = ids.get(p)!; e.style.setProperty("--c", colorOf(p)); e.style.visibility = "hidden"; this.tags.set(ids.get(p)!, e); return e;
+      });
+      const row = (p: MatchPlayer) => { const e = el("div", { className: "who" + (p.bot ? " bot" : "") + (p === self ? " me" : "") }, el("i"), ...(p.host ? [badge(CROWN, "crown")] : []), el("b", {}, p.name), el("span", {}, p.bot ? "bot" : (p.host ? "host, " : "") + (p.inGame ? "playing" : "not in yet"))); e.style.setProperty("--c", colorOf(p)); return e; };
       if (!teamCount) return [el("div", { className: "list" }, ...order.map(row))];
-      return [el("div", { className: "teams" }, ...Array.from({ length: teamCount }, (_, i) => {
-        const t = i + 1, head = el("button", { className: "candy small" + (self.team === t ? " mine" : ""), disabled: self.team === t || pause, onclick: press(() => act.profile({ team: t })) }, self.team === t ? `${TEAM_NAMES[t]} (you)` : `Join ${TEAM_NAMES[t]}`);
-        const box = el("div", { className: "team" }, head, el("div", { className: "list" }, ...order.filter((p) => p.team === t).map(row)));
-        box.style.setProperty("--c", TEAM_COLORS[t]); head.style.setProperty("--c", TEAM_COLORS[t]);
-        return box;
-      }))];
+      return [el("div", { className: "teams" }, ...Array.from({ length: teamCount }, (_, i) => { const box = el("div", { className: "team" }, el("h3", {}, TEAM_NAMES[i + 1]), el("div", { className: "list" }, ...order.filter((p) => p.team === i + 1).map(row))); box.style.setProperty("--c", TEAM_COLORS[i + 1]); return box; }))];
     });
 
     // ---- what only the host or the owner of the computer needs
     const fresh = !saved(`${this.opts.game}-help`);
-    this.part("desk", [pause, lobby, self.host, self.owner, canEdit, this.sure, !!this.opts.help, !!tune.shown(), fresh, this.page === "host"], () => (pause ? [] : [
+    const gear = canEdit || !!this.opts.shared?.length;
+    this.part("desk", [pause, lobby, self.host, self.owner, gear, this.sure, !!this.opts.help, fresh, this.page === "host"], () => (pause ? [] : [
       ...(self.owner && !self.host ? [el("button", { className: "candy small", onclick: press(() => act.claim()) }, "Take back host")] : []),
-      el("button", { className: "candy round note" + (tune.shown() ? "" : " off"), ariaLabel: tune.shown() ? "Music off" : "Music on", tip: tune.shown() ? "Music off" : "Music on", onclick: () => { tune.toggle(); menuSounds.press(); } }, icon(EMOTE_ICONS.dance)),
       ...(this.opts.help ? [el("button", { className: "candy round ask" + (fresh ? " fresh" : ""), ariaLabel: "How to play", tip: { name: "How to play", text: GAMES[this.opts.game].about }, onclick: press(() => { save(`${this.opts.game}-help`, "seen"); this.opts.help!(); }) }, "?", ...(fresh ? [el("span", {}, "New? Look here")] : []))] : []),
-      ...(canEdit ? [el("button", { className: "candy round cog" + (this.page === "host" ? " on" : ""), ariaLabel: "For the host", tip: { name: "For the host", text: "Change the bots and rules for everyone." }, onclick: press(() => this.turn("host")) }, icon(GEAR))] : [])]));
+      ...(gear ? [el("button", { className: "candy round cog" + (this.page === "host" ? " on" : ""), ariaLabel: "Extra options", tip: { name: "Extra options", text: "What you need less often." }, onclick: press(() => this.turn("host")) }, icon(GEAR))] : [])]));
 
     // ---- pause
     this.part("pause", [pause, self.host, self.owner, canEdit, this.sure, this.page], () => {
@@ -379,49 +410,61 @@ export class Menu {
 
     // ---- the big button, and what you can do while you wait
     const guests = people.filter((p) => !p.host), ready = guests.filter((p) => p.ready).length;
-    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), wrong && [state.split, state.mode, state.level], many && content.classes[self.cls]?.name, this.act.ship?.there()], () => {
+    const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label), away = this.act.ship?.there();
+    this.part("own", [pause, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[cls]?.name, looks, this.page === "me", this.page === "settings"], () => {
       if (pause) return [];
-      const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label);
+      const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
+      return [el("button", { className: "self" + (this.page === "me" ? " on" : ""), ariaLabel: "You", ariaExpanded: String(this.page === "me"), tip: { name: "You", text: "How you look, your ship, your settings, and something to do while you wait." }, onclick: press(() => this.turn("me")) }, face(color, suit), el("b", {}, "You")),
+        el("button", { className: "self gear" + (this.page === "settings" ? " on" : ""), tip: many ? this.opts.classes ?? "Change class" : "Settings", onclick: press(() => { if (many && kit?.open) kit.open(); else this.turn("settings"); }) }, many && kit?.picture ? kit.picture(cls, self) : icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[cls]?.name ?? "Class" : "Settings"))];
+    });
+    this.part("mine", [pause, !!this.lounge, away], () => (pause ? [] : [
+      ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, tip: { name: e[0].toUpperCase() + e.slice(1), key: String(i + 1) }, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),
+      el("button", { className: "candy", ariaLabel: "Change character", onclick: press(() => this.turn("dress")) }, "My look"),
+      ...(away ? [el("button", { className: "candy aboard", tip: { name: "My ship", text: "Go aboard while you wait. You are back when the match starts." }, onclick: press(() => { this.turn(""); this.act.ship!.visit(); }) }, "My ship")] : []),
+      ...(many ? [el("button", { className: "candy", onclick: press(() => this.turn("settings")) }, "Settings")] : [])]));
+    this.part("start", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, wrong && [state.split, state.mode, state.level]], () => {
+      if (pause) return [];
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
         : self.host && wrong ? [`${wrong === "round" ? mode.name : level.name}: not with ${splitName(state.split)}`, big(other, () => this.turn("match"))]
-        : self.host ? [guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "", big("Start match", () => { const go = () => act.match({ start: true }); if (!this.lounge?.start()) go(); else { this.root.classList.add("going"); setTimeout(go, 560); } })]
+        : self.host ? [guests.length ? `${ready} of ${guests.length} ready` : "", big("Start match", () => { const go = () => act.match({ start: true }); if (!this.lounge?.start()) go(); else { this.root.classList.add("going"); setTimeout(go, 560); } })]
         : [`Waiting for ${host?.name ?? "the host"}`, big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready)];
-      const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
-      return [el("button", { className: "self", ariaLabel: "Change character", tip: "Change character", onclick: press(() => this.turn("dress")) }, face(colorOf(self), skinOf(content, self)), el("b", {}, "My look")),
-        el("button", { className: "self gear", tip: many ? this.opts.classes ?? "Change class" : "Settings", onclick: press(() => this.turn("settings")) }, icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[self.cls]?.name ?? "Class" : "Settings")),
-        ...(this.act.ship?.there() ? [el("button", { className: "self aboard", tip: { name: "My ship", text: "Go aboard while you wait. You are back when the match starts." }, onclick: press(() => this.act.ship!.visit()) }, el("img", { src: GAMES[SHIP].image, alt: "" }), el("b", {}, "My ship"))] : []),
-        ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, tip: { name: e[0].toUpperCase() + e.slice(1), key: String(i + 1) }, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),
-        el("div", { className: "start" }, el("p", {}, say), main)];
+      return [el("p", {}, say), main];
     });
 
     // ---- what you play: a card for everybody, and a wall of cards for whoever chooses
     // The host's bot target stays the same when people take seats. Show who is actually here.
     const crew = players.filter((p) => p.bot), count = crew.length, full = players.length >= MAX_PLAYERS;
-    this.part("now", [pause, canEdit, state.mode, state.level, wrong && state.split, count, mode, level, this.opts.mapNeeds?.(content as never)], () => {
-      const sign = (GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined)?.[state.mode]?.icon, small = el("i"), facts = mode ? this.opts.facts?.(mode as never) ?? [] : [];
-      // The front of the box, with a small sign on it: that of the round when there is one, and otherwise the map.
-      if (sign && Object.keys(content.modes).length > 6) small.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`; else if (level) small.append(levelMap(level));
-      const inner = [el("div", { className: "art" }, el("img", { src: stillOf(this.opts.game, "rounds", state.mode) ?? GAMES[this.opts.game].image, alt: "" }), small), el("b", {}, mode?.name ?? ""), el("span", {}, ...(facts.length ? [el("strong", {}, facts.join(", "))] : []), `${level?.name ?? ""}${count ? `, ${count}\u00a0${count === 1 ? "bot" : "bots"}` : ""}`)];
-      const long = mode && !facts.length && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode));
-      if (wrong) inner[2].prepend(el("strong", {}, `Not with ${splitName(state.split)}`));
-      if (long) inner[2].append(el("strong", {}, `About ${long} ${long === 1 ? "minute" : "minutes"}`));
-      return [canEdit && !pause ? el("button", { className: "ticket" + (wrong ? " clash" : ""), tip: mode && { name: mode.name, text: mode.about || GAMES[this.opts.game].rounds?.[state.mode]?.about || GAMES[this.opts.game].about }, onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" + (wrong ? " clash" : "") }, ...inner)];
+    this.part("now", [pause, canEdit, state.mode, state.level, wrong && state.split, mode, level, this.opts.mapNeeds?.(content as never)], () => {
+      const facts = mode ? this.opts.facts?.(mode as never) ?? [] : [], may = canEdit && !pause, places = Object.keys(content.levels).length > 1, still = stillOf(this.opts.game, "places", state.level), round = stillOf(this.opts.game, "rounds", state.mode);
+      const long = mode && !facts.length && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode)), about = mode ? mode.about || GAMES[this.opts.game].rounds?.[state.mode]?.about || describeMode(mode, points) : "";
+      // The place itself, or a picture of the round when all places look the same.
+      const picture = still ?? round, shot = [picture || !level || !places ? el("img", { src: picture ?? GAMES[this.opts.game].image, alt: "" }) : levelMap(level), ...(places ? [el("span", {}, level?.name ?? "")] : [])];
+      const words = [el("b", {}, mode?.name ?? ""), el("small", {}, wrong ? `Not with ${splitName(state.split)}` : about)], cls = "ticket" + (wrong ? " clash" : "");
+      return [may && places ? el("button", { className: "shot", ariaLabel: `${level?.name ?? ""}. Another place`, tip: "Another place", onclick: press(() => this.turn("match", false, "place")) }, ...shot) : el("div", { className: "shot" }, ...shot),
+        el("div", { className: "txt" }, may ? el("button", { className: cls, tip: mode && { name: mode.name, text: about }, onclick: press(() => this.turn("match", false, "round")) }, ...words) : el("div", { className: cls }, ...words),
+          el("div", { className: "under" }, ...(facts.length ? facts : long ? [`~${long} min`] : []).map((f) => el("span", { className: "fact" }, f))))];
     });
-    // ---- how people are divided, in the same place in every game
-    this.part("split", [lobby && !pause, canEdit, sides.id], () => (lobby && !pause ? [splitBar(sides, canEdit, (split) => act.match({ split })),
-      el("button", { className: "candy small split-open", disabled: !canEdit, onclick: press(() => this.turn("match")) }, `Teams: ${shortName(state.split)}`)] : []));
-    // ---- the bots as small heads, wherever the host can change them
-    const bots = () => el("div", { className: "bots" }, ...crew.map((p) => el("button", { className: "out", ariaLabel: `Send ${p.name} away`, tip: `Send ${p.name} away`, onclick: press(() => act.match({ botCount: count - 1 })) }, face(colorOf(p), skinOf(content, p)))), ...(!full && count < 8 ? [el("button", { className: "more", ariaLabel: "One more bot", tip: "One more bot", onclick: press(() => act.match({ botCount: count + 1 })) }, icon(PLUS))] : []));
-    const heads = crew.map((p) => [p.color, p.skin, p.name]), alone = (count || !full) && canEdit && !pause && !document.body.classList.contains("round");
-    this.part("crew", [alone, heads, full], () => { this.parts.crew.box.classList.toggle("many", count > 3); return alone ? [el("b", {}, count ? "Bots" : "Add a bot"), bots()] : []; });
-    this.part("rules", [canEdit, pause && unfair, !lobby && !pause, this.sure, self.host, state.rehearse, state.openAdmin, full, state.botLevel, content.bots, heads], () => (!canEdit ? [] : [el("div", { className: "hosting" },
+    const extra = this.opts.other, beside = this.opts.beside, old = lobby && self.host && this.opts.resume ? state.old ?? "" : "";
+    this.part("other", !pause && !!extra?.shown(), () => (!pause && extra?.shown() ? [el("button", { className: "candy small", onclick: press(extra.act) }, sign(extra.sign), extra.label)] : []));
+    // ---- who plays: how many, in which teams, and how good the bots are. The same card in every game.
+    const levels = Object.keys(content.bots ?? {}), text = `${people.length} ${people.length === 1 ? "player" : "players"}${count ? `, ${count} ${count === 1 ? "bot" : "bots"}` : ""}`;
+    const botLevel = (may: boolean) => (state.botLevel && levels.length > 1 ? [choice("Bots", levels.map((id) => [id, botName(content, id)]), state.botLevel, may, (id) => act.match({ botLevel: id }))] : []);
+    this.part("side", [pause, lobby, canEdit, sides.id, text, state.botLevel, content.bots, old], () => (pause ? [] : [el("p", { className: "count" }, text), ...(lobby ? [splitBar(sides, canEdit, (split) => act.match({ split }))] : []), ...botLevel(canEdit), ...(beside && lobby ? [beside] : []),
+      ...(old ? [el("button", { className: "candy small resume", tip: `Somebody stopped it in ${old}.`, onclick: press(this.opts.resume!.act) }, `Go on with the last ${this.opts.resume!.name}`, el("small", {}, `It stopped in ${old}`))] : [])]));
+    // ---- everybody who is here. The host's bot target stays the same when people take seats, so this shows who is actually there.
+    const alone = canEdit && !document.body.classList.contains("round"), room = !full && count < 8, does = { join: (team: number) => act.profile({ team }), away: (out: string) => act.match({ botCount: count - 1, out }), more: () => act.match({ botCount: count + 1 }) };
+    const seats = (list: MatchPlayer[]) => list.map((p) => ({ id: ids.get(p)!, name: p.name, color: colorOf(p), skin: skinOf(content, p), team: p.team, bot: p.bot, host: p.host, me: p === self, ready: seated(p) }));
+    const heads = crew.map((p) => [p.color, p.skin, p.name]);
+    this.part("crew", [pause, alone, room, teamCount, self.team, order.map((p) => [ids.get(p), p.name, p.color, p.skin, p.team, p.host, seated(p)])], () => (pause ? [] : crewBar(seats(order), { teams: teamCount, mine: self.team, may: alone, room }, does)));
+    const watch = this.opts.watch?.() ?? "";
+    this.part("rules", [canEdit, host?.name, watch, pause && unfair, pause, !lobby && !pause, this.sure, self.host, state.rehearse, state.openAdmin, full, state.botLevel, content.bots, pause && heads], () => (!canEdit ? [el("p", { className: "note2" }, `Only ${host?.name ?? "the host"} can change these.`)] : [el("div", { className: "hosting" },
       ...(pause && unfair ? [el("p", { className: "unfair" }, unfair)] : []),
-      ...(this.opts.hostOptions ?? []),
-      el("div", {}, el("h3", {}, "Bots"), full && !count ? el("p", { className: "note2" }, "All seats have players") : bots()),
-      ...(state.botLevel && Object.keys(content.bots ?? {}).length > 1 ? [el("div", {}, el("h3", {}, "How good they are"), el("div", { className: "seg" }, ...Object.keys(content.bots!).map((id) => el("button", { className: "candy small" + (id === state.botLevel ? " on" : ""), onclick: press(() => act.match({ botLevel: id })) }, botName(content, id)))))] : []),
+      // In the lobby these are in the bar at the bottom and on the card at the side.
+      ...(pause ? [el("div", {}, el("h3", {}, "Bots"), full && !count ? el("p", { className: "note2" }, "All seats have players") : el("div", { className: "bots" }, ...crewBar(seats(crew), { teams: 0, mine: 0, may: alone, room }, does))), ...botLevel(true)] : []),
       ...(self.host && state.rehearse ? [el("div", {}, el("h3", {}, "Practise before a game"), el("div", { className: "seg" }, ...Object.entries(WHEN).map(([id, name]) => el("button", { className: "candy small" + (id === state.rehearse ? " on" : ""), onclick: press(() => act.match({ practice: id })) }, name))))] : []),
       ...(self.host ? [el("button", { className: "switch" + (state.openAdmin ? " on" : ""), ariaPressed: String(state.openAdmin), onclick: press(() => act.match({ openAdmin: !state.openAdmin })) }, "Friends may change things too", el("i"))] : []),
-      el("button", { className: "candy", tip: { name: "Fine-tune the rules", key: "T" }, onclick: press(() => { this.turn(""); act.console(); }) }, "More settings"),
+      ...(watch ? [el("p", { className: "note2" }, "For a big screen that everybody can see: ", el("a", { href: watch, target: "_blank" }, "open the game without buttons"), ".")] : []),
+      el("button", { className: "candy", tip: { name: "Fine-tune the rules", key: "T" }, onclick: press(() => { this.turn(""); act.console(); }) }, "Advanced menu"),
       ...(!lobby && !pause && self.host ? [this.twice("End match for everyone", () => { this.turn(""); act.match({ lobby: true }); }, true)] : []))]));
     if (canEdit && this.page === "match") {
       const signs = GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined;
@@ -433,4 +476,3 @@ export class Menu {
     if (lobby && self.host && this.lounge && !this.leaving) { let pick = ""; try { pick = sessionStorage.getItem("pick") ?? ""; if (pick) sessionStorage.removeItem("pick"); } catch { /* private browsing */ } if (pick === this.opts.game && (Object.keys(content.modes).length > 1 || Object.keys(content.levels).length > 1)) this.turn("match", true); }
   }
 }
-const PLUS = '<path d="M9 2.500h6V9h6.500v6H15v6.500H9V15H2.500V9H9z"/>';

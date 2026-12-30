@@ -87,7 +87,7 @@ const nameOr = (n: unknown) => cleanName(n) || "Player";
 
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
-export interface MatchSettings { mode?: string; level?: string; /** How people are divided, see core/shared/split.ts. */ split?: number; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean; /** When to practise. */ practice?: string }
+export interface MatchSettings { mode?: string; level?: string; /** How people are divided, see core/shared/split.ts. */ split?: number; botCount?: number; /** The bot that has to go, when there are fewer. */ out?: string; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean; /** When to practise. */ practice?: string }
 interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean; /** The colour of the page that somebody visits from. */ tint?: number; /** How people were divided in the game that everybody came from. */ split?: number }
 /** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
@@ -249,7 +249,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (["still", "wander", "fight"].includes(m.botMode!)) this.state.botMode = m.botMode!;
         if (isWhen(m.practice) && this.state.rehearse) { writeWhen(this.whenFile, m.practice); this.state.rehearse = m.practice; }
         if (typeof m.botLevel === "string") this.sim.setBotLevel?.(m.botLevel);
-        if (Number.isInteger(m.botCount)) this.sim.setBots(Math.max(0, Math.min(8, m.botCount!)));
+        if (Number.isInteger(m.botCount)) { this.sim.unwanted = typeof m.out === "string" ? m.out : ""; this.sim.setBots(Math.max(0, Math.min(8, m.botCount!))); this.sim.unwanted = ""; }
         if (typeof m.split === "number") this.sim.setSplit(m.split, typeof m.mode === "string" ? m.mode : undefined);
         if (typeof m.level === "string") this.sim.setLevel(m.level);
         if (typeof m.mode === "string") this.sim.setMode(m.mode);

@@ -28,7 +28,8 @@ export class Picker {
 
   constructor(act: Picker["act"], private labels: Partial<Record<Step, string>> = {}) { this.act = act; this.root.append(this.tabs, this.teams, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
   /** Starts at the first thing that there is to choose. Whoever just came to this game has chosen that already. */
-  open(came = false): void { this.key = this.asked = ""; this.fresh = true; this.came = came; }
+  open(came = false, step?: Step): void { this.key = this.asked = ""; this.fresh = true; this.came = came; this.want = step; }
+  private want?: Step;
   /** Where the keys start. */
   get first(): HTMLElement | null { return this.step === "game" && this.browser ? this.browser.first : this.wall.querySelector<HTMLElement>(".on"); }
   /** All games, when the keys steer those. */
@@ -44,7 +45,7 @@ export class Picker {
   }
 
   private show(p: Picked): void {
-    this.now = p; if (this.fresh) { this.fresh = false; this.step = p.wrong ? p.wrong : p.travel && !this.came ? "game" : p.modes.length > 1 ? "round" : p.levels.length > 1 ? "place" : "game"; }
+    this.now = p; if (this.fresh) { this.fresh = false; this.step = p.wrong ?? this.want ?? ( p.travel && !this.came ? "game" : p.modes.length > 1 ? "round" : p.levels.length > 1 ? "place" : "game"); }
     // Every round of a collection stands between the games, so it is no step of its own.
     const little = p.travel && isSmall(p.game);
     const steps = (["game", "round", "place"] as const).filter((s) => (s === "game" ? p.travel : s === "round" ? p.modes.length > 1 && !little : p.levels.length > 1)); if (!steps.length) steps.push("place");
