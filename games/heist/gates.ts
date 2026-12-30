@@ -13,7 +13,9 @@ export const canOpen = (c: Car, rules: Rules): boolean => !c.escaped && !c.open 
 export function nextGate(c: Car, place: Place, rules: Rules): void {
   c.open = false; c.lane = 0;
   const length = lap(place), seconds = c.passed ? rules.gateEvery : Math.min(4, rules.gateEvery);
-  const start = c.s + NOSE + c.speed * seconds;
+  // On a very short custom chase, start looking halfway to the exit at the latest.
+  const nose = c.s + NOSE;
+  const start = Math.min(nose + c.speed * seconds, !c.passed && c.out ? (nose + c.out) / 2 : Infinity);
   c.gate = 0;
   for (let n = 0; n < length; n++) {
     const at = start + n;

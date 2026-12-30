@@ -216,6 +216,19 @@ test("a lookout can open a gate only in the marked lane, and the driver must sta
   }
 });
 
+test("even the shortest configured route gives both partners a gate before leaving town", () => {
+  const { sim, car, step, board, leave } = job();
+  sim.mode.chase = 4;
+  sim.rules.roadSpeed = 16;
+  board(); leave();
+  expect(car.gate).toBeGreaterThan(car.s);
+  expect(car.gate).toBeLessThan(car.out);
+  for (let i = 0; i < TICK_RATE * 4 && !car.passed; i++) {
+    step({ a: car.side * car.lane < 0 && i % 20 === 0 }, { c: car.side * car.lane > 0.4 && i % 10 === 0 });
+  }
+  expect(car.cleared).toBe(1);
+});
+
 test("a delayed second tap keeps the car in gold, then Switch works normally after the gate", () => {
   const { car, step, board, leave } = job();
   board(); leave();
