@@ -1,9 +1,8 @@
-import { place } from "../../../core/client/story.ts";
 import { Campaign } from "../campaign.ts";
 import type { Force } from "../fight.ts";
 import type { Mine, Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
-import { partWords } from "./aim.ts";
+import { nth, partWords } from "./aim.ts";
 
 // What a planet asks of you, in words and numbers. All of it comes from the rules, and nothing is decided here.
 
@@ -29,7 +28,7 @@ export function outlook(c: Campaign, side: number, i: number): Outlook {
 }
 /** The plain target below the two numbers. */
 export const takes = (o: Outlook): string => o.kind === "free" ? "The highest Power gets it"
-  : o.place < 1 ? "Too strong now. Bring more fleets" : o.place >= o.crowd ? "Even last place takes it" : o.place === 1 ? "Only 1st takes it" : `${place(o.place)} or better takes it`;
+  : o.place < 1 ? "Too strong now. Bring more fleets" : o.place >= o.crowd ? "Even last place takes it" : o.place === 1 ? "Only 1st takes it" : `${nth(o.place)} or better takes it`;
 /** Everything a number is made of: "planet 3, 2 guards". */
 export const made = (f: Force, guest = ""): string => f.parts.filter((p) => p.n).map((p) => partWords(p, guest)).join(", ");
 
@@ -57,8 +56,9 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 /** Your whole turn in one line, and which planets nobody looks after. */
 export function summary(c: Campaign, side: number, to: number, danger: Map<number, number[]>): { does: string; warns: string } {
   const { planets, sides } = c.state, at = (i: number) => sides[side].orders.filter((o) => o === i).length, own = to >= 0 && planets[to].owner === side, n = to < 0 ? 0 : at(to);
-  const does = to < 0 ? [] : [`${own ? c.cradled(to) ? "Stay on" : "Defend" : planets[to].owner >= 0 ? "Attack" : "Go to"} ${planetName(to)}${n ? ` with ${n} ${n === 1 ? "fleet" : "fleets"}` : ""}.`], posts = c.owned(side).filter((i) => i !== to && at(i));
+  const rest = sides[side].plan === "dayoff";
+  const does = rest ? [c.state.rules.economy ? "Day Off. Only your guards defend." : "Day Off. You sit out each fight."] : to < 0 ? [] : [`${own ? c.cradled(to) ? "Stay on" : "Defend" : planets[to].owner >= 0 ? "Attack" : "Go to"} ${planetName(to)}${n ? ` with ${n} ${n === 1 ? "fleet" : "fleets"}` : ""}.`], posts = c.owned(side).filter((i) => (rest || i !== to) && at(i));
   if (posts.length > 2) does.push(`Guards on ${posts.length} planets.`); else if (posts.length) does.push(`Guards: ${posts.map((i) => `${planetName(i)} ${at(i)}`).join(", ")}.`);
-  const bare = [...danger.keys()].filter((i) => i !== to && !at(i));
+  const bare = [...danger.keys()].filter((i) => (rest || i !== to) && !at(i));
   return { does: does.join(" "), warns: !bare.length ? "" : bare.length > 2 ? `${bare.length} planets have no guards` : `${list(bare.map(planetName))} ${bare.length === 1 ? "has" : "have"} no guards` };
 }

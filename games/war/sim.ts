@@ -767,7 +767,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       // Never spend a human partner's stockpile, even while they reconnect.
       if (this.expertSide(i)) decideExpert(war, i, this.rng);
       else decide(war, i, botStyle(war, i), this.rng, this.isBot);
-      for (const id of s.sides[i].people) if (this.isBot(id)) this.emit({ k: "ready", id });
+      for (const id of s.sides[i].people) {
+        if (this.isBot(id)) this.emit({ k: "ready", id });
+        else this.mine(id); // Their bot partner just picked a planet for the shared tactic.
+      }
       this.changed();
     }
     for (const o of [...this.offers]) {
@@ -798,7 +801,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const war = this.war, side = war?.sideOf(id) ?? -1;
     if (!war || side < 0) return;
     const { orders, goal, plan, foe, charm } = war.state.sides[side], secrets = war.sees(side) ? Object.fromEntries(war.state.planets.flatMap((p, i) => (p.hidden ? [[i, p.guest ?? ""]] : []))) : undefined;
-    this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders, goal, plan, foe, charm, secrets } satisfies Mine);
+    this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders, goal, plan, foe, charm, secrets, allInBlocked: war.allInBlocked(side) } satisfies Mine);
   }
 
   order(id: string, o: Order): boolean {

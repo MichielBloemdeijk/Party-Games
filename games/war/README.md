@@ -181,6 +181,10 @@ Everything happens at the same time and in secret, until the bell. The big butto
    | **All In** | Take a planet from somebody, or be there and hold yours when somebody attacks | 1 star, costs 4 energy | 1 star, or lose half a star |
    | **Day Off** | You take and defend no planets yourself. Your guards do | 2 of everything, or 4 in the top half | Half a star, or a whole one in the top half |
 
+   **Day Off** means you sit out the fights, even on the planet you selected. Leave guards where you need them.
+
+   **All In** needs a fight with another side. In pairs either partner can win it for both of you. Nobody can attack your starting planet in chapter one. Pick a rival’s planet or defend one of yours that can come under attack. In pairs, either partner can win the tactic. If you both switch to free or protected planets, the tactic clears. On a normal defence you still pay if nobody attacks.
+
    Nobody ends below zero stars. The numbers are `plans` and `bets` in `spec.ts`.
 3. In a war with resources, build, learn or make a deal, see [Resources](#resources). Then **End turn** says in one line what you do, and which of your planets have no guards.
 4. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is a big game, without laws, unless the host chose another number of them.
