@@ -12,7 +12,7 @@ export const roundOf = (game: string) => {
   return GAMES[id]?.rounds?.[base];
 };
 const clock = (s: number) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-export function offeredModes(game: string, setup: Setup) {
+export function offeredModes(game: string, setup: Pick<Setup, "excluded">) {
   const [id] = game.split("/");
   return Object.entries(roundOf(game)?.tournament?.modes ?? {}).filter(([key]) => !setup.excluded.includes(id + "/" + key));
 }
@@ -34,19 +34,19 @@ type Tab = "Mode" | "Map" | "Rules";
 const button = (label: string, press: () => void, className = "") =>
   el("button", { type: "button", className, onclick: () => { menuSounds.press(); press(); } }, label);
 
-/** The host can try choices locally. The room only changes on Add or Save. */
-export function chooseRound(item: Entry, setup: Setup, index: number | undefined, seconds: number, done: (s: Settings) => void): HTMLDialogElement {
+/** The host can try choices locally. The room only changes on the big button. `laws` is off once the vote for the round is over. */
+export function chooseRound(item: Entry, setup: Pick<Setup, "excluded" | "teams">, label: string, seconds: number, done: (s: Settings) => void, laws = true): HTMLDialogElement {
   const game = gameOf(item), [id, base] = game.split("/"), round = roundOf(game)!, menu = round.tournament ?? {};
   const name = gameName(game), draft = supported(item, round, setup.excluded);
   const modes = offeredModes(game, setup);
   const tabs: Tab[] = [];
   if (modes.length > 1) tabs.push("Mode");
   if (menu.maps) tabs.push("Map");
-  if (menu.seconds || round.laws.length) tabs.push("Rules");
+  if (menu.seconds || (laws && round.laws.length)) tabs.push("Rules");
   let tab = tabs[0];
   const preview = el("div", { className: "pick-preview" }), options = el("div", { className: "pick-options" });
   const nav = el("nav", { className: "pad-tabs", ariaLabel: "Round settings" }), summary = el("div", { ariaLive: "polite" });
-  const accept = button(index === undefined ? "Add round" : "Save changes", () => { root.close(); done(draft); }, "candy gold");
+  const accept = button(label, () => { root.close(); done(draft); }, "candy gold");
   const back = button("Back", () => root.close(), "candy small");
   const root = el("dialog", { className: "cup-pick", ariaLabel: name + " round settings" },
     el("header", {}, back, el("h2", {}, name), sign("flag")), preview, nav, options, el("footer", {}, summary, accept));
@@ -98,10 +98,11 @@ export function chooseRound(item: Entry, setup: Setup, index: number | undefined
     } else {
       if (menu.seconds) {
         options.append(el("h3", {}, "Time limit"));
-        pick("Default · " + clock(seconds), !draft.seconds, () => { delete draft.seconds; });
+        // A voted game already has the time that suits it.
+        if (laws || !menu.usual) pick("Default · " + clock(seconds), !draft.seconds, () => { delete draft.seconds; });
         for (const limit of menu.seconds) pick(clock(limit), draft.seconds === limit, () => { draft.seconds = limit; });
       }
-      if (round.laws.length) {
+      if (laws && round.laws.length) {
         options.append(el("h3", {}, "Laws"), el("p", {}, "From round two, the last player can pick a twist if Party laws are on."));
         pick("Allow a law", !draft.noLaw, () => { delete draft.noLaw; });
         pick("No law", !!draft.noLaw, () => { draft.noLaw = true; });

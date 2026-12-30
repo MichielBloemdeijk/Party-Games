@@ -23,7 +23,7 @@ import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
 import { worth, type Content } from "../spec.ts";
-import { ticket } from "./round-picker.ts";
+import { chooseRound, roundOf, ticket } from "./round-picker.ts";
 import { teamScores, TournamentEditor, watchSetup } from "./tournament.ts";
 import { drawWheel } from "./wheel.ts";
 import { Prizes } from "./prizes.ts";
@@ -48,7 +48,7 @@ const editor = session && new TournamentEditor(state, me, send, (botCount) => se
 const help = watch ? null : new Help("party");
 help?.set([
   ["The idea", ["Every round earns points for your pillar. <b>The highest score wins.</b>", "Last place gets a bonus with six or more players. The final counts double, including that bonus."]],
-  ["Tournament", ["The host builds a playlist in the lobby. Everybody can veto one game or change their mind before the start.", "Play solo or in teams. A team earns the average of its players’ points each round. The team with the most points wins."]],
+  ["Tournament", ["The host sets the number of rounds, and everybody votes before each one. After the vote the host can still change the mode, map or time. Or the host builds a playlist, and everybody can veto one game.", "Play solo or in teams. A team earns the average of its players’ points each round. The team with the most points wins."]],
   ["Every round", ["Pick one of three games. Each vote adds a ticket to the wheel. Bots play but don’t vote. If nobody votes, all games have an equal chance.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
@@ -79,21 +79,23 @@ function course({ rounds }: { rounds: number }): SVGSVGElement {
   }).join("");
   return box;
 }
+/** The window in which the host changes the round that won the vote. A controller asks for it at once, so it is declared before `steer`. */
+let picker: HTMLDialogElement | undefined;
 // Bigger buttons for fingers.
 const touching = (on: boolean) => { document.body.classList.toggle("touch", on); };
 touching(matchMedia("(pointer: coarse)").matches);
 addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true);
 addEventListener("keydown", (e) => {
-  if (e.repeat || round.frame || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
+  if (e.repeat || round.frame || picker?.open || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
   if (e.code === "Escape" && menu) menu.open = !menu.open;
   const n = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1;
   if (seen?.options[n] && !menu?.visible) vote(n);
 });
 // Between the games the arrow keys and a controller choose too. A round has the controller for itself.
 if (menu) steer({
-  root: () => (!seen || menu.visible || openPane() || !document.getElementById("admin")?.hidden || (round.frame && !round.waits) ? null : $("hud")),
-  first: () => $("hud").querySelector<HTMLElement>(".option.on:not(:disabled), .option:not(:disabled), .laws button, .big:not(:disabled)"),
-  back() {}, plus: () => { menu.open = true; },
+  root: () => (picker?.open ? picker : !seen || menu.visible || openPane() || !document.getElementById("admin")?.hidden || (round.frame && !round.waits) ? null : $("hud")),
+  first: () => (picker?.open ? picker.querySelector<HTMLElement>(".candy.gold") : null) ?? $("hud").querySelector<HTMLElement>(".option.on:not(:disabled), .option:not(:disabled), .laws button, .big:not(:disabled)"),
+  back() { picker?.close(); }, plus: () => { menu.open = true; },
 });
 room.onMessage("fx", (all: Fx[]) => { if (!round.frame && !document.hidden) for (const f of all) if (f.k === "vote" && f.id !== me) tick(); else if (f.k === "law") chord(true); });
 
@@ -103,7 +105,17 @@ const color = (g: Guest) => COLORS[g.color % COLORS.length], skin = (g: Guest) =
 const mug = (id: string) => { const g = seen!.guests[id], f = el("i", { className: "gh-head mug", tip: g.name }, face(color(g), skin(g))); f.style.setProperty("--c", color(g)); return f; };
 const name = (id: string) => el("b", { style: `color:${color(seen!.guests[id])}` } as never, seen!.guests[id].name);
 const mine = () => (seen && me in seen.guests ? seen.guests[me] : null);
-function canVote(s: Seen): boolean { return s.stage === "vote" && !s.tournament && s.here.includes(me) && !s.guests[me].bot; }
+/** Not when the games of a tournament were picked in advance. */
+const voting = (s: Seen) => !s.tournament || !!s.tournament.voting;
+/** The host changes the round that won the vote. */
+function adjust(): void {
+  const s = seen!, item = s.tournament!.games[s.round - 1], game = s.options[s.won], world = content!.world.main;
+  let set = false;
+  send({ k: "adjust", op: "open" });
+  picker = chooseRound(item, { excluded: world.skip.split(",").map((g) => g.trim()), teams: s.tournament!.teams }, "Play this", roundOf(game)?.big ?? world.round, (settings) => { set = true; send({ k: "adjust", op: "set", settings }); }, false);
+  picker.addEventListener("close", () => { if (!set && seen?.stage === "adjust") send({ k: "adjust", op: "back" }); });
+}
+function canVote(s: Seen): boolean { return s.stage === "vote" && voting(s) && s.here.includes(me) && !s.guests[me].bot; }
 function vote(n: number): void { if (!seen || !canVote(seen) || seen.votes[me] === n) return; chime(true); send({ k: "vote", n }); }
 function details(game: string): string {
   const [id, mode] = game.split("/"), round = GAMES[id]?.rounds?.[mode];
@@ -158,13 +170,13 @@ function build(): void {
   // The buttons below are made again when somebody else is ready, and whoever had chosen one keeps it.
   const kept = dock.contains(document.activeElement) && document.activeElement!.classList.contains("big");
   const now = `${s.round} ${part} ${s.options.join()}`, fresh = now !== built, laws = part === "vote" && s.here.includes(me) && s.writer === me && !s.law;
-  cards.className = part;
+  cards.className = part; cards.classList.toggle("many", part === "vote" && s.options.length > 3);
   // Do not replace the law buttons underneath a finger, either.
   if (fresh || !laws) dock.replaceChildren();
   $("hud").classList.toggle("seen", !fresh); $("hud").classList.toggle("choosing", laws); built = now;
   if (part === "vote") {
-    if (s.tournament) {
-      top(title(ticket(s.tournament.games[s.round - 1]).title), el("p", {}, clock, "Time for a law"));
+    if (!voting(s)) {
+      top(title(ticket(s.tournament!.games[s.round - 1]).title), el("p", {}, clock, "Time for a law"));
       cards.replaceChildren();
     } else {
       const people = s.here.filter((id) => !s.guests[id].bot).length;
@@ -183,9 +195,16 @@ function build(): void {
     } else dock.append(...behind());
   }
   if (part === "draw") {
-    if (s.tournament) return reveal();
+    if (!voting(s)) return reveal();
     top(title(Object.keys(s.votes).length ? "Spin the wheel!" : "No votes? Lucky dip!"));
     if (fresh) spin = drawWheel(s, cards);
+  }
+  if (part === "adjust") {
+    reveal();
+    const open = s.adjusting, host = state.players.get(me)?.host;
+    if (open === undefined) dock.append(el("p", {}, "Here we go!"));
+    else if (host) dock.append(el("button", { className: "big", onclick: () => { chime(true); send({ k: "adjust", op: "play" }); } }, "Play", el("small", {}, clock)), el("button", { onclick: () => { chime(true); adjust(); } }, "Change settings"));
+    else dock.append(el("p", {}, clock, open ? `${s.guests[open]?.name ?? "The host"} is changing the settings` : "The host can change the settings"));
   }
   if (part === "play") {
     top(title(s.tournament ? ticket(s.tournament.games[s.round - 1]).title : gameName(s.trip?.game ?? "")), el("p", {}, watch ? "Round in progress" : s.invited.includes(me) ? "Waiting for the others" : "You join next round"));
@@ -386,6 +405,7 @@ function frame(at: number): void {
   }
   menu?.update(state as never, editor!.forMenu(content!, seen) as never, me);
   editor?.update(content!);
+  if (picker?.open && (seen?.adjusting === undefined || !state.players.get(me)?.host)) picker.close();
   // The host can open the playlist from home. A friend arriving at the same time follows the host.
   if (planTournament && session) {
     planTournament = false;
@@ -397,13 +417,13 @@ function frame(at: number): void {
   }
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
   giveStake(seen?.trip?.stake);
-  round.show((part === "play" || part === "draw") && (watch || seen!.invited.includes(me)) ? seen!.trip : null);
+  round.show((part === "play" || part === "draw" || part === "adjust") && (watch || seen!.invited.includes(me)) ? seen!.trip : null);
   if (!round.frame) come = null;
   if (come && (part === "play" || since > turning() + LANDED)) { const now = come; come = null; now(); }
   if (round.covers) return;
   if (state.clock !== ticked) {
     ticked = state.clock; setText(clock, state.clock >= 0 ? String(state.clock) : "");
-    if (seen?.stage === "vote" && ticked > 0 && ticked <= 5 && seen.here.includes(me) && (seen.tournament ? seen.writer === me : seen.votes[me] === undefined)) tick(ticked === 1);
+    if (seen?.stage === "vote" && ticked > 0 && ticked <= 5 && seen.here.includes(me) && (!voting(seen) ? seen.writer === me : seen.votes[me] === undefined)) tick(ticked === 1);
   }
   const now = `${part} ${state.players.get(me)?.host} ${shown} ${prizes.done}`;
   // While a game comes into view nothing changes behind it.
@@ -411,6 +431,7 @@ function frame(at: number): void {
     key = now + text;
     if ((part === "draw" && shown) || (part === "play" && round.waits)) {
       // Still loading. The room becoming ready must not restart the announcement.
+      if (part === "play") $("dock").replaceChildren();
       if (!$("cards").classList.contains("reveal")) reveal();
     } else build();
   }

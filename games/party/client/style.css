@@ -263,3 +263,17 @@ body.playing #labels { display: none; }
   [data-part="over"] #dock .night-button svg { display: block; }
   [data-part="over"] #dock button.night-button { flex: 0 0 46px; }
 }
+
+/* Every game to choose from: small cards in rows that scroll. The people on the pillars wait below the screen. */
+#cards.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(140px, calc(190 * var(--u))), 1fr)); grid-auto-rows: max-content; align-content: start; gap: 10px; width: min(100%, 1500px); max-height: calc(100dvh - 210px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; touch-action: pan-y; perspective: none; scrollbar-width: thin; scrollbar-color: #9c8ae2 transparent; }
+#cards.many .option { --pic: max(74px, calc(100 * var(--u))); --head: 22px; --room: 90cqw; display: flex; flex-direction: column; min-height: 0; padding: 0 0 9px; rotate: none; animation: none; }
+#cards.many .option > b { margin: 6px 9px 0; font-size: max(12px, min(18px, 150cqw / var(--letters, 1))); }
+#cards.many .option > .about { display: none; }
+#cards.many .option > .detail { position: static; align-self: start; margin: 4px 9px 0; max-width: none; font-size: 12px; border-width: 2px; }
+#cards.many .picture { height: var(--pic); border-right: 0; border-bottom: 3px solid var(--ink); border-radius: 7px 7px 0 0; }
+#cards.many .voters { position: absolute; height: calc(var(--pic) - 4px); min-height: 0; margin: 0; }
+#hud.choosing #cards.many { max-height: 38dvh; }
+@media (max-width: 720px) { #cards.many { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; } }
+@media (max-height: 520px) { #cards.many { max-height: calc(100dvh - 130px); } #cards.many .option { --pic: 56px; } }
+/* Many different votes: names without the voters below them. */
+.wheel-key.long { gap: 4px; } .wheel-key.long .wheel-row { font-size: clamp(12px, 2.4vmin, 28px); padding-block: .12em .2em; } .wheel-key.long small { display: none; }

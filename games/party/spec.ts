@@ -4,6 +4,9 @@ import { anyway, bool, fair, num, pick, text, type EntryOf, type Field } from ".
 export const SPEC = {
   world: {
     vote: fair(anyway, num(14, 3, 120, "Seconds to vote for the next game. It goes on earlier when everybody has voted")),
+    browse: fair(anyway, num(30, 5, 180, "Seconds to vote in a tournament where everybody can choose from all games")),
+    adjust: fair(anyway, num(8, 0, 60, "Seconds in which the host can start changing the game that won a tournament vote")),
+    adjusting: fair(anyway, num(45, 5, 300, "Seconds the host has at most to change it")),
     hurry: fair(anyway, num(4, 0, 30, "Seconds that the others still have once most people have voted or want to go on")),
     draw: fair(anyway, num(4.5, 3, 30, "Seconds in which the wheel turns. The game loads behind it")),
     round: num(150, 10, 900, "Seconds of a short game"),

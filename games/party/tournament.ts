@@ -5,9 +5,14 @@ import { entry, fits, gameOf, savedEntry, type Entry, type Settings } from "./pl
 import { SPEC } from "./spec.ts";
 
 export const MAX_ROUNDS = SPEC.modes.rounds.max, MAX_TEAMS = TEAM_NAMES.length - 1, MAX_PRESETS = 12, NAME_LIMIT = 24;
+/** Who picks the games: the host in advance, or everybody before each round, out of three or out of all of them. */
+export type Pick = "host" | "three" | "all";
+export const PICKS: readonly Pick[] = ["host", "three", "all"];
+export interface Voting { pick: Pick; rounds: number; /** Games that take minutes, as in the settings of a level. */ long: "none" | "some" | "only" }
 export interface Playlist { games: Entry[]; teams: number; sides: Record<string, number> }
 interface Preset extends Playlist { name: string }
 export interface Setup extends Playlist {
+  voting: Voting;
   available: string[];
   excluded: string[];
   /** Rows from a saved playlist whose settings are no longer available. */
@@ -23,6 +28,7 @@ export type Edit =
   | { op: "veto"; game: string }
   | { op: "move"; index: number; by: -1 | 1 }
   | { op: "remove"; index: number }
+  | ({ op: "voting" } & Partial<Voting>)
   | { op: "teams"; count: number }
   | { op: "assign"; player: string; team: number }
   | { op: "save" | "replace" | "load" | "delete"; name: string };
@@ -33,8 +39,10 @@ export function playable(d: Setup): Entry[] {
 }
 export function problem(d: Setup): string {
   if (!d.available.length) return "No games are available on this server.";
-  if (!d.games.length) return "Add a game to begin.";
-  if (!playable(d).length) return "Every game is out. Add a game or undo a veto.";
+  if (d.voting.pick === "host") {
+    if (!d.games.length) return "Add a game to begin.";
+    if (!playable(d).length) return "Every game is out. Add a game or undo a veto.";
+  }
   if (new Set(Object.values(d.sides)).size < d.teams) return "Give every team a player or choose fewer teams.";
   return "";
 }
@@ -62,6 +70,7 @@ export function seatTeams(ids: string[], n: number, keep: Record<string, number>
 export class Tournaments {
   draft?: Setup;
   private last: Playlist = { games: [], teams: 0, sides: {} };
+  private voting: Voting = { pick: "host", rounds: 8, long: "some" };
   /** Keep absent players off the public roster and out of the team count. */
   private reserved: Record<string, number> = {};
   private presets: Preset[] = [];
@@ -98,7 +107,7 @@ export class Tournaments {
     return saved;
   }
   close(): void {
-    if (this.draft) this.last = copy(this.draft);
+    if (this.draft) { this.last = copy(this.draft); this.voting = { ...this.draft.voting }; }
     this.draft = undefined;
   }
   edit(id: string, host: boolean, e: Edit): boolean {
@@ -106,7 +115,7 @@ export class Tournaments {
     const d = this.draft;
     if (!d) {
       if (e.op !== "open") return false;
-      this.draft = { ...copy(this.last), vetoes: {}, available: [], excluded: [], unavailable: [], presets: [] };
+      this.draft = { ...copy(this.last), voting: { ...this.voting }, vetoes: {}, available: [], excluded: [], unavailable: [], presets: [] };
       return true;
     }
     switch (e.op) {
@@ -142,6 +151,12 @@ export class Tournaments {
         else if (d.available.includes(e.game) && d.games.some((item) => gameOf(item) === e.game)) d.vetoes[id] = e.game;
         else return false;
         break;
+      case "voting": {
+        const { pick = d.voting.pick, rounds = d.voting.rounds, long = d.voting.long } = e;
+        if (!PICKS.includes(pick) || !["none", "some", "only"].includes(long) || !Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROUNDS) return false;
+        d.voting = { pick, rounds, long };
+        break;
+      }
       case "teams":
         if (!validTeams(e.count) || d.teams === e.count) return false;
         d.teams = e.count; d.sides = {}; this.reserved = {};
@@ -193,11 +208,12 @@ export class Tournaments {
 }
 
 export interface Team { team: number; points: number; gain: number; won: number }
-export interface Tournament extends Playlist { scores: Team[] }
+/** With `voting` the games come in one by one, as they win a vote. */
+export interface Tournament extends Playlist { scores: Team[]; voting?: Voting }
 /** A single draw of lots at the start gives exact ties a stable order. */
-export function kickoff(p: Playlist, rng: () => number): Tournament {
+export function kickoff(p: Playlist & { voting?: Voting }, rng: () => number): Tournament {
   const scores = Array.from({ length: p.teams }, (_, i) => ({ team: i + 1, points: 0, gain: 0, won: 0, lot: rng() }));
-  return { ...copy(p), scores: scores.sort((a, b) => a.lot - b.lot).map(({ lot: _, ...s }) => s) };
+  return { ...copy(p), ...(p.voting && { voting: p.voting }), scores: scores.sort((a, b) => a.lot - b.lot).map(({ lot: _, ...s }) => s) };
 }
 /** A bigger team has no advantage. People joining after the invitations go out count from the next game. */
 export function scoreTeams(t: Tournament, guests: Record<string, Guest>, invited: string[]): void {

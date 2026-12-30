@@ -155,6 +155,45 @@ describe.concurrent("a match that others can join", () => {
     } finally { await device.close(); }
   }, 90_000);
 
+  inOrder("a tournament where everybody votes from all games, and the host changes the winner on a phone", async ({ expect, onTestFinished }) => {
+    const { url, close } = await openSite(["party", "crumble", "splat", "golf", "minigames", "race"], { practice: false });
+    onTestFinished(close);
+    const small = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), big = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
+    try {
+      const { page, errors } = await visit(small, url + "/party?as=host");
+      const friend = await visit(big, url + "/party?as=friend"), tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
+      await tap("Tournament"); await tap("Vote · All games"); await tap("4 rounds");
+      await expect.poll(() => page.locator(".tourney footer b").innerText()).toMatch(/4 rounds/i);
+      await page.screenshot({ path: "test-results/tournament-voting-setup.png" });
+      await tap("Vote · 3 games"); await tap("Vote · All games");
+      await tap("Start tournament");
+      const option = (p: Page) => p.locator(".option", { has: p.locator("b", { hasText: /^Splat$/i }) });
+      await option(friend.page).waitFor({ timeout: 20_000 });
+      expect(await friend.page.locator(".option").count()).toBeGreaterThan(20);
+      await option(friend.page).click();
+      await page.waitForTimeout(1500);
+      await friend.page.screenshot({ path: "test-results/tournament-voting-all.png" });
+      await page.screenshot({ path: "test-results/tournament-voting-all-phone.png" });
+      await option(page).tap();
+      await friend.page.locator(".wheel-row").first().waitFor(); await friend.page.screenshot({ path: "test-results/tournament-voting-wheel.png" });
+      const change = page.getByRole("button", { name: "Change settings" });
+      await change.waitFor({ timeout: 30_000 });
+      await friend.page.getByText("The host can change the settings").waitFor();
+      await page.screenshot({ path: "test-results/tournament-voting-adjust.png" });
+      await change.tap();
+      await friend.page.getByText("is changing the settings").waitFor();
+      await friend.page.screenshot({ path: "test-results/tournament-voting-wait.png" });
+      await tap("Gun Game"); await tap("Map"); await tap("Main Street"); await tap("Rules"); await tap("1:00");
+      await page.screenshot({ path: "test-results/tournament-voting-picker.png" });
+      await tap("Play this");
+      await friend.page.locator("#round.in").waitFor({ state: "attached", timeout: 60_000 });
+      const seen = await page.evaluate(() => (window as unknown as { party: { seen(): { stage: string; trip: { seconds: number }; tournament: { games: unknown[] } } } }).party.seen());
+      expect(seen.tournament.games).toEqual([{ game: "splat/splatrace", settings: { mode: "gungame", level: "street", seconds: 60 } }]);
+      expect(seen.trip.seconds).toBe(60);
+      expect([...errors, ...friend.errors]).toEqual([]);
+    } finally { await small.close(); await big.close(); }
+  }, 180_000);
+
   inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
     try {

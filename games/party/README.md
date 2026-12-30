@@ -1,6 +1,6 @@
 # Party
 
-A row of games from the whole collection, with one winner. Choose **Party** in the main menu. You vote for every round, or the host taps **Tournament** and picks the games in advance. Once somebody has opened a lobby, friends tap **Party** to join them there.
+A row of games from the whole collection, with one winner. Choose **Party** in the main menu. You vote for every round, or the host taps **Tournament** to choose the number of rounds, the teams and how the games are picked. Once somebody has opened a lobby, friends tap **Party** to join them there.
 
 ## Playing
 
@@ -26,17 +26,27 @@ Tap the menu button between rounds to open the menu. The host can choose **Start
 
 In the Party lobby, the host can choose **Tournament**. Everyone sees the playlist as it takes shape. The screen at `/party?watch` follows along without taking a seat.
 
+**Who picks the games?** The host chooses this first, and the server remembers it until it restarts.
+
+- **Vote · 3 games:** before every round, everybody votes for one of three games.
+- **Vote · All games:** everybody can vote for any game. A game only comes back once all others had their turn. There are 30 seconds to vote.
+- **Host picks:** the host makes a playlist in advance, as described below.
+
+With a vote, the host sets 1 to 40 rounds and whether to use all, only short or only long games. Every game starts with settings that suit it: Splat and Shootout take three minutes, Who Pressed STOP?! takes one, and with two teams a game uses its own team mode if it has one. After the wheel, the host has 8 seconds to tap **Change settings** and pick another mode, map or time limit, or **Play** to start at once. The others see that the host is choosing, and after 45 seconds the round starts anyway. Games without settings start right after the wheel. There are no vetoes or presets with a vote.
+
+With **Host picks**:
+
 1. **Games.** Search for a game or mode, or filter by length. Pick a mode, map and time limit where the game offers them. Tap **Add round**. Simple games go straight onto the list. Tap **Edit** to change one round or turn its law off. Use the arrows to move a game and × to remove it. On a phone, open **List** for the order. The playlist holds up to 40 rounds.
 2. **Veto.** Everybody has one veto. It skips every copy of that game. Tap a different game to move your veto, or **Undo** to take it back. A person who leaves the lobby takes their veto with them. If all games are out, add a game or take back a veto.
 3. **Teams.** Play solo or make two to six teams. The host can add bots, change each player’s team or tap **Balance** to divide everyone up again. Every team needs at least one player.
 4. **Presets.** Give the playlist a name and tap **Save**. This server keeps up to twelve presets, including each round's settings and team assignments. Older presets use the original defaults. Players who join the lobby after you load a preset get their saved team. Vetoes belong to this lobby. An unavailable game, mode or map stays in the preset. The round is skipped until you can play it or edit it.
-5. **Start tournament.** The games play in order, without a vote or a wheel. From the second round on, the last player on the trailing team can choose a law in games that allow one. The final counts double when there is more than one game.
+5. **Start tournament.** The games of a playlist play in order, without a vote or a wheel. From the second round on, the last player on the trailing team can choose a law in games that allow one. The final counts double when there is more than one game.
 
 You can have **Splat** twice and play Capture the Flag on Dry Crossing for 90 seconds, then Gun Game on Main Street for a minute. Moving one round keeps its settings. Team modes keep your tournament sides when the team count matches and each team has a player. With more tournament teams than the mode has, whole teams share a side, so you still play with your own team. In every other case the game picks teams for that round.
 
 Each game keeps its own rules. Your pillar shows your individual points. Teammates who finish together share the points for their places. In a two against two, the winners share first and second. If all four draw, each gets the same points. A tournament team earns the average of its players’ points each round, rounded to the nearest whole point. For example, 10 and 6 give the team 8. A player taking over a bot keeps its team and points. The personal comeback bonus only applies in solo play. Tied teams go by most rounds won, then the better final, then a coin toss. The whole winning team takes the podium.
 
-Between rounds, the host can open **What we play** in the menu to check the playlist. **Play again** repeats the games that made it past the vetoes with fresh scores. **Back to the lobby** keeps the regular Party settings. Open **Tournament** again to edit the playlist and give everybody a fresh veto.
+Between rounds, the host can open **What we play** in the menu to check the playlist. **Play again** repeats the games that made it past the vetoes with fresh scores, or votes for new ones. **Back to the lobby** keeps the regular Party settings. Open **Tournament** again to edit the playlist and give everybody a fresh veto.
 
 ## Where things are
 

@@ -29,7 +29,8 @@
           "elimination": {"name": "Elimination", "about": "One life each. Keep your team in the fight.", "teams": 2}
         },
         "maps": {"office": "Office", "arena": "Four Corners", "bunker": "Bunker", "courtyard": "Courtyard", "maze": "Random Building"},
-        "seconds": [60, 90, 180, 300]
+        "seconds": [60, 90, 180, 300],
+        "usual": 180
       }
     }
   }
