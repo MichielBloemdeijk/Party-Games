@@ -4,7 +4,7 @@ import { lineAt, lineOf, speedAt } from "./line.ts";
 import type { Command, Player } from "./schema.ts";
 import type { RaceSim } from "./sim.ts";
 import type { BotDef } from "./spec.ts";
-import { ahead, along, nearest, spot, turn } from "./track.ts";
+import { ahead, along, nearest, spot, turn, type Path } from "./track.ts";
 
 // Computer players. They have the same keys as everybody and no extra speed. What makes them better or worse is in the group "bots" of spec.ts.
 
@@ -23,13 +23,17 @@ export interface Brain {
   self: number; bold: number; side: number;
   /** The level that everybody chose, with this one's own strong and weak points. */
   k: BotDef | null;
+  /** Whether they snake on this straight, and which way the drift of now goes: 0 is not at all. */
+  snakes: boolean; zig: number;
   /** Seconds right behind somebody, and seconds left of an attack. */
   tail: number; attack: number;
 }
-export const newBrain = (rng: () => number, was?: Brain | null): Brain => ({ off: 0, to: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, snap: -1, snapping: 0, think: 0, item: 0, react: -1, self: was?.self ?? rng() * 2 - 1, bold: was?.bold ?? rng(), side: was?.side ?? rng() * 2 - 1, k: null, tail: 0, attack: 0 });
+export const newBrain = (rng: () => number, was?: Brain | null): Brain => ({ off: 0, to: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, snap: -1, snapping: 0, think: 0, item: 0, react: -1, self: was?.self ?? rng() * 2 - 1, bold: was?.bold ?? rng(), side: was?.side ?? rng() * 2 - 1, k: null, snakes: false, zig: 0, tail: 0, attack: 0 });
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const NOTHING: Command = { steer: 0, gas: true, brake: false, drift: false, boost: false, item: false, help: false };
+/** Snaking: small drifts from side to side on a straight, for the push after each of them. `clear`: seconds to the next corner. `angle`: how far the nose goes from the road, in radians. `edge`: metres that stay free next to the road. `half`: only on a road at least this wide to each side. `kick`: only when at most so many seconds of the last push are left. */
+export const SNAKE = { clear: 1.8, angle: 0.5, edge: 1.6, kick: 0.5, half: 7.5 };
 /** Room that a car needs next to another one. */
 const BESIDE = 2.7;
 
@@ -39,8 +43,8 @@ function own(K: BotDef, b: Brain): BotDef {
   return { ...K, pace: K.pace * (1 + u * 0.035), straight: Math.min(1, K.straight * (1 + u * 0.015)), late: part(K.late, u * 0.1 + w * 0.3), drift: part(K.drift, u * 0.15 + w * 0.2), precise: part(K.precise, u * 0.15 - w * 0.2), boost: part(K.boost, u * 0.25), items: part(K.items, u * 0.1), slips: Math.max(0, K.slips * (1 - u * 0.4 + w * 0.5)) };
 }
 
-/** How much of the top speed this one uses. The weaker ones would otherwise only lose time in corners, and be much better on a track with few of them. */
-export const straightOf = (K: BotDef, b: Brain): number => (b.k ??= own(K, b)).straight;
+/** How much of the top speed this one uses. The weaker ones would otherwise only lose time in corners, and be much better on a track with few of them. `here` evens out what is left between tracks. */
+export const straightOf = (K: BotDef, b: Brain, here = 1): number => Math.min(1, (b.k ??= own(K, b)).straight * here);
 
 /** Whoever has finished drives on calmly, without anybody at the wheel. */
 export function cruise(sim: RaceSim, p: Player, top = 26): Command {
@@ -84,7 +88,7 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   let lat = clamp(lineAt(t, line, now + look) + b.off + drunk, -half, half), q = main, at = now + look, limit: number, bend: number;
   const cut = b.cut ? t.cuts[b.cut - 1] : undefined, into = cut ? ahead(t, cut.from, now) : -1e9;
   if (p.path) { q = t.paths[p.path]; at = p.s + look; lat = 0; if (at > q.length) { const c = t.cuts[p.path - 1]; at = c.to + (at - q.length); q = main; lat = clamp(p.lat, -3, 3); } }
-  else if (cut && into > -look && into < 45) { q = t.paths[b.cut]; at = Math.max(0, into + look); lat = 0; }
+  else if (cut && into > -look && into < Math.max(45, line.leaves[b.cut - 1] + 20)) { q = t.paths[b.cut]; at = Math.max(0, into + look); lat = 0; }
   else for (const z of t.surges) if (b.surge && p.surge <= 0) { const d = ahead(t, now + look, z.s); if (d < 26 && d > -z.long / 2 - 4) lat = z.lat * along(main, main.half, z.s); }
   const w = spot(q, at), x = w.x - Math.sin(w.a) * lat, y = w.y + Math.cos(w.a) * lat;
 
@@ -96,7 +100,7 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
     // One decision for every corner that is worth it.
     let next = -1, least = Infinity;
     for (let i = 0; i < line.corners.length; i++) { const d = ahead(t, now, line.corners[i].s), end = d + line.corners[i].long; if (end > 0 && d < least) { least = d; next = i; } }
-    if (next !== b.corner) { b.corner = next; const c = line.corners[next]; b.dares = !!c && c.angle > 0.55 && c.tight > 0.013 && sim.rng() < K.drift; }
+    if (next !== b.corner) { b.corner = next; b.snakes = sim.rng() < K.snake; const c = line.corners[next]; b.dares = !!c && c.angle > 0.55 && c.tight > 0.013 && sim.rng() < K.drift; }
     limit = b.dares || p.drift ? Math.max(grips, slides) : grips;
   } else {
     const n = p.path || b.cut, i = nearest(t.paths[n], p.path ? p.s + v * 0.1 : Math.max(0, into));
@@ -122,8 +126,26 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   if (b.slip > 0) cmd.steer = clamp(cmd.steer + b.way * 0.55, -1, 1);
   if (v > limit * 1.03 + 0.5) { cmd.brake = true; }
 
+  // ---- snaking, but not just before the shortcut they want: with a push they come in too fast
+  if (b.zig && !p.drift) b.zig = 0;
+  if (b.snakes && !(cut && into > -v * 3.5 && into < 130) && q === main && !p.path && b.slip <= 0 && !p.spin) {
+    // By where the nose points: right after a drift the car itself still slides the old way.
+    const rel = turn(p.aim - spot(main, now).a);
+    if (b.zig) {
+      const over = rel * b.zig, done = p.spark >= R.stage1 || over > SNAKE.angle || p.lat * b.zig + v * Math.sin(rel) * b.zig * 0.35 > half + 1.5 - SNAKE.edge || to < v * SNAKE.clear * 0.6;
+      // As wide as it goes, and only tighter while the nose still points the other way.
+      cmd.steer = b.zig * (over < 0 ? clamp(-over * 4 - 0.6, -1, 1) : -1); cmd.drift = !done; cmd.brake = false;
+      if (done) { b.since = 0; if (stageOf(R, p.spark) && p.power > R.boostFrom + 4) b.snap = 0.03 + K.react * 0.1; }
+    } else if (!p.drift && !cmd.drift && b.since > 0.12 && p.kick < SNAKE.kick && v > R.driftFrom + 20 && !cmd.brake && to > v * SNAKE.clear && calm(sim, id, p, main, now, v)) {
+      b.zig = Math.abs(rel) > 0.05 ? -Math.sign(rel) : p.lat > 0 ? -1 : 1; cmd.drift = true; cmd.steer = b.zig; b.since = 0;
+    }
+  }
+
   // ---- the battery
-  let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, speedAt(t, b.dares ? line.slide : line.fast, now + d));
+  // On a shortcut that is the room on the shortcut itself.
+  let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, p.path ? line.cuts[p.path - 1][nearest(q, p.s + d)] ?? Infinity : speedAt(t, b.dares ? line.slide : line.fast, now + d));
+  // Nobody boosts past the shortcut they want.
+  if (cut && !p.path && into > -v * 1.8 && into < Math.max(45, line.leaves[b.cut - 1] + 20)) { open = 0; b.snap = -1; b.snapping = 0; }
   const last = lap >= s.laps - 1, rich = p.power > 78, spill = p.power > 97 - 12 * K.boost, room = !cmd.brake && open > v + (spill ? -10 : rich ? -6 : p.power > 50 ? -3 : 1) && (spill || Math.abs(cmd.steer) < (rich ? 0.95 : 0.75)), keep = last ? 0 : 34 * K.boost;
   if (b.react >= 0) { cmd.boost = sim.ranks.time >= b.react && sim.ranks.time < b.react + 0.35 && K.boost > 0.4; if (sim.ranks.time > b.react + 0.35) b.react = -1; }
   else {
@@ -138,6 +160,14 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   // ---- what they hold
   if (p.item && p.roll <= 0) { b.item += dt; if (b.item > 0.4 + K.react && useful(sim, id, p, now, K.items, b.item)) { cmd.item = true; b.item = 0; } } else b.item = 0;
   return cmd;
+}
+
+/** Is there room to snake: nobody next to you or just in front, and no leap that comes? */
+function calm(sim: RaceSim, id: string, p: Player, main: Path, now: number, v: number): boolean {
+  if (p.z - along(main, main.z, now) > 0.4) return false;
+  for (let d = 0; d < v * 1.6; d += 4) { const i = nearest(main, now + d); if (main.hole[i] || main.half[i] < SNAKE.half) return false; }
+  for (const other of sim.ranks.list) { const o = other === id ? undefined : sim.state.players.get(other); if (!o || o.path) continue; const d = ahead(sim.track, now, lapAt(sim.track, o)); if (d > -8 && d < 14 && Math.abs(o.lat - p.lat) < 9) return false; }
+  return true;
 }
 
 /** How far next to the ideal line: around others, towards boxes, and away from cones. */

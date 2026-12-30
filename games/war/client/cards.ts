@@ -40,18 +40,31 @@ export function goods(p: Part, sign: "+" | "-" | "" = "+"): Node[] {
 }
 const ALSO_ICON = { fleet: "fleet", train: "admiral", star: "star", mine: "hammer", gate: "gate", sale: "idea", look: "eye", dare: "star", lose: "fleet" } as const satisfies Record<Also, Icon>;
 const also = (a: Also) => el("span", { className: `amt chip ${a === "lose" ? "minus" : "plus"}` }, icon(ALSO_ICON[a]), ALSO[a]);
+function reward(c: Choice, fleetEnergy?: number): Node[] {
+  if (fleetEnergy !== undefined) return [el("span", { className: "amt chip" }, fleetEnergy ? "Fleets full" : "Energy full"), ...goods({ energy: fleetEnergy })];
+  return [...(c.get ? goods(c.get) : []), ...(c.also ? [also(c.also)] : [])];
+}
 /** What a choice costs and brings. */
-export function terms(c: Choice): Node[] {
+export function terms(c: Choice, fleetEnergy?: number): Node[] {
   return [...(c.pay ? goods(c.pay, "-") : []), ...(c.luck === undefined ? [] : [el("span", { className: "amt chip luck" }, icon("dice"), `${Math.round(c.luck * 100)}%`)]),
-    ...(c.get ? goods(c.get) : []), ...(c.also ? [also(c.also)] : []), ...(c.oops ? [el("span", { className: "or" }, "or"), ...goods(c.oops, "-")] : [])];
+    ...reward(c, fleetEnergy), ...(c.oops ? [el("span", { className: "or" }, "or"), ...goods(c.oops, "-")] : [])];
 }
 /** What came of a choice. */
-export const outcome = (c: Choice, won: boolean): Node[] => (won ? [...(c.get ? goods(c.get) : []), ...(c.also ? [also(c.also)] : [])] : c.oops ? goods(c.oops, "-") : []);
+export function outcome(c: Choice, won: boolean, fleetEnergy?: number): Node[] {
+  if (!won) return c.oops ? goods(c.oops, "-") : [];
+  return [...(fleetEnergy !== undefined && c.pay ? goods(c.pay, "-") : []), ...reward(c, fleetEnergy)];
+}
+
+/** The card and its place on the tree show the reward of this war. */
+export function techAbout(idea: Idea, masterpiece: number): string {
+  const t = TECHS[idea];
+  return t.tier === 3 ? `${t.about} +${masterpiece} base stars per chapter.` : t.about;
+}
 
 /** A small round picture of a technology. */
-export function node(idea: Idea, state: "known" | "open" | "shut" | "card"): HTMLElement {
+export function node(idea: Idea, state: "known" | "open" | "shut" | "card", masterpiece: number): HTMLElement {
   const t = TECHS[idea];
-  return tip(el("i", { className: `node ${t.branch} ${state}` }, art(idea, ""), ...(state === "known" ? [icon("check")] : state === "shut" ? [icon("lock")] : [])), t.name, `${BRANCHES[t.branch]}, step ${t.tier}. ${t.about}`);
+  return tip(el("i", { className: `node ${t.branch} ${state}` }, art(idea, ""), ...(state === "known" ? [icon("check")] : state === "shut" ? [icon("lock")] : [])), t.name, `${BRANCHES[t.branch]}, step ${t.tier}. ${techAbout(idea, masterpiece)}`);
 }
 export const honour = (t: Title): HTMLElement => tip(el("i", { className: "honour-mark" }, icon(t)), HONOURS[t].name, HONOURS[t].about);
 /** Good and bad about a leader. */

@@ -79,7 +79,11 @@ const PLAY: Record<MiniId, { two?: false; /** Whoever lies at an end can only lo
   } },
   behind: { play: async () => { await tapping(FIRST); await was("looking back", (s) => s.dashCd > 0); await rest(); await tapping(SECOND); await was("shouting", (s) => s.barrierCd > 0); } },
   midnight: { play: async () => { await tilt(...UP); await hold(page, FIRST); await was("turning a rocket", (s) => !!s.hold); await rest(); await tap(SECOND, "toss"); } },
-  walkies: { play: async () => { await tap(FIRST, "throw"); await hold(page, SECOND); await was("holding tight", (s) => s.tag === 1); await rest(); } },
+  walkies: { play: async () => {
+    // Brace before the dogs start pulling. A stun while digging requires releasing the button.
+    await hold(page, SECOND); await was("holding tight", (s) => s.tag === 1);
+    await rest(); await drawn(page); await tap(FIRST, "throw");
+  } },
   shade: { two: false, play: () => tap(FIRST, "push", "miss", "counter") },
   swapshot: { two: false, play: () => tap(FIRST, "shot") },
   photo: { play: async () => { await tapping(FIRST); await was("jumping", (s) => s.z > 0.3); await rest(); await tap(SECOND, "push", "miss"); } },

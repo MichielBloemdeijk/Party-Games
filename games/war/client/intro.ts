@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
-import { el } from "../../../core/client/dom.ts";
+import { el, setText } from "../../../core/client/dom.ts";
 import { BRANCHES, TECHS, type Idea } from "../deck.ts";
+import { defaultRules } from "../spec.ts";
 import { art } from "./cards.ts";
 import { icon } from "./icons.ts";
 import type { WarView } from "./view.ts";
@@ -22,7 +23,7 @@ const CARDS: [string, string][] = [
 export const TECH_PAGE = "Technology tree";
 
 /** Each branch can offer different cards. Show examples from the real deck. */
-function technology(): HTMLElement {
+function technology(masterpiece: number): HTMLElement {
   const example = (idea: Idea, use: string) => {
     const { branch, name, about } = TECHS[idea];
     return el("div", { className: branch, tip: { name, text: about } },
@@ -32,13 +33,16 @@ function technology(): HTMLElement {
     el("p", {}, "Open ", el("b", {}, "Technology"), " and spend science on a glowing card. You keep the upgrade for the whole war."),
     el("div", { className: "war-branches" },
       example("guards", "Win fights"), example("settlers", "Build and earn"), example("scouts", "Explore and trade")),
-    el("p", {}, "In one branch, learn ", el("b", {}, "one card"), " to unlock tier 2 and ", el("b", {}, "two"), " to unlock tier 3. Tier 3 cards earn stars each chapter."),
+    el("p", {}, "In one branch, learn ", el("b", {}, "one card"), " to unlock tier 2 and ", el("b", {}, "two"), " to unlock tier 3. Each tier 3 card earns ", el("b", { className: "tech-stars" }, String(masterpiece)), " stars per chapter before the chapter bonus."),
     el("p", {}, "The price rises with each upgrade and each planet after your third. Shuffling the cards also costs science."));
 }
 
 /** Use the same pages when the player opens Help again. The footer always stays in reach. */
-export function shortHelp(eco: boolean): void {
+export function shortHelp(eco: boolean, masterpiece = defaultRules().star.masterpiece): void {
   const box = document.getElementById("help"), next = box?.querySelector(".next"), first = box?.querySelector(".page");
+  // Help reuses the same pages when a saved war has a different reward.
+  const reward = box?.querySelector(".tech-stars");
+  if (reward) setText(reward, String(masterpiece));
   if (!box || !next || !first || first.classList.contains("war-first")) return;
   first.classList.add("war-first");
   first.querySelector("ul")?.replaceWith(el("div", { className: "steps" }, ...CARDS.map(([text, svg], i) =>
@@ -53,7 +57,7 @@ export function shortHelp(eco: boolean): void {
   const open = box.querySelector<HTMLButtonElement>(`.turn button[aria-label="${TECH_PAGE}"]`);
   if (!tech || !open) return;
   tech.classList.add("war-tree");
-  tech.querySelector("ul")?.replaceWith(technology());
+  tech.querySelector("ul")?.replaceWith(technology(masterpiece));
   first.append(el("p", { className: "war-ready" }, picks("Pick a leader when asked. Tap "), el("b", {}, "End turn"), " when you’re ready."),
     el("button", { className: "war-goods", type: "button", ariaLabel: "See tech tree", onclick: () => { open.click(); tech.scrollTop = 0; open.focus({ preventScroll: true }); } },
       el("span", {}, icon("energy"), "Energy", el("small", {}, "Gates")),
