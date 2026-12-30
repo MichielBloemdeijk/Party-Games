@@ -44,8 +44,6 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private replacements = new Map<string, string>();
   private dice = false;
   private go = new Set<string>();
-  /** When each bot votes, in seconds before the end. */
-  private plans = new Map<string, number>();
   /** Decides between people with as many points. */
   private luck = new Map<string, number>();
   private serial = 0;
@@ -137,8 +135,12 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private isHere(id: string): boolean { return !!this.guests[id]?.bot || !!this.state.players.get(id)?.inGame; }
   private get here(): string[] { return Object.keys(this.guests).filter((id) => this.isHere(id)); }
   private get people(): string[] { return this.here.filter((id) => !this.guests[id].bot); }
-  /** More than half of the people did this. With one or two that means all of them. */
-  private most(did: (id: string) => boolean): boolean { const all = this.people; return all.length > 0 && all.filter(did).length > all.length / 2; }
+  /** Only people decide when to move on. Once most are ready, give the others a few seconds. */
+  private hurry(ready: (id: string) => boolean, whenAll: number): void {
+    const people = this.people, count = people.filter(ready).length;
+    if (count > people.length / 2) this.left = Math.min(this.left, this.rules.hurry);
+    if (count > 0 && count === people.length) this.left = Math.min(this.left, whenAll);
+  }
   /** The best first. */
   get ranking(): string[] {
     const g = this.guests;
@@ -170,9 +172,14 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const p = this.state.players.get(id);
     if (mine && p) { Object.assign(mine, { name: p.name, color: p.color, skin: p.skin }); this.stale = true; }
   }
-  override leaveMatch(id: string): void { super.leaveMatch(id); this.stale = true; }
+  private departed(id: string): void {
+    // Once the wheel starts, its tickets and result stay together.
+    if (this.stage === "vote") delete this.votes[id];
+    this.stale = true;
+  }
+  override leaveMatch(id: string): void { super.leaveMatch(id); this.departed(id); }
   override removePlayer(id: string): void {
-    super.removePlayer(id); this.stale = true;
+    super.removePlayer(id); this.departed(id);
     if (this.editor.draft && ![...this.state.players.values()].some((p) => !p.bot)) this.closeSetup();
     else this.syncSetup();
   }
@@ -195,7 +202,6 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     if (!bot) return;
     const { points, won, place, gain, color } = this.guests[bot];
     Object.assign(this.guests[id], { points, won, place, gain, color: free ? p.color : color });
-    if (bot in this.votes) { this.votes[id] = this.votes[bot]; delete this.votes[bot]; }
     if (this.trip.now && this.trip.asked) this.replacements.set(bot, id);
     if (this.writer === bot) this.writer = id;
     if (this.behind === bot) this.behind = id;
@@ -284,7 +290,6 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
       else this.begin("vote", this.rules.vote);
       return;
     }
-    this.plans = new Map(this.here.filter((id) => this.guests[id].bot).map((id) => [id, this.rules.vote * (0.6 + 0.3 * this.rng())]));
     this.begin("vote", this.rules.vote);
   }
   /** What to vote for: what was played least. Now and then one of them is a long game. */
@@ -426,14 +431,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
           if (this.written || !this.isHere(this.writer) || this.left <= 0) this.spin();
           break;
         }
-        for (const [id, at] of this.plans) if (this.left <= at && this.guests[id]) {
-          this.plans.delete(id);
-          this.order(id, { k: "vote", n: Math.floor(this.rng() * this.options.length) });
-          if (id === this.writer && !this.written) this.write(this.cards[Math.floor(this.rng() * this.cards.length)]);
-        }
-        if (this.most((id) => id in this.votes && (id !== this.writer || !!this.written))) this.left = Math.min(this.left, this.rules.hurry);
-        // A moment to see the last vote land.
-        if (this.left > 1.2 && this.here.every((id) => id in this.votes) && (!this.writer || this.written || !this.isHere(this.writer))) this.left = 1.2;
+        // A moment to see the last ticket land. A bot's law is drawn at the spin.
+        this.hurry((id) => id in this.votes && (id !== this.writer || !!this.written), 1.2);
         if (this.left <= 0) this.spin();
         break;
       case "draw":
@@ -451,8 +450,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
         if (this.trip.places) this.score();
         break;
       case "points":
-        if (this.most((id) => this.go.has(id))) this.left = Math.min(this.left, this.rules.hurry);
-        if (this.left <= 0 || (this.people.length > 0 && this.people.every((id) => this.go.has(id)))) { if (this.round >= this.rounds) this.begin("over", 0); else this.nextRound(); }
+        this.hurry((id) => this.go.has(id), 0);
+        if (this.left <= 0) { if (this.round >= this.rounds) this.begin("over", 0); else this.nextRound(); }
         break;
     }
   }
@@ -463,7 +462,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     if (!o || typeof o !== "object") return false;
     if (o.k === "tournament") return this.edit(id, o);
     if (!this.on || !this.guests[id] || !this.isHere(id)) return false;
-    if (o.k === "vote" && !this.tournament && this.stage === "vote" && Number.isInteger(o.n) && this.options[o.n]) {
+    if (o.k === "vote" && !this.guests[id].bot && !this.tournament && this.stage === "vote" && Number.isInteger(o.n) && this.options[o.n]) {
       if (this.votes[id] === o.n) return false;
       this.votes[id] = o.n; this.emit({ k: "vote", id, n: o.n });
     } else if (o.k === "law" && this.stage === "vote" && id === this.writer && this.cards.includes(o.law)) this.write(o.law);
