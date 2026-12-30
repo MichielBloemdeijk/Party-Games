@@ -2,7 +2,8 @@ import { ServerError, matchMaker, type AuthContext, type Client } from "@colyseu
 import type { Game, GameDef } from "../shared/game.ts";
 import { LawBook } from "../shared/lawbook.ts";
 import type { PlayerResult } from "../shared/result.ts";
-import { partnerTeams, type RoundOrder } from "../shared/round.ts";
+import { partnerTeams, type Rank, type RoundOrder } from "../shared/round.ts";
+import { roundRanks } from "../shared/trip.ts";
 import type { GameStats } from "../shared/stats.ts";
 import type { GameMessage } from "../shared/talk.ts";
 import { rounds } from "./games.ts";
@@ -75,10 +76,21 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
     waited = 0;
     started = false;
     result: PlayerResult[] | null = null;
+    private nextRanks = 0;
+    private entrants?: Set<string>;
+
+    /** A local stand-in can finish the game, but the caller only recognises the seats it sent. */
+    private publishRanks(players: Rank[], final: boolean): void {
+      const ids = this.entrants;
+      if (!ids) return;
+      const value = JSON.stringify(roundRanks(this.order.id, players.filter((p) => ids.has(p.id)), final));
+      if (this.state.roundRanks !== value) this.state.roundRanks = value;
+    }
 
     onCreate(options?: { order: RoundOrder; from: string }) {
       super.onCreate();
       this.order = options!.order;
+      if (this.order.stake?.individual) this.entrants = new Set([...this.order.people, ...this.order.bots].map((p) => p.id));
       this.from = options!.from;
       this.tally.allies = this.order.people.flatMap(({ id, mates }) => {
         const friends = mates ?? this.order.stake?.goals?.[id]?.mates;
@@ -91,6 +103,7 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       this.onMessage("law", (c, m) => { if (!this.ids.has(c.sessionId)) return; if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
       this.sim.onResult = (r) => {
         this.result = r.players;
+        this.publishRanks(r.players, true);
         // An empty order closes an abandoned round without adding a match to the leaderboards.
         if (!r.players.length) return;
         // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
@@ -140,6 +153,11 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
         }
       }
       super.step(dt);
+      // Only a round with a personal goal needs this. Colyseus sends changed places and includes them on reconnect.
+      if (this.entrants && !this.result && s.phase === "playing" && (this.nextRanks -= dt) <= 0) {
+        this.nextRanks = 0.2;
+        this.publishRanks(this.sim.liveRanks(), false);
+      }
       if (!this.result || (s.phase === "results" && s.timer > dt)) return;
       wire.send({ k: "answer", to: this.from, report: { id: this.order.id, players: this.result } });
       this.result = null;

@@ -3,6 +3,7 @@ import { HEART, again, better, type Frame, type Someone } from "./game-bits.ts";
 import { sign } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
 import { face } from "./portraits.ts";
+import type { RoundRanks } from "../shared/round.ts";
 
 interface Row { root: HTMLElement; box: HTMLElement; rank: HTMLElement; tie: HTMLElement; name: HTMLElement; value: HTMLElement; hearts: HTMLElement; most: number; had: number; points: number; text: string; out: boolean; outAt: number; x: number; y: number; key: string; place: number; moving: number }
 
@@ -12,6 +13,7 @@ export class Board {
   private readonly left = el("div", { className: "gh-left", hidden: true });
   private readonly rows = new Map<string, Row>();
   private order: string[] = [];
+  private ranks?: RoundRanks;
   private sortAt = 0;
   private t = 0;
   private open = 0;
@@ -41,7 +43,7 @@ export class Board {
     return r;
   }
 
-  update(f: Frame, dt: number, W: number, H: number, u: number): void {
+  update(f: Frame, dt: number, W: number, H: number, u: number, ranks?: RoundRanks): void {
     const { people } = f, live = f.phase === "playing";
     if (this.root.hidden !== !live) this.root.hidden = !live;
     if (!live && f.phase !== "results") return;
@@ -77,14 +79,18 @@ export class Board {
     if (this.open && (this.open -= dt) <= 0) { this.open = 0; this.sortAt = -1; }
     const shape = `${W}x${H}${!!f.own}`;
     if (shape !== this.shape) { this.shape = shape; this.sortAt = -1; this.widen(0, 0); }
+    if (this.ranks !== ranks) { this.ranks = ranks; this.sortAt = -1; }
     if (this.sortAt < 0) this.sortAt = this.t;
     else if (moved && !this.sortAt) this.sortAt = this.t + 0.3;
     if (!this.sortAt || this.t < this.sortAt) return;
     this.sortAt = 0;
-    // With just as much, whoever had it first stays in front. That is how the rules see it too.
-    const was = this.order, at = (id: string) => this.rows.get(id)!.outAt, sorted = [...people].sort((a, b) => better(a, b, at) || was.indexOf(a.id) - was.indexOf(b.id));
+    // The game can know who reached a score first, even when both changes arrived in one frame.
+    const was = this.order, at = (id: string) => this.rows.get(id)!.outAt;
+    const places = ranks && new Map(ranks.order.map((p) => [p.id, p.place]));
+    const compare = places && people.every((p) => places.has(p.id)) ? (a: Someone, b: Someone) => places.get(a.id)! - places.get(b.id)! : (a: Someone, b: Someone) => better(a, b, at);
+    const sorted = [...people].sort((a, b) => compare(a, b) || was.indexOf(a.id) - was.indexOf(b.id));
     this.order = sorted.map((p) => p.id);
-    this.place(f, sorted, W, H, u);
+    this.place(f, sorted, W, H, u, compare);
   }
 
   private widen(others: number, mine: number): void {
@@ -99,14 +105,14 @@ export class Board {
   }
 
   /** Puts everybody where they belong. They slide there. */
-  private place(f: Frame, sorted: Someone[], W: number, H: number, u: number): void {
-    const small = W < 700 || H < 520, n = sorted.length, lives = sorted.some((p) => p.hearts !== undefined), at = (id: string) => this.rows.get(id)!.outAt;
+  private place(f: Frame, sorted: Someone[], W: number, H: number, u: number, compare: (a: Someone, b: Someone) => number): void {
+    const small = W < 700 || H < 520, n = sorted.length, lives = sorted.some((p) => p.hearts !== undefined);
     const open = small && this.open > 0;
     this.root.classList.toggle("small", small); this.root.classList.toggle("open", open); this.root.classList.toggle("many", small && this.most > 3);
     if (!n) { this.left.hidden = true; return; }
     // As long as everybody has the same, nobody is first.
-    const same = better(sorted[0], sorted[n - 1], at) === 0, places: number[] = [];
-    sorted.forEach((p, i) => { places[i] = i && better(sorted[i - 1], p, at) === 0 ? places[i - 1] : i + 1; });
+    const same = compare(sorted[0], sorted[n - 1]) === 0, places: number[] = [];
+    sorted.forEach((p, i) => { places[i] = i && compare(sorted[i - 1], p) === 0 ? places[i - 1] : i + 1; });
     const high = small ? 44 * u : Math.min(46 * u, (H * 0.66) / (n + 0.4)), own = 50 * u, wide = 96 * u, mineWide = 108 * u;
     let y = 0, hidden = 0;
     // On a phone only the two that matter: whoever leads, and whoever is right above you. When you lead, who is right behind you.

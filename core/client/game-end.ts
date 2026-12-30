@@ -1,4 +1,5 @@
-import { duelOf, payOf, takerOf, type Came, type Goal, type Stake } from "../shared/round.ts";
+import { duelOf, goalOrder, payOf, takerOf, type Came, type Goal, type RoundRanks, type Stake } from "../shared/round.ts";
+import { ranksOf } from "./session.ts";
 import { el } from "./dom.ts";
 import { earnedRoom } from "./earned.ts";
 import "./game-end.css";
@@ -19,6 +20,7 @@ export class Ending {
   private act = 0; private t = 0;
   private readonly board: Board;
   private finish: Someone[] = [];
+  private ranks: RoundRanks | null = null;
   private eliminated = new Map<string, number>();
   constructor(board: Board) { this.board = board; }
 
@@ -30,7 +32,9 @@ export class Ending {
     this.t += dt;
     // A player can leave during the finish animation. Games also reuse the objects in people.
     if (!this.act) {
-      const ranked = f.people.filter(p => p.place).sort((a, b) => a.place! - b.place!);
+      this.ranks = stake?.individual ? ranksOf() : null;
+      const official = this.ranks?.final ? this.ranks : null;
+      const ranked = (official ? f.people.map((p) => ({ ...p, place: official.teams?.[p.id] ?? official.order.find((q) => q.id === p.id)?.place })) : f.people).filter(p => p.place).sort((a, b) => a.place! - b.place!);
       if (ranked.length > this.finish.length && (ranked[0].place === 1 || (!f.hold && t >= 0.9 && !this.finish.length))) {
         this.finish = ranked.map(p => ({ ...p }));
         for (const p of ranked) if (this.board.isOut(p.id)) this.eliminated.set(p.id, this.board.outAt(p.id));
@@ -40,7 +44,7 @@ export class Ending {
     if (f.hold || t < 0.9 || !done.length) return;
     me = done.find(p => p.id === f.me) ?? me;
     if (this.act === 0) { this.act = 1; this.t = 0; this.win(f, done, stake); }
-    if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake, me); }
+    if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake?.individual && !this.ranks?.final ? null : stake, me); }
     // Everybody who shares a place stands there.
     const first = done.filter((p) => p.place === 1), others = done.filter((p) => p.place! > 1 && p.place! <= 3);
     this.hero!.draw(first, others, first[0]?.color ?? "#ffc94d", this.where(innerWidth, innerHeight), dt);
@@ -98,8 +102,8 @@ export class Ending {
     this.root.classList.add("listed"); this.root.append(box);
     sounds.stamp(); rows.slice(0, 6).forEach((_, i) => setTimeout(() => { if (this.act === 2) sounds.row(i); }, 80 + i * 60));
     // First what it meant for you, then how the battle went that everybody talked about.
-    const order: Came[] = done.map((p) => ({ id: p.id, place: p.place!, ...(p.none && { none: true }) })), close = me?.place && me.place > 1 ? this.close(f, done, me, lives, stay) : "";
-    if (goal && me) this.duel(goal, me, done, (foe) => this.close(f, done, me, lives, stay, foe), order); else if (close) box.append(el("p", { className: "gh-close" }, close));
+    const order: Came[] = this.ranks?.final ? goalOrder(s, this.ranks.order) : done.map((p) => ({ id: p.id, place: p.place!, ...(p.none && { none: true }) })), close = me?.place && me.place > 1 ? this.close(f, done, me, lives, stay) : "";
+    if (goal && me && (goal.won || goal.lost || goal.tied)) this.duel(goal, me, done, (foe) => this.close(f, done, me, lives, stay, foe), order, this.ranks?.teams ? s?.individual : undefined); else if (close) box.append(el("p", { className: "gh-close" }, close));
     const taker = s?.prize ? takerOf(s, order) : null, who = taker && done.find((p) => p.id === taker.id);
     if (s && taker && who && !(goal && (s.wants?.includes(f.me) || s.holder === f.me))) {
       const wins = taker.kept ? s.keeps ?? s.prize : s.prize, you = who.id === f.me, e = el("p", { className: "gh-prize" }, s.planet ? prizePicture(s.planet) : head(who), el("span", {}, `${you ? "You" : who.name} ${you ? wins.replace(/^(\w+)s\b/, "$1") : wins}!`));
@@ -107,12 +111,13 @@ export class Ending {
     }
   }
   /** You against whoever wanted the same. */
-  private duel(g: Goal, me: Someone, done: Someone[], gap: (foe?: Someone) => string, order: Came[]): void {
-    const { won, tied, level, foe } = duelOf(g, me.id, order), other = done.find((p) => p.id === foe), better = other && other.place! < me.place!;
-    const says = ((won ? g.won : tied ? g.tied : g.lost) ?? (won ? "You did it!" : tied ? "Nothing changed" : "Not this time")).replace("{foe}", other?.name ?? "them"), close = level && g.ties?.[foe] ? g.ties[foe] : !won && me.place! > 1 && (!other || better) ? gap(other) : "";
+  private duel(g: Goal, me: Someone, done: Someone[], gap: (foe?: Someone) => string, order: Came[], individual?: string): void {
+    const { won, tied, level, foe } = duelOf(g, me.id, order), other = done.find((p) => p.id === foe);
+    const place = (p: Someone) => order.find((q) => q.id === p.id)?.place ?? p.place!, better = other && place(other) < place(me);
+    const says = ((won ? g.won : tied ? g.tied : g.lost) ?? (won ? "You did it!" : tied ? "Nothing changed" : "Not this time")).replace("{foe}", other?.name ?? "them"), close = level && g.ties?.[foe] ? g.ties[foe] : individual ? `Team ${nth(me.place!)} · ${individual} ${nth(place(me))}` : !won && me.place! > 1 && (!other || better) ? gap(other) : "";
     const e = el("div", { className: `gh-duel ${won ? "won" : tied ? "tied" : "lost"}` },
-      el("div", { className: "you" }, head(me), el("b", {}, nth(me.place!), el("small", {}, "You"))),
-      ...(other ? [el("em", {}, other.place === me.place ? "level" : better ? "lost to" : "beat"), el("div", { className: "foe" }, el("b", {}, nth(other.place!), el("small", {}, other.name)), head(other))] : []),
+      el("div", { className: "you" }, head(me), el("b", {}, nth(place(me)), el("small", {}, individual ? `You · ${individual}` : "You"))),
+      ...(other ? [el("em", {}, place(other) === place(me) ? "level" : better ? "lost to" : "beat"), el("div", { className: "foe" }, el("b", {}, nth(place(other)), el("small", {}, other.name)), head(other))] : []),
       el("div", { className: "so" }, prizePicture(g.planet), el("div", {}, el("b", {}, says), ...(close ? [el("small", {}, close)] : []))));
     e.style.setProperty("--c", me.color); e.style.setProperty("--d", other?.color ?? "#1c2760");
     this.root.classList.add("dueled"); this.root.append(e);

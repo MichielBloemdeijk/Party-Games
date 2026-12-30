@@ -6,7 +6,7 @@ import type { RivalNews } from "../shared/rivals.ts";
 import type { SignedLaw } from "../shared/laws.ts";
 import { DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
-import { ROUND_OVER, type Stake } from "../shared/round.ts";
+import { ROUND_OVER, type RoundRanks, type Stake } from "../shared/round.ts";
 import { SHIP } from "../shared/ship.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
@@ -63,6 +63,18 @@ export function stakeOf(): Stake | null {
   try { return (parent as unknown as { partyStake?: Stake | null }).partyStake ?? null; } catch { return null; }
 }
 let current: { room: Room; state: AnyState; me: string; skins?: Record<string, SkinDef> } | null = null;
+/** A borrowed game shares only its public order with the page around it. */
+let lastRanks = "", ranks: RoundRanks | null = null;
+export function ranksOf(frame?: HTMLIFrameElement): RoundRanks | null {
+  if (frame) {
+    try { return (frame.contentWindow as { partyRanks?: RoundRanks } | null)?.partyRanks ?? null; } catch { return null; }
+  }
+  const next = current?.state.roundRanks;
+  if (!next) return null;
+  if (next !== lastRanks) { ranks = JSON.parse(next); lastRanks = next; }
+  return ranks;
+}
+if (round) Object.defineProperty(window, "partyRanks", { get: () => ranksOf() });
 /** The match itself, for the parts of the screen that are about everybody, also while you practise. */
 export const now = (): Readonly<NonNullable<typeof current>> | null => current;
 /** Before the start: you have read it, and want to begin. The match starts as soon as everybody said so. */

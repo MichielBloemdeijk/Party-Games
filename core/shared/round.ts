@@ -54,6 +54,8 @@ export interface Stake {
   ahead?: Record<string, number>;
   /** By id: what somebody plays for themselves. This is what they see biggest, because everybody cares most about their own. */
   goals?: Record<string, Goal>;
+  /** Show the caller's individual places, including each member of a team. */
+  individual?: string;
   /** What whoever wins the round always gets, like "+10 points". With `pays` (what every place is worth) people who share the win read what is left of it. */
   spoils?: string; pays?: number[]; multipliers?: Record<string, number>;
 }
@@ -88,6 +90,21 @@ export interface Goal {
 }
 /** Where somebody came. `none`: they did not score at all, in a game about points. */
 export interface Came { id: string; place: number; none?: boolean }
+/** The public standings for the caller. Only ranks, never private game state. */
+export interface RoundRanks {
+  order: Came[]; teams?: Record<string, number>; final: boolean;
+  /** A draw alone separates the players. Wait for a real difference before showing a prediction. */
+  drawOnly?: true;
+}
+export type Rank = Pick<PlayerResult, "id" | "place" | "score" | "falls" | "team" | "none">;
+/** A missing seat beat nobody. Count it last for its goal, never as a finisher on the scoreboard. */
+export function goalOrder(stake: Stake | undefined | null, order: Came[]): Came[] {
+  if (!stake?.individual || !stake.goals) return order;
+  const ids = Object.keys(stake.goals);
+  if (ids.length <= order.length) return order;
+  const here = new Set(order.map((p) => p.id));
+  return order.concat(ids.filter((id) => !here.has(id)).map((id) => ({ id, place: ids.length })));
+}
 /** What a place is worth. People who share one also share what those places are worth together, and nothing done is nothing earned. */
 export function payOf(pays: number[], me: Came | undefined, all: readonly Came[], multipliers?: Record<string, number>): number {
   if (!me || me.place < 1 || me.none || !pays.length) return 0;
