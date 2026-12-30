@@ -33,13 +33,11 @@ const KNOWN: { file: string; why: string; at: string[] }[] = [
   { file: "road.ts", why: "Where two roads meet: the wall or the surface of one stands above the other.", at: ["soup 1: 274-281", "airport 1: 67-68", "siesta 1: 46-79", "canyon 1: 55-71 230-271", "jungle 1: 136-149", "deep 1: 35-45 329-345", "deep 0: 825-876", "aisle 3: 105-106", "house 0: 1965-2009 2209-2243", "nap 0: 696-716 953-966", "nap 1: 12-22 139-160", "funfair 1: 9-25 198-209", "popup 1: 186-187", "popup 0: 894-901", "soup 0: 1863-1875", "moon 1: 30-32"] },
   { file: "airport.ts", why: "Small, and not looked at in a picture.", at: ["airport 1: 66-67", "airport 0: 1636-1637"] },
   { file: "land.ts", why: "Small, and not looked at in a picture.", at: ["canyon 1: 85-86", "nap 0: 712-716", "popup 0: 891-898"] },
-  { file: "snow.ts", why: "Penguins slide over the shortcut across the lake, and nothing says that they should.", at: ["snow 0: 667-669", "snow 1: 115-144 246-261"] },
+  { file: "snow.ts", why: "Small, and not looked at in a picture.", at: ["snow 0: 667-669"] },
   { file: "aisle.ts", why: "Small, and not looked at in a picture.", at: ["aisle 0: 2057-2058"] },
-  { file: "house.ts", why: "Things of the party stand at the edge of the road and in the shortcut.", at: ["house 0: 183-197", "house 1: 56-68"] },
-  { file: "nap.ts", why: "Blocks and toys stand in the shortcut and beside the lap.", at: ["nap 1: 135-147", "nap 0: 1361-1363"] },
+  { file: "house.ts", why: "Things of the party stand at the edge of the road.", at: ["house 0: 183-197"] },
+  { file: "nap.ts", why: "Small, and not looked at in a picture.", at: ["nap 0: 1361-1363"] },
   { file: "index.ts", why: "Small, and not looked at in a picture.", at: ["popup 0: 893-894"] },
-  { file: "poppages.ts", why: "Small, and not looked at in a picture.", at: ["popup 0: 1619-1625"] },
-  { file: "popup.ts", why: "Cut-outs of paper reach over the road.", at: ["popup 0: 56-57 99-103 751-753 855-857 929-931 1011-1013 1119-1121 1375-1376"] },
 ];
 /** How many metres a place may move before it counts as another one. */
 const NEAR = 3;
