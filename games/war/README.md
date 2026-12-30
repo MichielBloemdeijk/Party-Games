@@ -227,13 +227,14 @@ Everybody starts with one planet next to their home. In the first chapter nobody
 You also start with a **leader**, picked from three of your own. The first tap shows one up close, and **Lead with** decides. Every one is good at something and bad at something else.
 
 - **Energy** feeds fleets and opens gates, **minerals** pay for fleets and buildings, and **science** gives technologies. Every planet gives one of the three. From the second chapter on, whoever is last gets two more of each.
-- **Technologies:** pick one of three cards. There are three branches: Fists for battles, Machines for goods and Friends for everything else. A step opens once you know enough of the one before, and the cards of the third step also give stars. Every next one costs more.
+- **Technologies** come in three branches. Fists helps in battle, Machines produces goods and Friends helps with neighbours. Learn one card in a branch to unlock tier two, then a second to unlock tier three. Each tier-three card earns two base stars every chapter before the chapter bonus. Saved wars keep the reward they started with. The tree and cards show what applies to this war.
 - **Buildings:** mine, fort, yard and monument, one per planet, three levels. A fort gives 1 Defence for every level, up to the limit for help.
 - **Fleets** have a name and stand at home or above a planet of yours. Tap one in the list and then a planet, or tap a planet and then +. They do two things:
   - **Go with you:** 1 Power each. If you win they stay there as guards, and if you lose they sink.
   - **Guard a planet of yours:** 1 Defence each. If the planet falls, they sink.
   - A fleet learns from every fight it wins. A veteran survives a defeat and drops one rank. A fleet never goes anywhere without you, so if you change your mind it goes back to its post.
   - Everybody starts with two. From the third on, they cost energy every turn. What you save fights in the finale.
+- **Fleet events** give you another way to get a fleet. In **A thousand ducks**, spend two minerals to train a fleet or sell the ducks for two minerals and two energy. In **The old wreck**, repair it for five energy or salvage three minerals. At the fleet limit an event can give up to four energy instead, as much as your store can take. Check what the card offers before paying.
 - **Wonders** cost all three, in three parts. There are eight with a power of their own, like a wall that gives all your planets 2 more Defence, and only one side can have each. Whoever takes the planet takes the wonder.
 - **Your palace** stands at home, in five parts. Every part gives a star every chapter, and nobody can take it.
 - **Finds:** some planets have something special. Dark fuel makes gates cheaper, star steel feeds a fleet, moon spice makes the market better, thinking coral makes technologies cheaper, and old relics give a star every chapter.

@@ -149,7 +149,7 @@ export interface WarRules {
 }
 export const defaultRules = (): WarRules => ({
   chapters: 4, turns: 6, economy: true, pace: 1, tech: true, leaders: true, twists: true, maxTwists: 3, growth: 0.3,
-  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 5, peaceMore: 2, palace: 1, masterpiece: 4, bounty: 1, comet: 1, monster: 1, allin: 1 },
+  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 5, peaceMore: 2, palace: 1, masterpiece: 2, bounty: 1, comet: 1, monster: 1, allin: 1 },
   gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
   maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, help: { least: 1, raid: 2, more: 1, most: 3 }, spread: { free: 3, each: 1 }, tough: { monster: 1, cheese: 2 }, escort: { learn: [1, 3, 6] },
@@ -164,6 +164,8 @@ export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }>
   // The host changes this one in the lobby.
   own: { name: "Your own war", rules: { chapters: 2, pace: 2, acts: 3 } },
 };
+/** What an event gives in place of a fleet if there is no room for one. */
+export const FULL_FLEET_ENERGY = 4;
 export const LIMITS = { chapters: [1, 40], turns: [2, 8] } as const;
 /** Roughly how long one turn takes, with choosing, one game and the results. */
 export const MINUTES_PER_TURN = 3;
