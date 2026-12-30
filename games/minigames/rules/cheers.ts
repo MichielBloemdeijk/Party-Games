@@ -14,7 +14,7 @@ import { Mini, type Moves } from "./mini.ts";
 type Pub = Ground & { C: Entry<"cheers"> };
 const step: Step = (p, cmd, G, dt) => {
   const C = (G as Pub).C;
-  if (p.alive && !G.frozen) p.pace = cmd.b && p.meter >= C.minimum ? C.steadyPace : 1;
+  if (p.alive && !G.frozen) p.pace = cmd.b && readyToServe(p, C) ? C.steadyPace : 1;
   walk(p, cmd, G, dt);
 };
 export const cheersMoves: Moves = {

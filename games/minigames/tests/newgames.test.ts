@@ -170,6 +170,18 @@ describe("Cheers", () => {
     expect([p.score, p.tray]).toEqual([0, 0]);
   });
 
+  it("Steady only slows a player once the first mug is ready to serve", () => {
+    const { people: [p], C, atBar, fill, run } = bar();
+    atBar(p); run(0.7 / C.fill, pour);
+    expect(p.meter).toBeGreaterThan(C.minimum);
+    expect(p.tray).toBe(0);
+    run(0.1, [{ my: 1, b: true }]);
+    expect([p.pace, p.hold]).toEqual([1, ""]);
+    fill(1);
+    run(0.1, [{ my: 1, b: true }]);
+    expect([p.pace, p.hold]).toEqual([C.steadyPace, "steady"]);
+  });
+
   it.each([1, 2, 3])("holding Pour for %i mugs only serves that order and rotates that table", (size) => {
     const { people: [p], s, run, C, fill, atTable, orders, things, events } = bar();
     const before = orders(p), order = before[size - 1];
