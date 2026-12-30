@@ -33,6 +33,8 @@ const UPRIGHT = matchMedia("(max-width: 899px) and (min-height: 521px)");
  */
 export class LootSign {
   private pile: Pile | null = null;
+  private revision = 0;
+  private stale = false;
   /** How many boxes there were before this match, to say that you got one. */
   private before = 0;
   private phase = "";
@@ -64,16 +66,16 @@ export class LootSign {
 
   /** Something of yours lies over this page. */
   get covers(): boolean { return !!this.frame; }
-  get total(): number { return this.pile ? this.pile.bags + this.pile.boxes : 0; }
+  get total(): number { return !this.stale && this.pile ? this.pile.bags + this.pile.boxes : 0; }
   /** The ship answered, so there is one to go to. */
   get ship(): boolean { return !!this.pile; }
   /** The ship tells it by itself while you are there. */
-  heard(p: Pile): void { this.pile = p; }
+  heard(p: Pile): void { this.revision++; this.pile = p; this.stale = false; }
 
   private async ask(): Promise<void> {
     this.next = performance.now() + AGAIN * 1000;
-    const p = await askLoot();
-    if (p) { this.pile = p; this.next = Infinity; }
+    const request = ++this.revision, p = await askLoot();
+    if (p && request === this.revision) { this.heard(p); this.next = Infinity; }
   }
 
   /** Call every frame. */
@@ -130,6 +132,8 @@ export class LootSign {
   /** Back to this page. */
   close(): void {
     const f = this.frame; if (!f) return;
+    // You may have opened everything. Keep the ship available while we check the new count.
+    this.revision++; this.stale = true;
     f.contentDocument?.exitPointerLock?.();
     f.remove(); this.bar?.remove(); this.frame = this.bar = null;
     if (document.body.classList.contains("aboard-ship") && this.phase === "lobby") tune.play(0.8);
