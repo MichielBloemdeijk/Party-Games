@@ -49,7 +49,7 @@ function antlers(k: Kit, rnd: () => number, x: number, y: number, z: number, r: 
 /** Reefs beside the road, between the wall of the road and the walls of water. `ok` says where the sea floor is free. */
 export function* reefs(y: Yard, high: (x: number, z: number) => number, ok: (x: number, z: number) => boolean): Steps {
   const { kit: k, main } = y; let seed = 977; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let s = 24, n = 0; s < main.length; s += 27, n++) {
+  for (let s = 24, n = 0; s < main.length; s += 29, n++) {
     if (!(n & 3)) yield;
     for (const side of [-1, 1]) {
       if (rnd() < 0.2) continue;
