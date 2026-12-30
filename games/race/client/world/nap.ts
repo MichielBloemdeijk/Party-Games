@@ -9,7 +9,7 @@ import { sweep } from "./land.ts";
 import { dot, paper, plain, signs, words, type Cell } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
-import { curve, fluff, mattress, mix, moonbeam, quilt, shafts, Soft, starry, teddy } from "./bedtime.ts";
+import { curve, fluff, mattress, mix, moonbeam, plushDino, quilt, shafts, Soft, starry, teddy } from "./bedtime.ts";
 import { sock, tube } from "./shapes.ts";
 
 // The bedroom of a child, long after bedtime. A rug for the start, dust under the bed, a blanket with somebody below it, and a cat as large as a hill that
@@ -278,9 +278,14 @@ function* fort(y: Yard): Steps {
 
 // ---------------------------------------------------------------- toys
 
+/** Stands a soft toy somewhere, turned and sized as a kit would. */
+function put(y: Yard, s: Soft, x: number, h: number, z: number, turn: number, size: number): void {
+  const to = new THREE.Matrix4().compose(new THREE.Vector3(x, h, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -turn), new THREE.Vector3(size, size, size)), m = s.mesh(y.light, { to }); m.applyMatrix4(to); y.extra.push(m);
+}
 /** A dinosaur with a long neck, or a short one with a large mouth. Friendly, and up far too late. */
-function dino(k: Kit, x: number, y: number, z: number, turn: number, size: number, color: string, long: boolean): void {
-  k.put(x, y, z, turn, size); const q: Paint = { color }, belly: Paint = { color: CREAM }; k.ball(0, 5, 0, 4.4, q, 0.85, 2, 0.75); tube(k, [[-3, 5, 0], [-7, 3.6, 0], [-11, 1.6, 0.6], [-14, 1.2, 1.4]], (t) => 2.8 - t * 2.4, 8, () => q); for (const a of [-1, 1]) for (const b of [-1, 1]) k.pole(a * 2.2, 0, b * 2.2, 1.15, 3.6, q, 8);
+function dino(yard: Yard, x: number, y: number, z: number, turn: number, size: number, color: string, long: boolean): void {
+  if (!software) { const s = new Soft(); plushDino(s, color, long); put(yard, s, x, y, z, turn, size); return; }
+  const k = yard.kit; k.put(x, y, z, turn, size); const q: Paint = { color }, belly: Paint = { color: CREAM }; k.ball(0, 5, 0, 4.4, q, 0.85, 2, 0.75); tube(k, [[-3, 5, 0], [-7, 3.6, 0], [-11, 1.6, 0.6], [-14, 1.2, 1.4]], (t) => 2.8 - t * 2.4, 8, () => q); for (const a of [-1, 1]) for (const b of [-1, 1]) k.pole(a * 2.2, 0, b * 2.2, 1.15, 3.6, q, 8);
   const H: V3 = long ? [7.6, 14, 0] : [5, 10.4, 0]; tube(k, long ? [[2.6, 6, 0], [5, 8.4, 0], [6.2, 12, 0], H] : [[2.2, 5.6, 0], [3.2, 7.4, 0], [4.2, 9, 0], H], (t) => (long ? 2 - t * 0.7 : 2.6), 8, () => q); k.ball(H[0] + 0.8, H[1] + 0.4, 0, long ? 1.9 : 3, q, 0.85, 1, 0.8); k.ball(H[0] + (long ? 2.4 : 3.2), H[1] - 0.2, 0, long ? 1.2 : 2, belly, 0.7, 1, 0.8);
   for (const e of [-1, 1]) { k.ball(H[0] + (long ? 1.6 : 2.4), H[1] + (long ? 1.2 : 1.9), e * (long ? 1.1 : 1.6), 0.6, WHITE, 1.2, 1, 1); k.ball(H[0] + (long ? 2.06 : 2.9), H[1] + (long ? 1.2 : 1.9), e * (long ? 1.2 : 1.7), 0.28, { color: INK }, 1.2, 0); } for (let i = 0; i < 6; i++) k.round(-6 + i * 1.9, 6.4 + Math.sin(i * 0.6) * 2.4, 0, [[0.9, 0], [0, 1.7]], 4, { color: BRICK });
 }
@@ -344,8 +349,8 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; if (!software) { nightlamp(y); y.extra.push(...moonbeam(ROOM.x0, 236, 52, 60, 140, FLOOR)); } door(y, -4); outside(y, 236); nightstand(y, 322, -34); tower(y, -334, 62); castle(y, -160, 352); mobile(y, 52, 250); train(y, 88, 36, 92, 9);
   // Whoever is still up. Everybody on the blanket has a torch.
   yield; const on = (s: number, side: number, off: number): [number, number, number, number] => { const q = y.at(s, side * (y.wall(s, side) + off)); return [q.x, high(q.x, q.z), q.z, q.turn - (side * Math.PI) / 2]; }; knights(y, [on(t.where(5.8), 1, 5), on(t.where(6.2), -1, 6), on(t.where(6.45), 1, 5), on(t.where(6.7), -1, 6), on(t.where(7.05), 1, 7), on(t.where(7.35), -1, 7), on(t.where(8.55), -1, 6)]);
-  yield; for (const [s, side, off, size, color, long] of [[t.where(6.3), 1, 9, 1.1, MINT, true], [t.where(5.95), 1, 9, 1.2, "#ff8fc0", false], [t.where(6.85), -1, 11, 1, BLUE, true]] as const) { const [x, h, z, turn] = on(s, side, off); dino(k, x, h, z, turn, size, color, long); }
-  dino(k, 172, FLOOR, -62, 1.4, 4.2, MINT, true); dino(k, -170, FLOOR, -66, 1.2, 3.6, "#ff9a5a", false); if (software) bear(k, 118, -84, 1.5, 1.5); else { const s = new Soft(), to = new THREE.Matrix4().compose(new THREE.Vector3(118, FLOOR, -84), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -1.5), new THREE.Vector3(1.5, 1.5, 1.5)); teddy(s); const m = s.mesh(y.light, { to }); m.applyMatrix4(to); y.extra.push(m); } dino(k, -226, FLOOR, 200, -0.4, 3.4, "#8a6cff", true);
+  yield; for (const [s, side, off, size, color, long] of [[t.where(6.3), 1, 9, 1.1, MINT, true], [t.where(5.95), 1, 9, 1.2, "#ff8fc0", false], [t.where(6.85), -1, 11, 1, BLUE, true]] as const) { const [x, h, z, turn] = on(s, side, off); dino(y, x, h, z, turn, size, color, long); }
+  dino(y, 172, FLOOR, -62, 1.4, 4.2, MINT, true); dino(y, -170, FLOOR, -66, 1.2, 3.6, "#ff9a5a", false); if (software) bear(k, 118, -84, 1.5, 1.5); else { const s = new Soft(); teddy(s); put(y, s, 118, FLOOR, -84, 1.5, 1.5); } dino(y, -226, FLOOR, 200, -0.4, 3.4, "#8a6cff", true);
   // Things whose size everybody knows: a coin, crayons, a drum, a ball and a marble or two.
   yield; const crayon = (x: number, z: number, turn: number, color: string) => { k.put(x, FLOOR, z, turn); k.beam([-22, 2.6, 0], [18, 2.6, 0], 5.2, { color }); k.beam([-12, 2.6, 0], [8, 2.6, 0], 5.4, { color: INK }); for (let i = 0; i < 4; i++) k.beam([18 + i * 2, 2.6, 0], [20.2 + i * 2, 2.6, 0], 4.2 - i, { color }); }; crayon(-196, 30, 0.35, BRICK); crayon(-184, 42, 0.12, BLUE); crayon(262, 176, 0.5, MINT); crayon(-262, 300, 1.1, WARM);
   k.put(-232, FLOOR, 60); k.round(0, 0, 0, [[13, 0], [13, 11]], 20, (_, i) => ({ color: i & 1 ? BRICK : "#f06a55" })); for (const h of [0, 10]) k.round(0, h, 0, [[13.6, 0], [13.6, 1.8]], 20, { color: WARM }); k.round(0, 11.4, 0, [[13, 0], [0, 0.2]], 20, { color: CREAM }); for (const e of [-1, 1]) k.beam([e * 9, 12.4, -8], [-e * 6, 12.8, 9], 1, { color: WOOD });

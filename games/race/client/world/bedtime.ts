@@ -191,3 +191,14 @@ export function fluff(s: Soft, x: number, floor: number, z: number, r: number, t
   for (const e of [-1, 1]) s.limb([at(0.1, 1.6, e * 0.35), at(0, 2.4, e * 0.5), at(-0.3, 3, e * 0.75)], (t) => r * (0.26 - t * 0.1), { colour: () => "#8578a8" }, 8, 8);
 }
 
+/** A plush dinosaur, with a long neck or with a large mouth. It faces its own x, and is as high as about fifteen of its own measures. */
+export function plushDino(s: Soft, color: string, long: boolean): void {
+  const hide: Skin = { colour: (u, v, p) => mix(color, "#fff3dc", (3.6 - p[1]) * 0.22) }, coat: Skin = { colour: () => color }, belly: Skin = { colour: () => "#fff3dc" }, spike: Skin = { colour: () => "#d9483b" };
+  s.ball([0, 5, 0], [4.4, 3.8, 4.4], hide, 28, 20); s.limb([[-3, 5, 0], [-7, 3.6, 0], [-11, 1.6, 0.6], [-14, 1.2, 1.4]], (t) => 2.8 - t * 2.3, coat, 14, 20);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) s.limb([[a * 2.2, 3.6, b * 2.2], [a * 2.3, 1, b * 2.4]], () => 1.25, coat, 12, 8);
+  const H: V3 = long ? [7.6, 14, 0] : [5, 10.4, 0];
+  s.limb(long ? [[2.6, 6, 0], [5, 8.4, 0], [6.2, 12, 0], H] : [[2.2, 5.6, 0], [3.2, 7.4, 0], [4.2, 9, 0], H], (t) => (long ? 2 - t * 0.7 : 2.6), coat, 16, 18);
+  s.ball([H[0] + 0.8, H[1] + 0.4, 0], long ? [1.9, 1.6, 1.9] : [3, 2.6, 3], coat, 22, 14); s.ball([H[0] + (long ? 2.4 : 3.2), H[1] - 0.2, 0], long ? [1.2, 0.85, 1.2] : [2, 1.4, 2], belly, 16, 10);
+  for (const e of [-1, 1]) { s.ball([H[0] + (long ? 1.6 : 2.4), H[1] + (long ? 1.2 : 1.9), e * (long ? 1.1 : 1.6)], [0.6, 0.72, 0.6], { colour: () => "#ffffff", glow: 1.1 }, 12, 8); s.ball([H[0] + (long ? 2.1 : 2.95), H[1] + (long ? 1.2 : 1.9), e * (long ? 1.25 : 1.75)], [0.3, 0.36, 0.3], { colour: () => "#241a3d" }, 8, 6); }
+  for (let i = 0; i < 6; i++) { const x = -6 + i * 1.9, y = 6.4 + Math.sin(i * 0.6) * 2.4; s.limb([[x, y, 0], [x - 0.3, y + 1.9, 0]], (t) => 0.85 * (1 - t) + 0.15, spike, 8, 6); }
+}
