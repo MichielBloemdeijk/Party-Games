@@ -98,11 +98,11 @@ const SURFACE = (length: number) => `
         k = mix(k, mix(sky, fog, cl), deep); add_ += (mix(sky * .6 + st * .8, fog * .16, cl)) * deep; plush_ *= 1. - deep; old = mix(old, 1., deep * .7); if (verge) k *= 1. - .25 * deep; }
     } else if (D == 6.) {
       // The rails of a wooden train: beech, two grooves, and pieces that fit into each other.
-      vec4 n = nz(vec2(s * .02, l * .55)); float B = 14.4, u = (fract((s - ${f(PART.rail)}) / B) - .5) * B, tone = hs(vec2(floor((s - ${f(PART.rail)}) / B), 3.)); vec2 o = vec2(B * .5 - abs(u), l); k = mix(vec3(.3, .2, .16), vec3(.46, .33, .25), n.r * .45 + tone * .55); k *= .9 + .2 * nz(vec2(s * .11, l * 2.6)).g;
-      float gr = abs(off - 2.55) - .5; k *= 1. - .62 * on_(gr, .06 + e); k *= 1. + .3 * on_(abs(off - 3.12) - .07, .05 + e) * wide; float side = u > 0. ? B * .5 - u : -B * .5 - u, knob = min(length(vec2(side - 1.7, l)) - .85, max(abs(l) - .4, abs(side - .6) - .8)); float seam = min(abs(knob), abs(o.x) + step(abs(l), .4) * 9.); if (knob < 0. && abs(o.x) < .3) seam = 9.; k *= 1. - .8 * on_(seam - .09, .05 + e * .7) * wide; line = vec3(.85, .78, .7); old = mix(old, 1., .25); if (verge) k *= vec3(.5, .42, .55);
+      vec4 n = nz(vec2(s * .02, l * .55)); float B = 14.4, u = (fract((s - ${f(PART.rail)}) / B) - .5) * B, tone = hs(vec2(floor((s - ${f(PART.rail)}) / B), 3.)); vec2 o = vec2(B * .5 - abs(u), l); k = mix(vec3(.28, .19, .17), vec3(.42, .3, .25), n.r * .4 + tone * .6); k *= .9 + .2 * nz(vec2(s * .11, l * 2.6)).g;
+      float gr = abs(off - 2.55) - .5; k *= 1. - (.5 + .22 * smoothstep(-.5, .5, l > 0. ? off - 2.55 : 2.55 - off)) * on_(gr, .06 + e); k *= 1. + .3 * on_(abs(off - 3.12) - .07, .05 + e) * wide; float side = u > 0. ? B * .5 - u : -B * .5 - u, knob = min(length(vec2(side - 1.7, l)) - .85, max(abs(l) - .4, abs(side - .6) - .8)); float seam = min(abs(knob), abs(o.x) + step(abs(l), .4) * 9.); if (knob < 0. && abs(o.x) < .3) seam = 9.; k *= 1. - .8 * on_(seam - .09, .05 + e * .7) * wide; line = vec3(.85, .78, .7); moonlit = window_(vec2(s - 1492. + l * .7, l), vec2(17., 6.6), e) * .4; old = mix(old, 1., .25); if (verge) k *= vec3(.5, .42, .55);
     } else if (D == 7.) {
       // Knitting, with stitches as large as a wheel, in broad bands.
-      float w = .95, col = l / w, x = fract(col) - .5, y = s / 1.3 - abs(x) * 1.25, row = floor(y), r = fract(y) - .5; float yarn = sqrt(max(0., 1. - pow(abs(abs(x) - .25) * 3.6, 2.))) * sqrt(max(0., 1. - pow(abs(r) * 1.9, 2.))); float b = mod(floor((row + .5) / 9.), 4.), stripe = step(mod(row, 9.), .5); vec3 a = b < 1. ? vec3(.29, .11, .2) : b < 2. ? vec3(.1, .14, .32) : b < 3. ? vec3(.31, .2, .22) : vec3(.2, .09, .33); float deco = mod(row, 9.) == 4. ? step(mod(floor(col), 4.), .5) : abs(mod(row, 9.) - 4.) == 1. ? step(mod(floor(col) + 1., 4.), 2.5) * step(.5, mod(floor(col) + 1., 4.) + .6) : 0.; a = mix(a, vec3(.5, .38, .37), max(stripe, deco) * .75 * wide);
+      float w = .8, col = l / w, x = fract(col) - .5, y = s / 1.15 - abs(x) * 1.15, row = floor(y), r = fract(y) - .5; float yarn = sqrt(max(0., 1. - pow(abs(abs(x) - .25) * 3.6, 2.))) * sqrt(max(0., 1. - pow(abs(r) * 1.9, 2.))); float b = mod(floor((row + .5) / 9.), 4.), stripe = step(mod(row, 9.), .5); vec3 a = b < 1. ? vec3(.29, .11, .2) : b < 2. ? vec3(.1, .14, .32) : b < 3. ? vec3(.31, .2, .22) : vec3(.2, .09, .33); float deco = mod(row, 9.) == 4. ? step(mod(floor(col), 4.), .5) : abs(mod(row, 9.) - 4.) == 1. ? step(mod(floor(col) + 1., 4.), 2.5) * step(.5, mod(floor(col) + 1., 4.) + .6) : 0.; a = mix(a, vec3(.4, .29, .34), max(stripe * .7, deco) * .55 * wide);
       k = a * mix(.74, .42 + .66 * yarn, far) * (.84 + .3 * mid.g); plush_ = .7; old = mix(old, 1., .4); if (verge) k *= vec3(.6, .55, .7);
     } else if (D == 8.) {
       // Blocks of painted wood. The paint is as old as the child's mother.
@@ -146,7 +146,7 @@ export function sleepyMoon(y: Yard, top: number): void {
     s.limb([on(-1.6, -1), on(-2.2, -0.4), on(-2.2, 0.4), on(-1.6, 1)], () => 0.24, { colour: dark, glow: 0.05 }, 6, 10); thread(P(1.75, R + 3.6, 0));
     // A nightcap, of course.
     y.light.add(x - 6, h, z, "#ffe2a8", 1.5, 60); }
-  { const p = at(100, -9, 21); s.ball(p, [4, 4, 4], { colour: (u, v) => mix("#6d74b8", "#a88fc4", 0.5 + 0.5 * Math.sin(v * 26 + Math.sin(u * 12.6) * 0.6)), glow: 0.22 }, 30, 20); s.surface(44, 6, (u, v) => { const a = -u * 6.28319, b = v * 6.28319, r = 6.3 + Math.cos(b) * 1.15, x = Math.cos(a) * r, z = Math.sin(a) * r, h = Math.sin(b) * 0.22; return [p[0] + x, p[1] + h + x * 0.22 + z * 0.3, p[2] + z]; }, { colour: () => "#e0b89a", glow: 0.25 }); thread([p[0], p[1] + 3.8, p[2]]); }
+  { const p = at(84, -15, 25); s.ball(p, [4, 4, 4], { colour: (u, v) => mix("#6d74b8", "#a88fc4", 0.5 + 0.5 * Math.sin(v * 26 + Math.sin(u * 12.6) * 0.6)), glow: 0.22 }, 30, 20); s.surface(44, 6, (u, v) => { const a = -u * 6.28319, b = v * 6.28319, r = 6.3 + Math.cos(b) * 1.15, x = Math.cos(a) * r, z = Math.sin(a) * r, h = Math.sin(b) * 0.22; return [p[0] + x, p[1] + h + x * 0.22 + z * 0.3, p[2] + z]; }, { colour: () => "#e0b89a", glow: 0.25 }); thread([p[0], p[1] + 3.8, p[2]]); }
   { const p = at(58, 10, 17); s.ball(p, [1.5, 4, 4], { colour: () => "#e9c78e", glow: 0.35 }, 50, 14, (d) => { const a = Math.atan2(d[2], d[1]), r = Math.hypot(d[1], d[2]), t = Math.abs((((a / 6.28319) * 5 + 10) % 1) - 0.5) * 2; return 1 - (1 - (0.5 + 0.5 * t ** 1.4)) * r; }); thread([p[0], p[1] + 3.4, p[2]]); }
   { const p = at(204, -8, 21), w = { colour: (u: number, v: number) => mix("#8f86c4", "#d9d0f0", v), glow: 0.22 }; for (const [a, h, r] of [[-4.6, -0.6, 2.8], [-1.4, 0.8, 3.8], [2.4, 0.4, 3.3], [5.4, -0.8, 2.3]]) s.ball([p[0], p[1] + h, p[2] + a], [r * 0.8, r * 0.82, r], w, 20, 14); thread([p[0], p[1] + 4, p[2] - 1.4]); }
   const c = at(130, 0, 0), m = s.mesh(y.light, { centre: [c[0], top, c[2]], shadow: false }); y.extra.push(m); y.moving.push((time) => { m.rotation.set(Math.sin(time * 0.31) * 0.012, 0, Math.sin(time * 0.23 + 1) * 0.01); });
@@ -160,7 +160,7 @@ export function sheep(y: Yard, high: (x: number, z: number) => number): void {
   const one = s.mesh(y.light, { shadow: false }), N = 3, all = new THREE.InstancedMesh(one.geometry, fur(), N), o = new THREE.Object3D(), mid = y.at(SHEEP, 0), W = 30; all.frustumCulled = false; y.extra.push(all);
   const ends = [-1, 1].map((e) => { const q = y.at(SHEEP, e * W); return high(q.x, q.z) + 2.6; }), top = mid.y + 15.5;
   y.moving.push((time) => { for (let i = 0; i < N; i++) { const t = (time * 0.085 + i / N) % 1, u = t * 2 - 1, lat = -u * W, base = ends[0] + (ends[1] - ends[0]) * (0.5 - u * 0.5), h = base + (top - base) * (1 - u * u) ** 0.75; o.position.set(mid.x - Math.sin(mid.turn) * lat + Math.cos(mid.turn) * (i % 2) * 5, h, mid.z + Math.cos(mid.turn) * lat); o.rotation.set(0, -mid.turn + Math.PI / 2, -u * 0.62, "YXZ"); o.scale.setScalar(1.25 * Math.min(1, (1 - Math.abs(u)) * 9)); o.updateMatrix(); all.setMatrixAt(i, o.matrix); } all.instanceMatrix.needsUpdate = true; });
-  y.looking.push((camera) => { all.visible = (camera.position.x - mid.x) ** 2 + (camera.position.z - mid.z) ** 2 < 360 ** 2; });
+  y.looking.push((camera) => { all.visible = (camera.position.x - mid.x) ** 2 + (camera.position.z - mid.z) ** 2 < 240 ** 2; });
 }
 
 // ---------------------------------------------------------------- the village below the bed
@@ -185,7 +185,7 @@ export class Village {
     for (const [s, e] of [[from, -1], [to, 1]] as const) { const m = y.at(s, 0), L = y.wall(s, -1) + 0.7, R = y.wall(s, 1) + 0.7, p = (lat: number, up: number): V3 => { const q = y.at(s, lat); return [q.x, up, q.z]; }, n: V3 = [Math.cos(m.turn) * e, 0, Math.sin(m.turn) * e]; for (const [x0, x1, y0, y1] of [[-L - 7, -L, -0.3, high + 1.1], [R, R + 7, -0.3, high + 1.1], [-L, R, high, high + 1.1]]) { const q = ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const).map(([u, v]) => b.point(...p(u, v), ...n, col, 1, u, 3000 + v, 0)); b.index.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
   }
   mesh(y: Yard): void {
-    still(y, this.bag, "village", `
+    const all = still(y, this.bag, "village", `
       float e = fwidth(vOn.x) * .5 + fwidth(vOn.y) * .5 + .01, far = 1. - smoothstep(.15, .8, e); vec3 k = diffuseColor.rgb; vec4 n = nz(vOn * .043), n2 = nz(vOn * .21);
       if (vOn.y > 1900.) {
         // The gate: dark inside, with stars cut out of it.
@@ -204,6 +204,8 @@ export class Village {
         }
       }
       diffuseColor.rgb = k;`);
+    // From the end of the lap nobody can see below the bed.
+    y.looking.push((camera) => { all.visible = (camera.position.x - 60) ** 2 + (camera.position.z - 165) ** 2 < 270 ** 2; });
   }
 }
 
