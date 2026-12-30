@@ -3,8 +3,12 @@ import { software } from "../../../../core/client/device.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { clock, noiseUniform } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
+import { dice } from "../../../../core/client/nature.ts";
 import { heightAt, spot, type Track } from "../../track.ts";
 import { BEND, CRATER } from "../../tracks/volcano.ts";
+import { bore, cliff, Cones, rock } from "./basalt.ts";
+import { Puffs } from "./frost.ts";
+import { drift } from "./green.ts";
 import { Kit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper, plain, poly, signs } from "./paper.ts";
@@ -96,11 +100,12 @@ function* build(y: Yard, land: Shape): Steps {
   const mouth = (x: number, z: number) => { const w = y.at(TUBE.from, 0), a = (x - w.x) * Math.cos(w.turn) + (z - w.z) * Math.sin(w.turn), b = -(x - w.x) * Math.sin(w.turn) + (z - w.z) * Math.cos(w.turn); return a > -6 && a < 33 && Math.abs(b) < 14; };
   const ash = rgb("#5e5068"), dark = rgb("#3d3048"), warm = rgb("#7a5a62"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3.2), b = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sin(x * 0.034 + z * 0.023 + h * 0.12))); return [0, 1, 2].map((i) => mix(mix(ash[i], warm[i], b * 0.7), dark[i], a)) as unknown as RGB; };
   yield; y.extra.push(...yield* landOf({ xs: lines(-330, 480, 9, 420), zs: lines(-170, 400, 9, 420), high: land.slope, hole: (x, z) => land.inside(x, z) || mouth(x, z), color, style: 1, light: y.light }));
+  if (!software) for (const m of y.extra) (m as THREE.Mesh).material = rock(LAVA);
   yield; y.extra.push(lava());
   yield; yield* crater(y, land); yield; monster(y); yield; pipe(y, land);
 
   yield; chute(y, land, 263); yield; chute(y, land, 347); fall(y, 23, high(23, 100) + 1, 107, 13, 0, 7); fall(y, 168, high(158, 58) + 2, 62, 16, -Math.PI / 2, 8);
-  yield; camp(y, high); yield; digger(y, 430, 64, high); yield; carts(y, high); yield; spa(y, high);
+  yield; const chimneys = camp(y, high); yield; digger(y, 430, 64, high); yield; carts(y, high); yield; spa(y, high);
 
   // Stands, boards and lamps.
   const beam = "#6a4c5c"; yield; y.stand(-48, 1, 60, { rows: 7, roof: "#ff5a2f", board: c.start, color: beam }); yield; y.stand(26, -1, 48, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(-120, -1, 36, { rows: 6, roof: "#3fb8b0", color: beam }); yield; y.stand(1052, -1, 48, { rows: 7, roof: "#3fb8b0", color: beam }); yield; y.stand(1538, 1, 36, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(222, -1, 24, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(330, -1, 36, { rows: 6, roof: "#ff5a2f", color: beam }); yield; y.stand(1900, -1, 36, { rows: 6, roof: "#ff5a2f", color: beam });
@@ -125,6 +130,7 @@ function* build(y: Yard, land: Shape): Steps {
   yield; for (let i = 0; i < 620; i++) { if (!(i & 7)) yield; const s = rnd() * main.length, side = rnd() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 3 + rnd() ** 1.7 * 60)), f = y.free(q.x, q.z), kind = rnd(); if (!clear(q.x, q.z, 2.6)) continue; const h = high(q.x, q.z);
     if (kind < 0.34 && f > 5) pillars(k, rnd, q.x, h, q.z, 3 + Math.floor(rnd() * 5), Math.min(1.9, 0.7 + f * 0.05), 2 + Math.min(17, f * 0.42) * (0.5 + rnd() * 0.7)); else if (kind < 0.62) stone(k, rnd, q.x, h - 0.1, q.z, 0.4 + rnd() * Math.min(2.6, f * 0.3), ROCK[i % 5]); else if (kind < 0.8) burnt(k, rnd, q.x, h, q.z); else if (f > 3.4) crack(y, q.x, h, q.z); }
   yield; horizon(y); yield; smoke(y, high); embers(y);
+  if (!software) { yield; miners(y, high); life(y, chimneys); drift(y, ["#9a849c", "#6a5470", "#c4aab8", "#ff9a3a", "#7a6480"], { many: 110, size: 0.07, fall: -0.45, along: 1.8 }); }
 }
 
 /** One floor of lava below everything: it shows wherever the land is lower. Dark plates that drift, with light between them. */
@@ -136,6 +142,23 @@ function lava(): THREE.Mesh {
         float d = abs(a.r - .5) + abs(b.g - .5) * .45, far = clamp(length(fwidth(q)) * .25, 0., 1.), seam = 1. - smoothstep(.03, .15, d), hot = smoothstep(.56, .72, a.b + (b.r - .5) * .4), k = mix(max(seam, hot * .85), .55, far * .6);
         vec3 c = mix(vec3(.17, .018, .03), vec3(.95, .13, .015), smoothstep(0., .5, k)); c = mix(c, vec3(1.7, .72, .1), smoothstep(.5, 1., k)); c *= .92 + .12 * sin(time * 1.1 + a.g * 20.);
         gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
+  // Plates of black crust that drift and push against each other, with light in the joints. Here and there the crust breaks open into a pool.
+  if (!software) m.fragmentShader = `varying vec2 q; uniform float time; uniform sampler2D noise;\n#include <fog_pars_fragment>
+      vec2 at2(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p); }
+      void main() { vec2 p = q + vec2(time * .35, time * .5), w = (texture2D(noise, p * .011).rg - .5) * 9. + (texture2D(noise, p * .047).rg - .5) * 3.4, u = (p + w) * .15, i = floor(u), f = fract(u);
+        float one = 9., two = 9., id = 0.;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), r = at2(i + o), v = o + .5 + .38 * sin(time * .22 + 6.2832 * r) - f; float d = dot(v, v); if (d < one) { two = one; one = d; id = r.x; } else if (d < two) two = d; }
+        float edge = sqrt(two) - sqrt(one), far = clamp(length(fwidth(q)) * .2, 0., 1.);
+        vec4 a = texture2D(noise, (p + w) * .019), b = texture2D(noise, (p * vec2(.8, 1.1) - w * 2. + time * .6) * .06), fine = texture2D(noise, (p + w * 2.) * .19);
+        float broke = smoothstep(.63, .76, a.b + (b.r - .5) * .45), wide = .07 + .16 * smoothstep(.35, .7, a.g), seam = smoothstep(wide, wide * .25, edge + (fine.r - .5) * .09), glow = exp(-edge * 5.);
+        float rope = sin(sqrt(one) * 24. + fine.g * 9.) * .5 + .5;
+        vec3 c = mix(vec3(.045, .008, .022), vec3(.13, .022, .032), id) * (.7 + .6 * fine.b) * (.75 + .5 * rope);
+        c += vec3(.55, .055, .006) * glow * (.6 + .4 * b.g);
+        c = mix(c, mix(vec3(1.25, .24, .012), vec3(1.9, .85, .12), smoothstep(.35, .75, b.r)), seam);
+        c = mix(c, mix(vec3(.9, .1, .008), vec3(2.1, 1.05, .2), smoothstep(.4, .68, b.g * .6 + fine.r * .4)), broke);
+        c = mix(c, vec3(.42, .06, .012) + vec3(.6, .3, .03) * broke, far * .7);
+        c *= .92 + .12 * sin(time * 1.1 + id * 20.);
+        gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>\n}`;
   m.uniforms.time = clock; m.uniforms.noise = noiseUniform; const mesh = new THREE.Mesh(g, m); mesh.position.y = LAVA; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; return mesh;
 }
 /** Lava that falls. It begins at x, y, z and comes down in the direction that `turn` looks at. */
@@ -143,6 +166,7 @@ function fall(y: Yard, x: number, top: number, z: number, wide: number, turn: nu
   const tall = top - LAVA, g = new THREE.PlaneGeometry(wide, tall, 6, 12), m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { out_: { value: out } }]),
     vertexShader: "varying vec2 q; uniform float out_;\n#include <fog_pars_vertex>\nvoid main() { q = vec2(position.x, uv.y); vec3 p = position; p.z += sqrt(max(0., 1. - uv.y)) * out_; p.x *= 1. + (1. - uv.y) * .3; vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
     fragmentShader: "varying vec2 q; uniform float time; uniform sampler2D noise;\n#include <fog_pars_fragment>\nvoid main() { float a = texture2D(noise, vec2(q.x * .045, q.y * .22 + time * .12)).r, b = texture2D(noise, vec2(q.x * .12, q.y * .4 + time * .2)).g, k = smoothstep(.36, .66, a * .6 + b * .4); vec3 c = mix(vec3(.75, .07, .015), vec3(1.75, .8, .12), k); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>\n}" });
+  if (!software) m.fragmentShader = m.fragmentShader.replace("gl_FragColor = vec4(c, 1.);", "float l = texture2D(noise, vec2(q.x * .09 + .3, q.y * .16 + time * .09)).b, side = abs(fract(q.x * .21 + a * .4) - .5); c = mix(c, vec3(.09, .012, .02), smoothstep(.58, .68, l) * .85); c += vec3(.8, .5, .12) * smoothstep(.16, .0, side) * k; gl_FragColor = vec4(c, 1.);");
   m.uniforms.time = clock; m.uniforms.noise = noiseUniform; const mesh = new THREE.Mesh(g, m); mesh.position.set(x, LAVA + tall / 2, z); mesh.rotation.y = -turn; y.extra.push(mesh);
   const way: V3 = [-Math.sin(turn), 0, Math.cos(turn)]; for (let h = LAVA + 3; h < top; h += 7) y.light.add(x + way[0] * 5, h, z + way[2] * 5, "#ff7a2a", 1.6, 20); y.glows.push({ x: x + way[0] * out, y: LAVA + 1, z: z + way[2] * out, color: "#ff7a2a", size: wide * 0.9, power: 0.35, floor: LAVA });
 }
@@ -155,10 +179,20 @@ function* crater(y: Yard, land: Shape): Steps {
     const line: [number, number][] = [[43, LAVA - 1.5], [44.6 + w, mix(LAVA, low, 0.45)], [45.6 + w, mix(LAVA, low, 0.5)], [47.2, low], [68.6, out], [W, out], [W + 0.7, out + H * 0.34], [W + 1.9 + w, out + H * 0.37], [W + 2.6 + w, out + H * 0.7], [W + 3.7, out + H * 0.73], [W + 4.6, top], [W + 7.5, top - 0.4 - H * 0.03], [W + wide, foot]];
     return line.map(([d, h]): V3 => [Math.cos(g) * d, h, Math.sin(g) * d]);
   });
+  // On Max the walls are one rough face of rock, cut by gullies. The road's shelf stays exact, and the rock only goes back, so what hangs before it stays in sight.
+  if (!software) {
+    const grid: V3[][] = [], from: number[] = [], rows: [number, number][] = []; for (let j = 0; j < 13; j++) { rows.push([j, 0]); if (j >= 5 && j < 12) rows.push([j, 1 / 3], [j, 2 / 3]); }
+    for (let i = 0; i + 1 < steps.length; i++) for (let e = 0; e < 4; e++) { if (e === 0 && i) continue; const u = e / 3, deg = mix(steps[i], steps[i + 1], u), g = deg * DEG; from.push(i);
+      grid.push(rows.map(([j, f]): V3 => { const p = (n: number): number => mix(mix(lines_[i][j][n], lines_[i][Math.min(12, j + 1)][n], f), mix(lines_[i + 1][j][n], lines_[i + 1][Math.min(12, j + 1)][n], f), u), x = p(0), h = p(1), z = p(2);
+        const wallish = j > 5 || (j === 5 && f > 0), gully = Math.max(0, Math.sin(deg * 0.52 + Math.sin(h * 0.21 + deg * 0.05) * 1.4)) ** 3, lump = Math.sin(deg * 1.9 + h * 0.9) * Math.sin(deg * 0.77 - h * 0.53);
+        const out = wallish ? gully * 2.2 + (lump + 1) * 0.55 : j === 1 || j === 2 ? lump * 0.5 : 0; return [X + x + Math.cos(g) * out, h + (wallish && j < 12 ? lump * 0.35 : 0), Z + z + Math.sin(g) * out]; })); }
+    yield; const stone_ = [rgb("#4a3a52"), rgb("#55405a"), rgb("#6a5266")];
+    y.extra.push(cliff(grid, (i, n) => { const j = rows[n][0]; return j === 3 || j === 4 ? rgb("#6a5464") : stone_[j === 7 || j === 9 || j === 10 ? 2 : (i >> 2) & 1]; }, y.light, LAVA, (i, n) => { const s = steps[from[i + 1]], j = rows[n][0]; return !(s >= 131 && steps[from[i + 1] + 1] <= 144 && j >= 5 && j < 10); }));
+  }
   for (let i = 0; i + 1 < steps.length; i++) { if (!(i & 7)) yield; const a = lines_[i], b = lines_[i + 1], hole = steps[i] >= 131 && steps[i + 1] <= 144; k.put(X + a[5][0], 0, Z + a[5][2]); const o = (v: V3): V3 => [v[0] - a[5][0], v[1], v[2] - a[5][2]];
     // Here and there something hot runs down, on both sides.
     if (i % 7 === 3 && !hole) { const u = (j: number) => 0.5 + 0.22 * Math.sin(j * 1.9 + i), P = (j: number, e: number): V3 => { const w = u(j) + e * (0.05 + 0.03 * j / 4), v = o(a[j]), n = o(b[j]), g = ((steps[i] + 2.5) * DEG), out = j > 9 ? 0.12 : -0.2; return [mix(v[0], n[0], w) + Math.cos(g) * out, mix(v[1], n[1], w) + 0.16, mix(v[2], n[2], w) + Math.sin(g) * out]; }; for (let j = 5 + (i % 3); j + 1 < a.length; j++) k.quad(P(j, -1), P(j, 1), P(j + 1, 1), P(j + 1, -1), { color: "#ff9a2c", glow: 1.45 }); const [lx, ly, lz] = [X + a[8][0] * 0.94, a[8][1], Z + a[8][2] * 0.94]; y.light.add(lx, ly, lz, "#ff6a1f", 1.1, 15); }
-    for (let j = 0; j + 1 < a.length; j++) { if (hole && j >= 5 && j < 10) continue; const flat = j === 2 || j === 4 || j === 7 || j === 9 || j === 10; k.quad(o(a[j]), o(b[j]), o(b[j + 1]), o(a[j + 1]), { color: j === 3 || j === 4 ? "#6a5464" : flat ? TOP : ROCK[(i * 3 + j) % 5], foot: flat ? 1 : 0.8 }); } }
+    if (software) for (let j = 0; j + 1 < a.length; j++) { if (hole && j >= 5 && j < 10) continue; const flat = j === 2 || j === 4 || j === 7 || j === 9 || j === 10; k.quad(o(a[j]), o(b[j]), o(b[j + 1]), o(a[j + 1]), { color: j === 3 || j === 4 ? "#6a5464" : flat ? TOP : ROCK[(i * 3 + j) % 5], foot: flat ? 1 : 0.8 }); } }
 }
 
 /** The lava tube: rough walls with cracks that glow, a door of rock at each end, and lamps for who does not trust it. */
@@ -166,16 +200,31 @@ function pipe(y: Yard, land: Shape): void {
   const { kit: k, main } = y, own = S(), half = (s: number) => y.wall(s, 1) + 1.1, wob = (n: number) => Math.sin(n * 12.9898) * 0.5;
   // The feet of the walls come in under the road, or you see the lava below through the gap beside it.
   const feet = (l: [number, number][]): [number, number][] => [[l[0][0] - 2.4, -1.1], ...l, [l.at(-1)![0] + 2.4, -1.1]];
-  sweep(k, main, TUBE.from, TUBE.to, 4.2, (s, p) => feet(bow(half(s), 8, 10, -0.9, 0.8).map(([a, b], i) => (p < 0.01 || p > 0.99 ? [a, b] : [a * (1 + 0.06 * wob(i + Math.round(s))), b + 0.4 * wob(i * 3 + Math.round(s) * 2)]))), (i, j) => ({ color: ["#6a4a5e", "#7a5468", "#5c4054", "#855c6c"][(i * 3 + j * 5) % 4] }));
-  for (let n = 0; n < 13; n++) { let s = TUBE.from + 5 + n * 7.7, g = 0.35 + 2.4 * ((n * 0.618) % 1), was: V3 | null = null; for (let i = 0; i < 6; i++) { const r = half(s) - 0.35, w = y.at(s, 0), p: V3 = [w.x - Math.sin(w.turn) * Math.cos(g) * r, w.y + Math.sin(g) ** 0.8 * 7.55, w.z + Math.cos(w.turn) * Math.cos(g) * r]; if (was) { k.put(...was); k.beam([0, 0, 0], [p[0] - was[0], p[1] - was[1], p[2] - was[2]], 0.34 - i * 0.04, { color: "#ff9a2c", glow: 1.45 }); } else y.light.add(p[0], p[1] - 1, p[2], "#ff6a1f", 1.3, 9); was = p; s += 1.3 + wob(n * 5 + i); g = Math.max(0.2, Math.min(2.95, g + 0.16 * Math.sin(n * 7.1 + i * 2.6))); } }
+  if (software) sweep(k, main, TUBE.from, TUBE.to, 4.2, (s, p) => feet(bow(half(s), 8, 10, -0.9, 0.8).map(([a, b], i) => (p < 0.01 || p > 0.99 ? [a, b] : [a * (1 + 0.06 * wob(i + Math.round(s))), b + 0.4 * wob(i * 3 + Math.round(s) * 2)]))), (i, j) => ({ color: ["#6a4a5e", "#7a5468", "#5c4054", "#855c6c"][(i * 3 + j * 5) % 4] }));
+  if (!software) {
+    const many = 52, step = (TUBE.to - TUBE.from) / many, rings = Array.from({ length: many + 1 }, (_, i) => { const s = TUBE.from + i * step, w = spot(main, s), base = heightAt(main, s, 0), end = i === 0 || i === many;
+      return feet(bow(half(s), 8, 28, -0.9, 0.8).map(([a, b], j): [number, number] => { const g = end ? 0 : Math.sin(s * 0.23 + j * 0.9) * 0.045 + Math.sin(s * 0.61 - j * 0.47) * 0.028 + Math.max(0, Math.sin(j * 1.5 + Math.sin(s * 0.11) * 1.6)) * 0.035; return [a * (1 + g), b * (1 + g * 1.3)]; })).map(([lat, up]): V3 => [w.x - Math.sin(w.a) * lat, base + up, w.y + Math.cos(w.a) * lat]); });
+    y.extra.push(bore(rings, step));
+    // Drops of rock that stayed hanging when the river ran out, some still warm at the tip.
+    const drip = dice(23); for (let i = 0; i < 46; i++) { const s = TUBE.from + 5 + drip() * (TUBE.to - TUBE.from - 10), g = 0.85 + drip() * 1.45, long = 0.5 + drip() * 1.1, q = y.at(s, Math.cos(g) * (half(s) - 0.25)), top = -0.9 + Math.sin(g) ** 0.8 * 8.9; k.put(q.x, q.y + top, q.z); k.round(0, -long, 0, [[0, 0], [0.1, long * 0.45], [0.3, long + 0.2]], 5, { color: "#4a2638" }); if (i % 3 === 0) k.ball(0, -long, 0, 0.09, { color: "#ff9a2c", glow: 2.4 }, 1.4, 0); }
+  }
+  if (software) for (let n = 0; n < 13; n++) { let s = TUBE.from + 5 + n * 7.7, g = 0.35 + 2.4 * ((n * 0.618) % 1), was: V3 | null = null; for (let i = 0; i < 6; i++) { const r = half(s) - 0.35, w = y.at(s, 0), p: V3 = [w.x - Math.sin(w.turn) * Math.cos(g) * r, w.y + Math.sin(g) ** 0.8 * 7.55, w.z + Math.cos(w.turn) * Math.cos(g) * r]; if (was) { k.put(...was); k.beam([0, 0, 0], [p[0] - was[0], p[1] - was[1], p[2] - was[2]], 0.34 - i * 0.04, { color: "#ff9a2c", glow: 1.45 }); } else y.light.add(p[0], p[1] - 1, p[2], "#ff6a1f", 1.3, 9); was = p; s += 1.3 + wob(n * 5 + i); g = Math.max(0.2, Math.min(2.95, g + 0.16 * Math.sin(n * 7.1 + i * 2.6))); } }
   for (let s = TUBE.from + 6, i = 0; s < TUBE.to - 3; s += 11, i++) { const e = i % 2 ? 1 : -1, q = y.at(s, e * (half(s) - 1.6), 5.4); k.put(q.x, q.y, q.z, q.turn); k.ball(0, 0, 0, 0.34, { color: "#ffe2b0", glow: 3.6 }, 1, 0); k.beam([0, 0.2, 0], [0, 1.4, e * 0.7], 0.12, { color: "#2a2030" }); y.lamp(q.x, q.y, q.z, "#ffb46a", { size: 1.6, power: 1.9, reach: 17, bright: 0.45, floor: q.y - 5.4 }); }
   // The door outside.
   const q = y.at(TUBE.from, 0), r = half(TUBE.from), inn = bow(r, 8, 10, -1, 0.8), out = bow(r + 9, 15.5, 10, -4, 0.62); k.put(q.x, q.y, q.z, q.turn);
-  const x = (j: number) => -1.6 + (j % 2) * 1.5, f = (v: readonly [number, number], d: number): V3 => [d, v[1], v[0]]; for (let j = 0; j < 10; j++) { k.quad(f(inn[j + 1], 0), f(inn[j], 0), f(out[j], x(j)), f(out[j + 1], x(j + 1)), { color: ROCK[(j * 2) % 5], foot: 0.85 }); k.quad(f(out[j + 1], x(j + 1)), f(out[j], x(j)), [41, out[j][1] - 4.5, out[j][0] * 0.96], [41, out[j + 1][1] - 4.5, out[j + 1][0] * 0.96], { color: j % 2 ? TOP : ROCK[1] }); }
+  const x = (j: number) => -1.6 + (j % 2) * 1.5, f = (v: readonly [number, number], d: number): V3 => [d, v[1], v[0]];
+  if (!software) { // A mound of rock with knobs, instead of flat slabs.
+    const grid = Array.from({ length: 21 }, (_, i) => { const u = i / 2, j = Math.floor(u), t = u - j, J = Math.min(10, j + 1), a = [mix(inn[j][0], inn[J][0], t), mix(inn[j][1], inn[J][1], t)] as const, b = [mix(out[j][0], out[J][0], t), mix(out[j][1], out[J][1], t)] as const, far = mix(x(j), x(J), t);
+      return ([[0, 0], [0.33, 1], [0.66, 1], [1, 0.6]] as const).map(([v, r]): V3 => { const n = Math.sin(i * 2.3 + v * 7) * r, m = Math.sin(i * 1.3 + v * 13 + 2) * r; return k.world(far * v - Math.abs(n) * 1.3, mix(a[1], b[1], v) + m * 0.7, mix(a[0], b[0], v) * (1 + m * 0.02)); })
+        .concat([0.5, 1].map((v): V3 => k.world(mix(far, 41, v), b[1] - 4.5 * v + Math.sin(i * 1.9 + v * 5) * 1.4 * (1 - v * 0.6), b[0] * (1 - 0.04 * v)))); }).reverse();
+    y.extra.push(cliff(grid, (i, j) => rgb(j > 2 && i % 4 < 2 ? TOP : ROCK[(i >> 2) % 3]), y.light, LAVA));
+  }
+  if (software) for (let j = 0; j < 10; j++) { k.quad(f(inn[j + 1], 0), f(inn[j], 0), f(out[j], x(j)), f(out[j + 1], x(j + 1)), { color: ROCK[(j * 2) % 5], foot: 0.85 }); k.quad(f(out[j + 1], x(j + 1)), f(out[j], x(j)), [41, out[j][1] - 4.5, out[j][0] * 0.96], [41, out[j + 1][1] - 4.5, out[j + 1][0] * 0.96], { color: j % 2 ? TOP : ROCK[1] }); }
   for (let j = 0; j < 10; j++) k.beam([-0.25, inn[j][1], inn[j][0]], [-0.25, inn[j + 1]?.[1] ?? inn[j][1], inn[j + 1]?.[0] ?? inn[j][0]], 0.4, { color: "#ff9a2c", glow: 1.45 });
   k.box(-2.1, 9.6, 0, 0.3, 2.9, 11.2, { color: "#2a1420", foot: 1 }, { under: true }); k.quad([-2.28, 9.75, -5.4], [-2.28, 9.75, 5.4], [-2.28, 12.35, 5.4], [-2.28, 12.35, -5.4], { color: "#ffffff", cell: own.tube, glow: 1.2 }); { const [a, b, d] = k.world(-4, 9, 0); y.lamp(a, b, d, "#ffb46a", { size: 3, power: 2, reach: 22, bright: 0.4, floor: q.y }); }
   // And the one in the crater: a flat wall across the road.
-  { const w = y.at(TUBE.to, 0), h = 12.4, side = DOOR.half, arch = bow(half(TUBE.to), 8, 10, -1, 0.8), floor = land.high(DOOR.x, FACE - 1) - w.y; k.put(DOOR.x, w.y, FACE, -Math.PI / 2); const edge = arch.map(([a, b]): [number, number] => { const n = Math.max(Math.abs(a) / side, Math.max(0, b) / (h - w.y), 0.01); return [a / n, b < 0 ? b : b / n]; }); for (let j = 0; j < 10; j++) k.quad([0, edge[j][1], edge[j][0]], [0, arch[j][1], arch[j][0]], [0, arch[j + 1][1], arch[j + 1][0]], [0, edge[j + 1][1], edge[j + 1][0]], { color: ROCK[j % 5] });
+  { const w = y.at(TUBE.to, 0), h = 12.4, side = DOOR.half, arch = bow(half(TUBE.to), 8, 10, -1, 0.8), floor = land.high(DOOR.x, FACE - 1) - w.y; k.put(DOOR.x, w.y, FACE, -Math.PI / 2); const edge = arch.map(([a, b]): [number, number] => { const n = Math.max(Math.abs(a) / side, Math.max(0, b) / (h - w.y), 0.01); return [a / n, b < 0 ? b : b / n]; }); if (software) for (let j = 0; j < 10; j++) k.quad([0, edge[j][1], edge[j][0]], [0, arch[j][1], arch[j][0]], [0, arch[j + 1][1], arch[j + 1][0]], [0, edge[j + 1][1], edge[j + 1][0]], { color: ROCK[j % 5] });
+    else y.extra.push(cliff([0, 0.5, 1].map((v) => edge.map((e, j): V3 => k.world(v === 0.5 ? Math.sin(j * 2.6) * 0.9 : 0, mix(e[1], arch[j][1], v), mix(e[0], arch[j][0], v)))), () => rgb(ROCK[1]), y.light, LAVA));
     // The step from below the road up to the floor of the crater.
     k.quad([0, -3.5, -side], [0, -3.5, side], [0, floor, side], [0, floor, -side], { color: ROCK[0] }); }
 }
@@ -184,7 +233,7 @@ function pipe(y: Yard, land: Shape): void {
 function monster(y: Yard): void {
   const m = new Kit(y.light, true), own = S(), at = { x: 19, z: -23 }, skin = ["#5c4660", "#6e5268", "#4e3b56"], glow: Paint = { color: "#ff8a2a", glow: 2 }; m.put(0, 0, 0);
   // It looks along +z.
-  m.round(0, -4, 0, [[10.5, 0], [10, 5], [8.6, 10], [9, 13], [8.2, 18], [5.4, 22], [0, 23.4]], 11, (j, i) => ((i * 5 + j * 3) % 13 === 0 && j < 5 ? { color: "#ff7a22", glow: 1.5 } : { color: skin[(i + j * 2) % 3], foot: 0.9 }), { smooth: false });
+  m.round(0, -4, 0, [[10.5, 0], [10, 5], [8.6, 10], [9, 13], [8.2, 18], [5.4, 22], [0, 23.4]], software ? 11 : 22, (j, i) => ((i * 5 + j * 3) % 13 === 0 && j < 5 ? { color: "#ff7a22", glow: 1.5 } : { color: skin[software ? (i + j * 2) % 3 : 0], foot: 0.9 }), { smooth: !software });
   for (const e of [-1, 1]) { m.ball(e * 3.5, 12.6, 6.6, 2.3, { color: "#fff3c4", glow: 1.3 }, 1.1, 1); m.ball(e * 3.3 , 12.4, 8.5, 1, { color: "#2a1020" }, 1.2, 1); m.beam([e * 1.2, 15.4, 7.6], [e * 6, 16.2, 6.4], 1.2, { color: skin[2] }); }
   m.quad([-4, 7.4, 8.1], [4, 7.4, 8.1], [5, 9.6, 7.9], [-5, 9.6, 7.9], { color: "#ffb52e", glow: 1.8 }); for (const x of [-3, -1, 1, 3]) m.box(x, 8.7, 8.1, 1.1, 1, 0.5, { color: "#f4e6dc" });
   // A miner lost this helmet. It has not dared to ask for it back.
@@ -218,13 +267,14 @@ function chute(y: Yard, land: Shape, a: number): void {
 }
 
 /** The camp of the miners: sheds, heaps of ore, a drill as high as a church, cranes and a belt over the short way. */
-function camp(y: Yard, high: (x: number, z: number) => number): void {
-  const { kit: k, rnd } = y, own = S(), wood = ["#a8683e", "#96583a", "#b87a48"], ore = ["#5a4560", "#ffb52e", "#3fd0e0"], ok = (x: number, z: number, r: number) => y.free(x, z) > r + 0.8 && high(x, z) > LAVA + 1.5 && y.taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r);
+function camp(y: Yard, high: (x: number, z: number) => number): V3[] {
+  const chimneys: V3[] = [], { kit: k, rnd } = y, own = S(), wood = ["#a8683e", "#96583a", "#b87a48"], ore = ["#5a4560", "#ffb52e", "#3fd0e0"], ok = (x: number, z: number, r: number) => y.free(x, z) > r + 0.8 && high(x, z) > LAVA + 1.5 && y.taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r);
   // Sheds with light in them, that look at the road.
   const w = y.t.paths[1], list: [number, number, number][] = []; for (let s = 1690; s < 1880; s += 15) for (const side of [-1, 1]) { const q = y.at(s, side * (y.wall(s, side) + 9)); list.push([q.x, q.z, q.turn + (side > 0 ? Math.PI : 0)]); } for (let s = 24; s < w.length - 20; s += 15) for (const side of [-1, 1]) { const q = y.at(s, side * 14, 0, w); list.push([q.x, q.z, q.turn + (side > 0 ? Math.PI : 0)]); }
   list.forEach(([x, z, turn], i) => { if (!ok(x, z, 4.6)) return; const h = high(x, z); y.taken.push({ x, z, r: 5 });
     if (i % 3 === 2) { const c = ore[(i >> 1) % 3]; k.put(x, h - 0.4, z, turn); k.round(0, 0, 0, [[4.6, 0], [3, 2.2], [0, 4.4]], 9, (j, n) => ({ color: (n + j) % 3 ? "#6a5268" : c, glow: (n + j) % 3 ? 0 : 0.5 }), { smooth: false }); return; }
-    k.put(x, h - 0.5, z, turn); const a: Paint = { color: wood[i % 3] }, L = 7, D = 5; k.box(0, 0, 0, L, 3.9, D, a); for (const e of [-1, 1]) k.quad(...((e > 0 ? [[-4, 3.6, 3.2], [4, 3.6, 3.2], [4, 5.8, 0], [-4, 5.8, 0]] : [[4, 3.6, -3.2], [-4, 3.6, -3.2], [-4, 5.8, 0], [4, 5.8, 0]]) as [V3, V3, V3, V3]), { color: ["#3fa8a8", "#d8503a", "#e8a13a"][i % 3] }); for (const e of [-1, 1]) { const tri: [V3, V3, V3] = [[e * L / 2, 3.8, D / 2], [e * L / 2, 3.8, -D / 2], [e * L / 2, 5.6, 0]]; k.tri(...(e > 0 ? tri : [tri[1], tri[0], tri[2]] as [V3, V3, V3]), a); }
+    k.put(x, h - 0.5, z, turn); const a: Paint = { color: wood[i % 3] }, L = 7, D = 5; k.soft = 0.3; k.box(0, 0, 0, L, 3.9, D, a); k.soft = 0;
+    if (!software) { k.pole(-2.2, 4, -1.4, 0.34, 2.6, { color: "#4a3a52" }, 7); chimneys.push(k.world(-2.2, 6.8, -1.4)); for (const e of [-3.5, -1.2, 1.2, 3.5]) k.beam([e, 0, 2.55], [e, 3.9, 2.55], 0.16, { color: "#5a3428" }); for (const e of [-2, 2]) { k.box(e, 1.55, 2.56, 1.9, 0.14, 0.16, { color: "#5a3428" }); k.beam([e, 1.7, 2.57], [e, 3, 2.57], 0.09, { color: "#5a3428" }); } for (let n = 0; n < 2; n++) k.round(3.2 + n * 0.3, 0.3, 3.4 - n * 0.9, [[0.5, 0], [0.62, 0.55], [0.5, 1.1], [0, 1.12]], 9, { color: n ? "#8a5a38" : "#c8503a" }); } for (const e of [-1, 1]) k.quad(...((e > 0 ? [[-4, 3.6, 3.2], [4, 3.6, 3.2], [4, 5.8, 0], [-4, 5.8, 0]] : [[4, 3.6, -3.2], [-4, 3.6, -3.2], [-4, 5.8, 0], [4, 5.8, 0]]) as [V3, V3, V3, V3]), { color: ["#3fa8a8", "#d8503a", "#e8a13a"][i % 3] }); for (const e of [-1, 1]) { const tri: [V3, V3, V3] = [[e * L / 2, 3.8, D / 2], [e * L / 2, 3.8, -D / 2], [e * L / 2, 5.6, 0]]; k.tri(...(e > 0 ? tri : [tri[1], tri[0], tri[2]] as [V3, V3, V3]), a); }
     for (const e of [-2, 2]) k.quad([e - 0.8, 1.7, 2.53], [e + 0.8, 1.7, 2.53], [e + 0.8, 3, 2.53], [e - 0.8, 3, 2.53], { color: "#ffd98a", glow: 1.7 }); k.box(0, 0, 2.5, 1.2, 2.7, 0.12, { color: "#4a2c28" }); if (i % 2) k.board(0, 4, 2.9, 5.6, 1.4, i % 4 === 1 ? own.dig : paper().cells.noodles, 0.9); const [lx, ly, lz] = k.world(0, 2.6, 5); y.light.add(lx, ly, lz, "#ffc070", 1.6, 13); for (let n = 0; n < 2; n++) { const [px, , pz] = k.world(rnd() * 6 - 3, 0, 4 + rnd()); if (y.free(px, pz) > 1) y.people.add(px, high(px, pz), pz, 1, { color: "#ffc72e" }); } });
   // The drill.
   const X = 232, Z = 226, h = high(X, Z) - 0.5, H = 46, red: Paint = { color: "#e8503a" }, pale: Paint = { color: "#f0e4e8" }; y.taken.push({ x: X, z: Z, r: 12 }); k.put(X, h, Z, 0.5); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { k.beam([a * 7, 0, b * 7], [a * 1.8, H, b * 1.8], 0.8, red); k.box(a * 7, 0, b * 7, 2, 1.4, 2, { color: "#4a3a52" }); }
@@ -234,6 +284,39 @@ function camp(y: Yard, high: (x: number, z: number) => number): void {
   for (const [x, z, turn, col, arm] of [[150, 214, 0.9, "#ffc72e", 30], [402, 214, 2.4, "#3fb8b0", 30]] as const) if (ok(x, z, 8)) { crane(k, x, high(x, z) - 0.5, z, turn, col, arm); y.taken.push({ x, z, r: 9 }); }
   // The belt over the short way.
   { const s = w.length * 0.47, q = y.at(s, 0, 0, w); k.put(q.x, q.y, q.z, q.turn + Math.PI / 2 + 0.2); const at = (u: number): V3 => [-19 + u * 38, 4.6 + u * 5.4, 0]; for (let i = 0; i < 10; i++) { const a = at(i / 10), b = at((i + 1) / 10); k.beam(a, b, 2.4, { color: "#4a3a52" }, 0.5); for (const e of [-1.2, 1.2]) k.beam([a[0], a[1] + 0.3, e], [b[0], b[1] + 0.3, e], 0.24, { color: GOLD }); k.ball(a[0] + 1, a[1] + 0.9, (i % 3) * 0.4 - 0.4, 0.75, { color: ore[i % 3], glow: i % 3 ? 0.5 : 0 }, 0.8, 0); } for (const x of [-18, -8, 8, 18]) for (const e of [-1, 1]) k.beam([x, -1.5, e * 1.9], [x, at((x + 19) / 38)[1] - 0.2, e], 0.32, pale); }
+  return chimneys;
+}
+
+/** Miners at work on heaps of rock beside the road, swinging at ore that glows, with a lamp on a pole. */
+function miners(y: Yard, high: (x: number, z: number) => number): void {
+  const { kit: k, main } = y, roll = dice(41), spots: { x: number; y: number; z: number; turn: number; t: number }[] = [], chips = new Puffs();
+  for (const [s, side] of [[150, -1], [352, 1], [948, 1], [1010, -1], [1610, -1], [1650, 1], [1712, -1], [1748, 1], [1800, -1], [1868, 1], [1925, 1], [2020, -1]] as const) {
+    if (s > main.length) continue; const q = y.at(s, side * (y.wall(s, side) + 5.5)); if (y.free(q.x, q.z) < 4 || high(q.x, q.z) < LAVA + 1.4 || y.taken.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 1.5)) continue;
+    const low = high(q.x, q.z), top = q.y + 0.5, face = q.turn - side * Math.PI / 2; y.taken.push({ x: q.x, z: q.z, r: 4 });
+    stone(k, roll, q.x, low - 0.2, q.z, Math.max(1.6, (top - low) / 0.95), ROCK[1]);
+    // Two of them, one on each side of the lump of ore.
+    for (const e of [-1, 1]) { k.put(q.x, top, q.z, q.turn); const [x, , z] = k.world(e * 1.5, 0, 0); spots.push({ x, y: top - 0.1, z, turn: q.turn + (e > 0 ? Math.PI : 0), t: roll() * 6.3 }); }
+    const ore = roll() < 0.5 ? "#5ce0ff" : "#ffb52e"; k.put(q.x, top - 0.15, q.z, face); k.round(0, 0, 0, [[0.75, 0], [0.55, 0.6], [0, 1]], 6, { color: ore, glow: 0.9 }, { smooth: false }); y.light.add(q.x, top + 1.4, q.z, ore, 1.3, 8);
+    k.pole(0, -0.4, -1.8, 0.09, 4.2, { color: "#4a3a52" }, 5); k.ball(0, 3.9, -1.8, 0.28, { color: "#ffe2b0", glow: 3.6 }, 1, 0); y.lamp(q.x, top + 3.6, q.z, "#ffcf80", { size: 1.3, power: 1.5, reach: 11, bright: 0.45, floor: top });
+    for (let i = 0; i < 6; i++) chips.add([q.x, top + 0.9, q.z], [(roll() - 0.5) * 5, 2 + roll() * 3, (roll() - 0.5) * 5], { life: 0.75, from: roll(), size: 0.16, color: "#ffd890", down: 14, alpha: 1 });
+  }
+  const whole = (make: (m: Kit) => void) => { const m = new Kit(y.light, true); m.put(0, 0, 0); make(m); return m.whole(true); };
+  // They look along +x.
+  const body = whole((m) => { for (const e of [-0.22, 0.22]) m.box(0, 0, e, 0.34, 0.8, 0.3, { color: "#3a2f48" }); m.round(0, 0.72, 0, [[0.4, 0], [0.48, 0.45], [0.34, 0.86], [0, 0.9]], 9, { color: "#3fb8b0" }); m.ball(0.04, 1.85, 0, 0.3, { color: "#f0b890" }, 1, 1); m.round(0, 1.96, 0, [[0.44, 0], [0.34, 0.08], [0.3, 0.3], [0, 0.42]], 10, { color: "#ffc72e" }); m.ball(0.34, 2.14, 0, 0.11, { color: "#fff6d8", glow: 3 }, 1, 0); });
+  const arms = whole((m) => { for (const e of [-0.36, 0.36]) m.beam([0, 0, e], [0.66, -0.1, e * 0.3], 0.17, { color: "#2f9a94" }); m.beam([0.5, -0.2, 0], [1.25, 0.55, 0], 0.13, { color: "#8a5a38" }); m.beam([0.95, 0.9, 0], [1.3, 0.55, 0], 0.17, { color: "#c8c0d8" }); m.beam([1.3, 0.55, 0], [1.5, 0.05, 0], 0.13, { color: "#c8c0d8" }); });
+  const bodies = new THREE.InstancedMesh(body.geometry, body.material as THREE.Material, spots.length), swing = new THREE.InstancedMesh(arms.geometry, arms.material as THREE.Material, spots.length), o = new THREE.Object3D(), size = 1.15; o.rotation.order = "YXZ";
+  const set = (time: number) => { for (const [i, p] of spots.entries()) { const u = (time * 0.9 + p.t) % 1, lift = u < 0.7 ? Math.sin((u / 0.7) * 1.5708) : 1 - ((u - 0.7) / 0.3) ** 2 * 1.0; o.position.set(p.x, p.y, p.z); o.rotation.set(0, -p.turn, 0); o.scale.setScalar(size); o.updateMatrix(); bodies.setMatrixAt(i, o.matrix); o.position.y = p.y + 1.45 * size; o.rotation.set(0, -p.turn, -0.35 + lift * 1.5); o.updateMatrix(); swing.setMatrixAt(i, o.matrix); } bodies.instanceMatrix.needsUpdate = swing.instanceMatrix.needsUpdate = true; };
+  set(0); for (const m of [bodies, swing]) { m.frustumCulled = false; y.extra.push(m); } y.moving.push(set); y.extra.push(chips.mesh());
+}
+
+/** Smoke from the sheds, lumps of lava that jump out of the lake, and splashes where it falls. */
+function life(y: Yard, chimneys: readonly V3[]): void {
+  const roll = dice(57), p = new Puffs();
+  for (const c of chimneys) for (let i = 0; i < 7; i++) p.add([c[0], c[1], c[2]], [0.5 + roll() * 0.4, 1.7 + roll() * 0.5, roll() * 0.4], { life: 4.5, from: i / 7, size: 0.75, grow: 3.4, color: "#c0a4b8", alpha: 0.55 });
+  for (let n = 0; n < 22; n++) { const a = (n / 22) * 6.283 + roll() * 0.2, r = 22 + roll() * 20, x = CRATER.x + Math.cos(a) * r, z = CRATER.y + Math.sin(a) * r, life = 2.6 + roll() * 2, from = roll();
+    for (let i = 0; i < 5; i++) p.add([x, LAVA, z], [(roll() - 0.5) * 3, 5 + roll() * 6, (roll() - 0.5) * 3], { life, from: from + roll() * 0.05, size: 0.25 + roll() * 0.6, color: i % 2 ? "#ffd04a" : "#ff6a1a", down: 9, alpha: 1, solid: true }); }
+  for (const [x, z] of [[23, 108], [166, 62], [-52, 271]] as const) for (let i = 0; i < 26; i++) p.add([x + (roll() - 0.5) * 9, LAVA, z + (roll() - 0.5) * 4], [(roll() - 0.5) * 4, 3 + roll() * 6, (roll() - 0.5) * 4], { life: 1.5, from: roll(), size: 0.2 + roll() * 0.4, color: i % 3 ? "#ff9a2c" : "#ffe070", down: 11, alpha: 1 });
+  y.extra.push(p.mesh());
 }
 
 /** A machine as big as a street, that digs with a wheel full of buckets. */
@@ -278,18 +361,21 @@ function spa(y: Yard, high: (x: number, z: number) => number): void {
 }
 
 /** Mountains all around, and between them more like this one. */
+/** The volcanoes far away: which way, how far, how wide and how high. */
+const FAR_ONES = [[178, 700, 210, 250], [212, 860, 200, 200], [318, 640, 190, 235], [20, 760, 200, 260], [78, 900, 220, 210], [122, 720, 150, 150], [262, 800, 170, 170]] as const;
 function horizon(y: Yard): void {
-  const far = new Kit(y.light, true), n = 12; far.put(0, 0, 0); for (const [a, d, r, h] of [[178, 700, 210, 250], [212, 860, 200, 200], [318, 640, 190, 235], [20, 760, 200, 260], [78, 900, 220, 210], [122, 720, 150, 150], [262, 800, 170, 170]]) { const x = 60 + Math.cos(a * DEG) * d, z = 110 + Math.sin(a * DEG) * d, wob = Array.from({ length: n }, (_, i) => 0.86 + 0.28 * Math.abs(Math.sin(i * 2.7 + a))), P = (i: number, u: number): V3 => { const g = (i / n) * 6.283, R = r * (1 - 0.8 * u ** 0.62) * mix(1, wob[i % n], 0.6 * (1 - u)); return [x + Math.cos(g) * R, -14 + h * u * (u > 0.99 ? 0.94 + 0.08 * wob[i % n] : 1), z + Math.sin(g) * R]; }, rows = [0, 0.3, 0.62, 1];
+  const far = new Kit(y.light, true), cones = new Cones(), n = 12; far.put(0, 0, 0); for (const [a, d, r, h] of FAR_ONES) { const x = 60 + Math.cos(a * DEG) * d, z = 110 + Math.sin(a * DEG) * d; if (!software) { cones.add(a, x, -14, z, r, h); y.glows.push({ x, y: h * 0.96, z, color: "#ff6a2a", size: r * 0.5, power: 0.38, floor: -400 }); continue; } const wob = Array.from({ length: n }, (_, i) => 0.86 + 0.28 * Math.abs(Math.sin(i * 2.7 + a))), P = (i: number, u: number): V3 => { const g = (i / n) * 6.283, R = r * (1 - 0.8 * u ** 0.62) * mix(1, wob[i % n], 0.6 * (1 - u)); return [x + Math.cos(g) * R, -14 + h * u * (u > 0.99 ? 0.94 + 0.08 * wob[i % n] : 1), z + Math.sin(g) * R]; }, rows = [0, 0.3, 0.62, 1];
     for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) far.quad(P(i + 1, rows[j]), P(i, rows[j]), P(i, rows[j + 1]), P(i + 1, rows[j + 1]), { color: ["#5c3a58", "#523352", "#6a4260"][(i + j) % 3] }); const t = P(i, 1), u = P(i + 1, 1), top = -14 + h * 0.9; far.tri(u, t, [x, top, z], { color: "#ff7a2a", glow: 2 });
       if (i % 3 === 1) { let w = 0.5; for (let j = 0; j < 12; j++) { const u0 = 1 - j / 13, u1 = 1 - (j + 1) / 13, b = Math.max(0.2, Math.min(0.8, w + Math.sin(j * 2.1 + i + a) * 0.16)), e = 0.1 * (1 - j / 14), L = (v: number, s: number): V3 => { const m = P(i, v), o = P(i + 1, v); return [mix(m[0], o[0], s) + (m[0] - x) * 0.012, mix(m[1], o[1], s) + 1, mix(m[2], o[2], s) + (m[2] - z) * 0.012]; }; far.quad(L(u1, b + e), L(u1, b - e), L(u0, w - e), L(u0, w + e), { color: "#ff6a1f", glow: 1.8 }); w = b; } } }
     y.glows.push({ x, y: h * 0.92, z, color: "#ff6a2a", size: r * 0.42, power: 0.3, floor: -400 }); }
-  y.extra.push(...far.meshes(false), skyline("hills", { ...LOOKS.dusk, ...LOOK }, { near: 980, far: 1200, high: 150, foot: -30, layers: 2, color: "#4a2440", seed: 8 }));
+  y.extra.push(...(software ? far.meshes(false) : [cones.mesh()]), skyline("hills", { ...LOOKS.dusk, ...LOOK }, { near: 980, far: 1200, high: 150, foot: -30, layers: 2, color: "#4a2440", seed: 8 }));
 }
 
 /** Smoke from the top of the crater and steam from the ground: round puffs that rise and grow. All of them are one draw call. */
 function smoke(y: Yard, high: (x: number, z: number) => number): void {
   const vents: { x: number; y: number; z: number; r: number; up: number; long: number }[] = [], top = (a: number) => { const d = 82; return { x: CRATER.x + Math.cos(a * DEG) * d, z: CRATER.y + Math.sin(a * DEG) * d }; }; for (const a of [300, 312]) vents.push({ ...top(a), y: 40, r: 13, up: 130, long: 26 }); for (const a of [335]) vents.push({ ...top(a), y: 34, r: 8, up: 80, long: 18 });
   for (const [s, lat] of [[215, -26], [345, 24], [990, 30], [1450, 24], [1590, -26], [1870, 26], [2090, -26], [60, -30]]) { const q = y.at(s, lat); if (y.free(q.x, q.z) > 6) vents.push({ x: q.x, y: high(q.x, q.z), z: q.z, r: 1.7, up: 15, long: 6 }); }
+  if (!software) for (const [a, d, r, h] of [FAR_ONES[0], FAR_ONES[2], FAR_ONES[3]]) vents.push({ x: 60 + Math.cos(a * DEG) * d, y: h - 24, z: 110 + Math.sin(a * DEG) * d, r: r * 0.14, up: h * 0.75, long: 60 });
   const each = software ? 5 : 9, all = vents.length * each, mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#3a1c30" }), all), o = new THREE.Object3D(), c = new THREE.Color(), warm = new THREE.Color("#ff8a4a"), grey = new THREE.Color("#6a4a68"), pale = new THREE.Color("#d8c4d4"); mesh.frustumCulled = false; mesh.castShadow = false; y.extra.push(mesh);
   y.moving.push((time) => { let n = 0; for (const [i, v] of vents.entries()) for (let j = 0; j < each; j++, n++) { const u = (time / v.long + j / each + i * 0.37) % 1, big = v.r > 5; o.position.set(v.x + (u * u * 0.55 + Math.sin(j * 2.4 + i) * 0.07) * v.up, v.y + u * v.up, v.z + Math.cos(j * 1.7) * 0.07 * v.up + u * v.up * 0.1); o.scale.setScalar(v.r * (0.35 + u * 1.1) * Math.min(1, u * 8, (1 - u) * 5)); o.rotation.set(j, u * 2 + j, 0); o.updateMatrix(); mesh.setMatrixAt(n, o.matrix); mesh.setColorAt(n, big ? c.copy(warm).lerp(grey, Math.min(1, u * 3)) : c.copy(pale)); } mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; });
 }
