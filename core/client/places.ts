@@ -48,11 +48,7 @@ export function rocket(paint: THREE.Material): THREE.Group {
   g.add(c.bake(), o); return g;
 }
 
-/** What a machine shows: a picture, and a name above it. */
-export interface Shown { name: string; image: string }
-/** The roundabout with the machines. */
-interface Arcade { /** Brings number `i` of a list to the front, and puts the ones around it on the machines next to it. At once when `at`. */ show(list: readonly Shown[], i: number, at?: boolean): void; /** Goes along with a finger. */ drag(angle: number): void; /** How many machines somebody dragged it on, back or forth. */ dragged(): number; /** Nobody chooses any more: it goes round slowly. */ rest(): void; /** How far the machine below a finger is from the one in front, or null. */ hit(ray: THREE.Ray): number | null }
-export const parts: { arcade?: Arcade; war?: { hop(): void }; ship?: { /** The ship jumps on its legs. */ hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
+export const parts: { war?: { hop(): void }; ship?: { /** The ship jumps on its legs. */ hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
 
 const BUILD: Record<Place, Build> = {
   // ------------------------------------------------------------ the name of the game, with a rocket behind it
@@ -192,30 +188,12 @@ const BUILD: Record<Place, Build> = {
       for (let k = 1; k < words.length && px < 48; k++) { const two = [words.slice(0, k).join(" "), words.slice(k).join(" ")], q = size(two, 51); if (q > px) { px = q; lines = two; } }
       size(lines, px + 3); g.lineWidth = px * 0.24; lines.forEach((l, k) => { const at = [x + cell[0] / 2, y + cell[1] + cell[2] / 2 + 5 + (k - (lines.length - 1) / 2) * px * 0.98] as const; g.strokeText(l, ...at); g.fillText(l, ...at); }); map.needsUpdate = true;
     };
-    /** What is on every machine now, and the pictures that came in. */
-    const on: (Shown | null)[] = ids.map(() => null), came = new Map<string, HTMLImageElement>(), ready = document.fonts.load("40px Party").catch(() => {});
-    const put = (k: number, what: Shown) => {
-      if (on[k] === what) return; on[k] = what;
-      const old = came.get(what.image); if (old) { void ready.then(() => { if (on[k] === what) fit(k, what.name, old); }); return; }
-      const img = new Image(); img.onload = () => { came.set(what.image, img); void ready.then(() => { if (on[k] === what) fit(k, what.name, img); }); }; img.src = what.image;
-    };
-    ids.forEach((id, i) => put(i, GAMES[id]));
+    const ready = document.fonts.load("40px Party").catch(() => {});
+    ids.forEach((id, i) => { const img = new Image(); img.onload = () => void ready.then(() => fit(i, GAMES[id].name, img)); img.src = GAMES[id].image; });
     s.lamps.push({ x: 0, y: 1, z: 1.6, color: "#c59bff", size: 0, pool: 4.6, floor: 0.24, power: 0.85 }, { x: -2.6, y: 1, z: 0.9, color: "#ff6bb0", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 2.6, y: 1, z: 0.9, color: "#58c8ff", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 0, y: 5.05, z: wheel.position.z, color: "#ff5f7a", size: 2.2, pool: 0, power: 0.4 });
-    let want = 0, now = 0, idle = true, tilt = 0, chosen = 0;
-    /** The short way round. */
-    const short = (d: number) => ((((d + (n >> 1)) % n) + n) % n) - (n >> 1);
-    parts.arcade = {
-      show: (list, i, at = false) => {
-        idle = false; chosen = i % n; for (let d = -(n >> 1); d < n - (n >> 1); d++) put((chosen + d + n) % n, list[(((i + d) % list.length) + list.length) % list.length]);
-        const best = -chosen * step, off = Math.round((now - best) / TAU) * TAU; want = best + off; if (at) now = want;
-      },
-      drag: (d: number) => { idle = false; want += d; now += d; }, dragged: () => short((Math.round(-want / step) % n) - chosen), rest: () => { idle = true; },
-      hit: (ray) => { const p = new THREE.Vector3(); let best = -1, near = 0.75, far = 1e9; ids.forEach((_, i) => { const a = i * step; wheel.localToWorld(p.set(Math.sin(a) * (inside + 0.7), 1.7, Math.cos(a) * (inside + 0.7))); const d = ray.distanceToPoint(p), away = p.distanceTo(ray.origin); if (d < near && away < far - 1.2) { near = Math.max(d, 0.3) + 0.25; far = away; best = i; } }); return best < 0 ? null : short(best - chosen); },
-    };
     s.tick = (dt, t) => {
-      if (idle) { want -= dt * 0.16; now = want; } const old = now; now += (want - now) * (1 - Math.exp(-dt * 7)); wheel.rotation.y = now;
       // The stick on top leans the way it goes round.
-      const v = idle ? Math.sin(t * 1.3) * 0.12 : Math.max(-0.5, Math.min(0.5, ((now - old) / Math.max(dt, 0.001)) * 0.35)); tilt += (v - tilt) * (1 - Math.exp(-dt * 12)); stick.rotation.z = -tilt; shown.color.setScalar(1.06 + 0.05 * Math.sin(t * 2.3));
+      wheel.rotation.y -= dt * 0.16; stick.rotation.z = -Math.sin(t * 1.3) * 0.12; shown.color.setScalar(1.06 + 0.05 * Math.sin(t * 2.3));
     };
   },
 
@@ -349,7 +327,6 @@ export const RISER = { from: 2.75, to: 4.2, high: 0.5 };
 export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (const p of places) BUILD[p](w); }
 /** Where the camera stands at every place, on a wide screen and on a phone that is held upright. */
 /** Close to one machine. All the games stand to the left of it and its own words below, and on an upright phone everything is below. */
-export const MACHINE = { wide: { from: [-2.05, 1.95, 9.2], to: [-2.35, 0.95, 0], fov: 32 }, tall: { from: [0.2, 2.9, 15.5], to: [0, -1.25, 0], fov: 38 } } satisfies { wide: Shot; tall: Shot };
 export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
   sign: { wide: { from: [0, 1.9, 25.5], to: [0, 2.35, 0], fov: 31 }, tall: { from: [0, 3.5, 47], to: [0, 3.2, 0], fov: 41 } },
   party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },

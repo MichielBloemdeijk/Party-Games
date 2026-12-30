@@ -16,7 +16,7 @@ import { sayAwake, tellAround } from "./awake.ts";
 import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { failed, loadingWas, patience } from "./download.ts";
-import { GAMES, overview } from "./games.ts";
+import { GAMES, OWN, overview } from "./games.ts";
 import { rivalNotice } from "./rivals.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
@@ -181,7 +181,7 @@ export class Session<S extends object, C extends object> {
     clearTimeout(deaf); done();
     $("banner").textContent = "";
     // The main menu offers to go on here.
-    if (!round && !visiting) { save("last", roomOf(game)); listen(roomOf(game), me); }
+    if (!round && !visiting) { save("last", roomOf(game)); if (!OWN.includes(roomOf(game))) save("machine", roomOf(game)); listen(roomOf(game), me); }
     return new Session<S, C>(game, room, me);
   }
 

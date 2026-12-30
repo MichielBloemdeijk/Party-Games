@@ -461,7 +461,7 @@ export class Menu {
         add: () => { menuSounds.press(); const all = plan.length ? plan : [current()], { won: _, ...same } = all[turn]; act.match({ plan: [...all, same], turn: all.length }); if (this.page === "match") this.picker.open(false, "round"); else this.turn("match", false, "round"); },
         drop: (i: number) => { menuSounds.back(); const left = plan.filter((_, n) => n !== i), r = left[0]; act.match(left.length > 1 ? { plan: left, turn: Math.min(i, left.length - 1) } : { plan: [], split: r.split, mode: r.mode, ...(r.level ? { level: r.level } : { random: true }) }); },
       } : {}) })]);
-    this.part("matches", [pause, arranging, plan, shown, this.page === "match"], () => (this.page === "match" ? tabs() : []));
+    this.part("matches", [pause, arranging, plan, shown, this.page === "match"], () => (this.page === "match" && plan.length ? tabs() : []));
     this.part("now", [pause, canEdit, travel, seen, content.modes, content.levels, plan, shown, arranging, this.opts.called?.(), this.opts.mapNeeds?.(content as never)], () => {
       const family = choices.of(seen.mode), mode = content.modes[seen.mode], level = content.levels[seen.level], places = choices.places(seen.mode), state = seen;
       const facts = mode ? this.opts.facts?.(mode as never) ?? [] : [], free = state.random === "on" && !pause, still = free ? undefined : stillOf(this.opts.game, "places", state.level), round = stillOf(this.opts.game, "rounds", state.mode) ?? stillOf(this.opts.game, "rounds", family.id);
@@ -507,6 +507,6 @@ export class Menu {
         levels: places.map((id): Choice => { const l = content.levels[id], room = choices.room(id); return { id, name: l.name, about: (l as { about?: string }).about ?? "", image: stillOf(this.opts.game, "places", id), draw: () => levelMap(l), facts: room < MOST_TEAMS && room < most ? [`Up to ${room} teams`] : [] }; }), random: !!state.random && places.length > 1 }));
     }
     // Everybody came along to this game: whoever chose it goes on choosing.
-    if (lobby && self.host && this.lounge && !this.leaving) { let pick = ""; try { pick = sessionStorage.getItem("pick") ?? ""; if (pick) sessionStorage.removeItem("pick"); } catch { /* private browsing */ } if (pick === this.opts.game && (choices.families.length > 1 || places.length > 1)) this.turn("match", true); }
+    if (lobby && self.host && this.lounge && !this.leaving) { let pick = ""; try { pick = sessionStorage.getItem("pick") ?? ""; if (pick) sessionStorage.removeItem("pick"); } catch { /* private browsing */ } const [came, step] = pick.split(":"); if (came === this.opts.game && step) this.turn("match", false, step as Step); else if (came === this.opts.game && (choices.families.length > 1 || places.length > 1)) this.turn("match", true); }
   }
 }
