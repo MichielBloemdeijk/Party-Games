@@ -10,7 +10,7 @@ import { partWords } from "./aim.ts";
 /** Only your own orders and discoveries are available before the bell. Of everybody else you see where their fleets are now. */
 export function withOrders(seen: Seen, side: number, mine: Mine): Campaign {
   const { war, choices } = seen, { orders, plan, foe, charm, secrets } = mine;
-  const sides = seen.stage === "choose" ? war.sides.map((s, i) => i === side ? { ...s, orders: orders.length ? orders : [...s.fleets], plan, foe, charm } : s.orders.length ? s : { ...s, orders: [...s.fleets] }) : war.sides;
+  const sides = seen.stage === "choose" ? war.sides.map((s, i) => i === side ? { ...s, orders: s.fleets.map((at, k) => orders[k] ?? at), plan, foe, charm } : s.orders.length ? s : { ...s, orders: [...s.fleets] }) : war.sides;
   const planets = secrets ? war.planets.map((p, i) => i in secrets ? { ...p, guest: secrets[i], hidden: false } : p) : war.planets;
   return new Campaign(() => 0, { ...war, sides, planets, choices });
 }

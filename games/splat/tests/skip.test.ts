@@ -85,12 +85,25 @@ test("it always ends, also without a time limit", () => {
   for (const [winBy, teams] of [["last", 0], ["kos", 2]] as const) {
     const g = setup(["ann"], { bots: 3, harmless: true, tune: (c) => { Object.assign(c.modes.elimination, { timeLimit: 0, winBy, teams, koTarget: 99 }); } });
     const best = [...g.s.players].find(([, p]) => p.bot)![1]; best.kos = 2;
+    if (winBy === "last") g.p("ann").kos = 3;
     g.out("ann"); g.press("ann");
     expect(g.finish()).toBeLessThanOrEqual((SKIP.longest * 60) / SKIP.speed + 2);
     expect(g.s.phase).toBe("results"); expect([winBy, teams, best.wins]).toEqual([winBy, teams, 1]);
   }
   const tie = setup(["ann"], { bots: 2, harmless: true, tune: (c) => { c.modes.elimination.timeLimit = 0; } });
+  tie.p("ann").kos = 1;
   tie.out("ann"); tie.press("ann"); tie.finish(); expect(tie.s.winner).toBe("Draw");
+});
+
+test("the skip limit counts splats from fallen teammates only for teams still standing", () => {
+  const g = setup(["ann"], { mode: "teamelimination", bots: 5, harmless: true, tune: (c) => {
+    Object.assign(c.modes.teamelimination, { timeLimit: 0, teams: 3 });
+  } });
+  const [a, b, c, d, e, f] = [...g.s.players.keys()];
+  for (const [i, id] of [a, b, c, d, e, f].entries()) g.p(id).team = 1 + i % 3;
+  g.p(a).kos = 3; g.p(b).kos = 2; g.p(c).kos = 1;
+  g.out(a, b, d); g.press(a); g.finish();
+  expect([g.p(a).wins, g.p(b).wins, g.p(c).wins, g.p(e).wins]).toEqual([0, 1, 0, 1]);
 });
 
 test("the host starting something else in the middle of it stops it", () => {

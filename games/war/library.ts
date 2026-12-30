@@ -15,6 +15,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     every: length("every", "All small games and three big ones, with resources, laws and a finale. An hour to an hour and a half."),
     evening: length("evening", "With resources, buildings, fleets and deals. About an hour and a half."),
     campaign: length("campaign", "Twelve chapters, about four hours in all. It is saved after every step, so spread it over a few days. Want to move every fleet yourself? Then play the Campaign in Flare."),
+    own: length("own", "You choose: how many chapters and turns, with or without resources and technology, and which games. Everything at its best in less than an hour? Then keep it like this."),
   },
 };
 export const store = createStore<Content>(SPEC, LIBRARY, SINGLES);

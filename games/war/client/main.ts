@@ -29,7 +29,7 @@ import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import { lessonOf } from "../practice.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
-import { BATTLE_GOAL, SHIELD, planetName, type Content, type LevelDef } from "../spec.ts";
+import { BATTLE_GOAL, SHIELD, minutesOf, planetName, type Content, type LevelDef } from "../spec.ts";
 import { BlackHoleSound, meal, mealText, warning, type Meal, type Risk, type Warning } from "./black-hole.ts";
 import "./battle.css";
 import { Coach } from "./coach.ts";
@@ -341,8 +341,13 @@ const timer = onOff("Turn timer", () => content!.world.main.turnTimer, (value) =
   const { turnTimer, choose, think } = content!.world.main;
   return turnTimer ? `Up to ${choose + (content!.modes[state.mode]?.economy ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.` : "Play starts when everyone picks a planet and taps End turn.";
 } });
-const gamesWindow = session && !battle ? new GamesWindow((key, value) => session.console.edit({ op: "set", group: "world", id: "main", key, value })) : null;
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), personal: battle ? [] : personal, shared: battle ? [] : [timer, { root: el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint), update: (may) => { gamesWindow!.button.disabled = !may; } }], beside: partners, pickerLabels: { place: "Teams" }, resume: { name: "war", act: () => send({ k: "revive" }) }, watch: () => (battle ? "/war?table=battle&watch" : "/war?watch"), map: levelMap as (l: never) => SVGSVGElement });
+const gamesWindow = session && !battle ? new GamesWindow((key, value) => session.console.edit({ op: "set", group: "world", id: "main", key, value }), (changes, own) => {
+  for (const [key, value] of Object.entries(changes)) session.console.edit({ op: "set", group: "modes", id: "own", key, value });
+  if (!own) { played = "own"; session.console.match({ mode: "own" }); }
+}) : null;
+/** The war that was chosen last. Whoever picks their own one gets the window to set it up. */
+let played = "";
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", minutes: battle ? undefined : (m: Content["modes"][string]) => minutesOf(m, content!.world.main.bigGames), help: () => help?.toggle(true), personal: battle ? [] : personal, shared: battle ? [] : [timer, { root: el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint), update: (may) => { gamesWindow!.button.disabled = !may; } }], other: battle ? undefined : { label: "Set up the war", sign: "flag", act: () => gamesWindow!.open(), shown: () => state.phase === "lobby" && !!state.players.get(me)?.host }, beside: partners, pickerLabels: { place: "Teams" }, resume: { name: "war", act: () => send({ k: "revive" }) }, watch: () => (battle ? "/war?table=battle&watch" : "/war?watch"), map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -447,7 +452,7 @@ const opening = new Opening(view, (n) => tone(n, 0.45));
 let opened = saved("war-opening");
 /** The rules that end a battle which is decided, and that let people come back into it. */
 const HOLD = `Whoever holds every planet for ${FINALE.grip} seconds ends the act, and wins in the last one. Take one back in time and it goes on. Without any planet your ships hit ${FINALE.brave} times as hard, and every planet you take steals a tenth of the crowns of its owner.`;
-function explain(eco: boolean, pairs: boolean): HelpPart[] {
+function explain(eco: boolean, pairs: boolean, tech = eco, leaders = eco): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Fighting", [`Tap a fleet to see how many ships will leave. Tap a flight time to send them there, or drag between planets. A red time means they may arrive too late. ${padOn() ? `${keyHint("Space")} goes to your next fleet.` : `${keyHint("K")} shows the controls. ${keyHint("Space")} picks a fleet and the number beside a flight time sends ships.`}`, "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
     ["The black hole", ["The black hole eats the planets with striped rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]], ["Coming back", [HOLD]]];
@@ -460,10 +465,10 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
       "Guards and forts add Defence. If the owner is there too, their own result counts when it is higher. A free, empty planet goes to the highest Power.",
       "Finish last among the players on the busiest planet and you write a <b>law</b> for that planet."]],
     ...(eco ? [
-      ["Resources", ["Pick a <b>leader</b> for your empire. Check the downside as well as the bonus.",
-        "Your planets produce resources each turn. Spend <b>energy</b> to open gates to distant planets, <b>minerals</b> on buildings and fleets, and <b>science</b> on technology.",
+      ["Resources", [...(leaders ? ["Pick a <b>leader</b> for your empire. Check the downside as well as the bonus."] : []),
+        `Your planets produce resources each turn. Spend <b>energy</b> to open gates to distant planets, <b>minerals</b> on buildings and fleets, and ${tech ? "<b>science</b> on technology" : "all three on wonders"}.`,
         "Try a trade under <b>Deals</b> if you’re short on something. The big button on the map tells you what you can do next."]] as HelpPart,
-      [TECH_PAGE, []] as HelpPart,
+      ...(tech ? [[TECH_PAGE, []] as HelpPart] : []),
       ["Fleets", ["A fleet has two jobs. Tap a planet and use + to send one.", "<b>With you</b> it gives 1 Power. When you win it stays there as a guard, and when you lose it is gone.", "<b>On your own planet</b> it is a guard and gives 1 Defence, also when you are away. Red swords on the map show which of your planets somebody can attack."]] as HelpPart] : []),
     ["Flying", ["Tap <b>Fly</b> to fly over the map in your own small rocket. Drag to steer, or hold the mouse where you want to go. Tap Boost twice to roll.", "Close to a planet you can do everything that you can do on the map. Land on your own planet, or dock at the ship of a friend.", "Tap <b>Ship</b> to walk around in your own ship. The star map on the bridge brings you back here, and from the captain's chair you fly."]],
     ["The last battle", ["Tap your fleet, then tap a flight time to send ships. A red time means they may arrive too late. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time. The black hole eats planets with striped rings. When the alarm sounds, tap Find and choose an EXIT.", HOLD]]];
@@ -471,12 +476,16 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const { without, bigGames } = c.world.main, turns = Number(c.modes[state.mode]?.turns ?? 6);
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, without, bigGames, turns]);
+  const { without, bigGames } = c.world.main, mode = c.modes[state.mode], turns = Number(mode?.turns ?? 6), tech = eco && !!mode?.tech, leaders = eco && !!mode?.leaders;
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, without, bigGames, mode]);
   if (key === menuKey) return;
   menuKey = key;
-  if (!battle) gamesWindow?.update({ without, bigGames, turns });
-  help?.set(explain(eco, pairs).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
+  if (!battle) {
+    if (mode) gamesWindow?.update({ without, bigGames, turns }, { setup: mode, id: state.mode, name: mode.name, lobby });
+    if (lobby && self.host && played && played !== state.mode && state.mode === "own") gamesWindow?.open();
+    played = state.mode;
+  }
+  help?.set(explain(eco, pairs, tech, leaders).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
   partners.replaceChildren(...(pairs && lobby ? [el("b", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: "candy small" + (self.partner === id ? " on" : ""), onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note2" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
 }
 

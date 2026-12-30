@@ -257,7 +257,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.people = Object.fromEntries(ids.map((id) => { const p = s.players.get(id)!; return [id, { name: p.name, color: p.color, skin: p.skin, bot: p.bot }]; }));
     const { games, bigs, works } = this.chosenGames();
     this.trip.clear();
-    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), bigs);
+    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts, pace: m.pace, tech: m.tech, leaders: m.leaders, twists: m.twists, ...(m.events ? {} : { turnsOf: { event: [], vote: [], comet: [] } }) }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), bigs);
     this.war.state.often = this.rules.bigGames; this.picked = this.wish;
     this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear(); this.go.clear();
     this.story = newStory(ids);
@@ -550,7 +550,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i && !rests(id)).sort((a, b) => size(a) - size(b) || sideAt(a) - sideAt(b)), wall = (i: number) => war.defence(i).n;
     /** What helps the owner on top of their own result. Read from the numbers themselves: at the best result it counts, unless nothing the owner does can matter. */
     const extra = (i: number) => { const best = war.defence(i, n - 1).n; return best > wall(i) ? best - (n - 1) : -n; };
-    const help = (id: string, i: number) => (sideAt(id) === owner(i) ? extra(i) : war.power(sideAt(id), i, 0).n), ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, help(id, i)] as const).filter(([, k]) => k));
+    const help = (id: string, i: number) => (sideAt(id) === owner(i) ? extra(i) : war.power(sideAt(id), i).n), ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, help(id, i)] as const).filter(([, k]) => k));
     // A free planet has no Defence at all: whoever is strongest gets it.
     const open = (i: number) => owner(i) < 0 && !s.planets[i].guest, limit = (i: number) => n - 1 - wall(i);
     const goals: Record<string, Goal> = {}, first = prize ? `Play for the win: ${stars(prize)}` : "Just have fun";
@@ -810,17 +810,20 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       case "make": return this.stage === "finale" && this.front!.setMake(side, o.planet, o.unit);
     }
     if (this.stage !== "choose") return false;
+    // Where your fleets go is not in what everybody sees, so whatever changes that is told to your own side.
+    const told = (ok: boolean): boolean => { done(ok); for (const q of s.sides[side].people) this.mine(q); return ok; };
     switch (o.k) {
       case "choose": { const fresh = !(id in s.choices), ok = done(war.choose(id, o.planet)); if (ok && fresh) { count(this.story, id, "picks"); count(this.story, id, "slow", this.seconds - this.opened); this.emit({ k: "ready", id }); } for (const p of s.sides[side].people) this.mine(p); return ok; }
-      case "fly": case "escort": { const ok = done(o.k === "fly" ? war.fly(side, o.fleet, o.to) : war.escort(side, o.planet)); for (const p of s.sides[side].people) this.mine(p); return ok; }
+      case "fly": return told(war.fly(side, o.fleet, o.to));
+      case "escort": return told(war.escort(side, o.planet));
       case "gate": return done(war.openGate(side, o.planet));
-      case "fleet": return done(war.buyFleet(side));
+      case "fleet": return told(war.buyFleet(side));
       case "build": { const ok = done(war.build(side, o.planet, o.what)); if (ok) this.emit({ k: "built", planet: o.planet, side }); return ok; }
       case "palace": return done(war.palace(side));
       case "raise": { const ok = done(war.raise(side, o.planet, o.what)); if (ok) { this.emit({ k: "built", planet: o.planet, side }); if (war.done(o.planet)) { this.emit({ k: "wonder", planet: o.planet, side, what: o.what }); this.courier.tell("planet", s.sides[side].people, WONDERS[o.what].name, `Built on ${planetName(o.planet)}`); for (const p of s.sides[side].people) count(this.story, p, "wonders"); } } for (const p of s.sides[side].people) this.mine(p); return ok; }
       case "learn": { const ok = done(war.learn(side, o.idea)); if (ok) count(this.story, id, "learned"); return ok; }
       case "shuffle": return done(war.shuffle(side));
-      case "leader": return done(war.pickLeader(side, o.leader));
+      case "leader": return told(war.pickLeader(side, o.leader));
       case "vote": return done(typeof o.yes === "boolean" && war.vote(side, o.yes));
       case "plan": case "event": case "befriend": {
         const ok = done(o.k === "plan" ? war.setPlan(side, o.plan, o.foe) : o.k === "event" ? war.answer(side, o.n) : war.befriend(side, o.planet));

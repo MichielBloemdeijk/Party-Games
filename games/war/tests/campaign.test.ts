@@ -161,6 +161,62 @@ describe("resources", () => {
       expect([c.state.planets[at].owner, c.state.sides[0].fleets.length]).toEqual([owner, left]);
     }
   });
+  test("a fleet that was called home can go along at once, so two attack together", () => {
+    const c = start(), x = c.state.sides[0], at = c.reach(0).find((i) => c.state.planets[i].owner < 0)!; c.state.planets[at].owner = 1;
+    const post = c.state.planets.findIndex((_, i) => i !== at && c.state.planets[i].owner < 0); c.state.planets[post].owner = 0; x.fleets = [post, -1]; x.orders = [post, -1];
+    expect([c.fly(0, 0, -1), x.orders]).toEqual([true, [-1, -1]]);
+    expect([c.escort(0, at), c.escort(0, at), c.escort(0, at), x.orders]).toEqual([true, true, false, [at, at]]);
+    expect(c.power(0, at).n).toBe(2);
+    // The guard of another planet goes last.
+    x.orders = [post, -1]; c.escort(0, at); expect(x.orders).toEqual([post, at]);
+    // Called back to where it stood, it stays there.
+    x.orders = [-1, at]; expect([c.escort(0, post), x.orders]).toEqual([true, [post, at]]);
+  });
+  test("the next fleet comes from home, then from where it does not count, and last from a planet in danger", () => {
+    const c = start(), x = c.state.sides[0], at = c.reach(0)[0]; c.state.planets.forEach((p) => { p.owner = -1; }); c.state.chapter = 2;
+    const [risky, calm] = [c.reach(1).find((i) => i !== at)!, c.state.planets.findIndex((_, i) => i !== at && [1, 2, 3].every((k) => !c.reach(k).includes(i)))];
+    c.state.planets[risky].owner = c.state.planets[calm].owner = 0; x.fleets = [risky, risky, calm, -1]; x.orders = [...x.fleets];
+    const from: number[] = []; for (let k = c.next(0, at); k >= 0; k = c.next(0, at)) { from.push(x.fleets[k]); c.escort(0, at); }
+    expect(from).toEqual([-1, risky, calm, risky]);
+  });
+  test("nobody attacks on a day off, so fleets that would go along stay", () => {
+    const c = start(), x = c.state.sides[0], [at, post] = c.reach(0); c.state.planets[post].owner = 0; x.fleets = [post, -1]; x.orders = [...x.fleets]; c.choose("ann", at); c.escort(0, at); c.escort(0, at);
+    expect(x.orders).toEqual([at, at]);
+    expect(c.setPlan(0, "dayoff")).toBe(true); expect(x.orders).toEqual([post, -1]);
+    expect(c.escort(0, at)).toBe(false); expect(c.escort(0, post)).toBe(true); expect(x.orders).toEqual([post, post]);
+  });
+  test("whatever you do with your fleets: no fleet gets lost, each stands somewhere of yours, and one more that fits is always one more", () => {
+    const rng = rngFrom(7), pick = <T>(all: readonly T[]) => all[Math.floor(rng() * all.length)]; let more = 0, full = 0;
+    for (let war = 0; war < 40; war++) {
+      const n = 2 + (war % 7), names = Array.from({ length: n }, (_, i) => `p${i}`), c = Campaign.start(rngFrom(war + 1), names.map((id) => (war % 5 ? [id] : [id, `${id}b`]))), s = c.state;
+      for (let t = 0; t < 14 && s.phase !== "finale"; t++) {
+        if (s.phase === "twist") { c.pickTwist(s.chooser, s.offer[0]); continue; }
+        for (let side = 0; side < n; side++) {
+          const x = s.sides[side], count = () => x.orders.length; x.goods = { energy: 20, minerals: 20, science: 20 };
+          for (const at of x.fleets) expect(at < 0 || s.planets[at].owner === side, `war ${war} turn ${t}: a fleet stands at ${at}`).toBe(true);
+          for (const id of x.people) c.choose(id, pick(c.reach(side)));
+          for (let k = 0; k < 9; k++) {
+            const to = pick([-1, ...c.reach(side)]), own = to >= 0 && s.planets[to].owner === side, what = rng(); expect(count()).toBe(x.fleets.length);
+            if (what < 0.15) c.buyFleet(side); else if (what < 0.3) c.choose(x.people[0], pick(c.reach(side))); else if (what < 0.4) c.setPlan(side, pick(["dayoff", "", "boast"] as const)); else if (what < 0.6 && x.fleets.length) c.fly(side, Math.floor(rng() * x.fleets.length), to);
+            else if (to >= 0 && s.mood !== "wild" && (own || (x.plan !== "dayoff" && x.people.some((id) => s.choices[id] === to)))) {
+              const num = () => (own ? c.defence(to).n : c.power(side, to).n), before = num(), room = c.room(side, to), next = c.next(side, to), big = c.owned(side).length > 3;
+              expect(c.escort(side, to)).toBe(next >= 0);
+              if (next < 0) continue;
+              if (room && s.mood !== "peace" && !big) { more++; expect(num(), `war ${war} turn ${t} planet ${to}`).toBe(before + 1); } else if (!room) { full++; expect(num()).toBe(before); }
+              // And back again.
+              if (rng() < 0.4) { expect(c.fly(side, next, x.fleets[next])).toBe(true); if (x.fleets[next] !== to) expect(c.next(side, to)).toBeGreaterThanOrEqual(0); }
+            }
+          }
+        }
+        const had = s.sides.map((x) => x.fleets.length); c.bell(); expect(s.sides.map((x) => x.fleets.length).every((q, i) => q >= had[i] - 1)).toBe(true);
+        for (const [i, x] of s.sides.entries()) for (const [k, to] of x.orders.entries()) expect(to < 0 || to === x.fleets[k] || s.planets[to].owner === i || x.people.some((id) => s.choices[id] === to)).toBe(true);
+        const at = s.sides.map((x) => x.fleets.length), ids = Object.keys(s.choices).sort(() => rng() - 0.5); c.settle(Object.fromEntries(ids.map((id, i) => [id, i + 1])));
+        const sunk = s.sides.map((_, i) => s.news.reduce((a, q) => a + (q.k === "sunk" && q.side === i ? q.names.length : 0), 0));
+        for (const [i, x] of s.sides.entries()) { expect(x.crew.length).toBe(x.fleets.length); expect(x.orders).toEqual(x.fleets); expect(x.fleets.length, `war ${war} turn ${t} side ${i}`).toBeGreaterThanOrEqual(at[i] - sunk[i] - 1); }
+      }
+    }
+    expect(more).toBeGreaterThan(200); expect(full).toBeGreaterThan(50);
+  });
   test("nobody can take more fleets along than they have, or keep more than they can feed", () => {
     const c = Campaign.start(rngFrom(1), [["ann", "abe"], ["bob"]]);
     for (const i of [0, 1]) expect(c.escort(0, c.reach(0)[i])).toBe(true);
@@ -169,7 +225,7 @@ describe("resources", () => {
     expect(x.fleets.length).toBe(7);
   });
   test("a guard keeps a planet, learns from that, and as a veteran comes home when the planet is lost", () => {
-    const c = start(), p = c.state.planets[0], b = c.state.sides[1]; p.owner = 1; b.fleets = b.orders = [0];
+    const c = start(), p = c.state.planets[0], b = c.state.sides[1]; p.owner = 1; b.fleets = b.orders = [0]; b.raids = 1;
     turn(c, { ann: 0, cat: 9, dan: 9 }, ["cat", "dan", "ann"]);
     expect([p.owner, p.shield, b.fleets]).toEqual([1, true, [0]]);
     b.orders = [0]; turn(c, { ann: 0, cat: 9, dan: 9 }, ["ann", "cat", "dan"]);
