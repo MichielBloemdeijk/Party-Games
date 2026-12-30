@@ -1,15 +1,17 @@
 import * as THREE from "three";
 import { software } from "../../../../core/client/device.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
-import { water } from "../../../../core/client/nature.ts";
+import { dice, water } from "../../../../core/client/nature.ts";
 import { clock } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import type { Path, Track } from "../../track.ts";
+import { drift, floorOf, Leaves, verge } from "./green.ts";
 import { Kit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { landOf, lines, sweep } from "./land.ts";
 import { dot, paper, plain, signs, words } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
+import { arch, balcony, dress, finer, gulls, kitten, rocking, terraces } from "./plaster.ts";
 import { boat, dave, stall, tube } from "./shapes.ts";
 
 // A white village on a hill by the sea, at one o'clock in the afternoon. Everybody is asleep, and the road goes over their roofs: what you
@@ -52,6 +54,18 @@ function shapeOf(t: Track): (x: number, z: number) => number {
   };
 }
 
+/** The height takes long to work out, and the grid of the land is asked for twice. */
+function remembered(high: (x: number, z: number) => number): (x: number, z: number) => number {
+  const known = new Map<string, number>(); return (x, z) => { const key = `${x},${z}`; let h = known.get(key); if (h === undefined) known.set(key, (h = high(x, z))); return h; };
+}
+/** Circles in squares of 24 m, so that "is something built here?" does not go through all of them. */
+function taken(list: readonly (readonly [number, number, number])[]): { add: (x: number, z: number, r: number) => void; in: (x: number, z: number, room?: number) => boolean } {
+  const cells = new Map<number, [number, number, number][]>(), key = (i: number, k: number) => i * 4096 + k, SIZE = 24;
+  const add = (x: number, z: number, r: number) => { for (let i = Math.floor((x - r - 3) / SIZE); i <= Math.floor((x + r + 3) / SIZE); i++) for (let k = Math.floor((z - r - 3) / SIZE); k <= Math.floor((z + r + 3) / SIZE); k++) { let c = cells.get(key(i, k)); if (!c) cells.set(key(i, k), (c = [])); c.push([x, z, r]); } };
+  for (const [x, z, r] of list) add(x, z, r);
+  return { add, in: (x, z, room = 0) => !!cells.get(key(Math.floor(x / SIZE), Math.floor(z / SIZE)))?.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room) ** 2) };
+}
+
 // ---------------------------------------------------------------- washing
 
 interface Cloth { /** Where it hangs: the left end of its top. */ at: V3; /** The way along the line. */ dir: [number, number]; w: number; h: number; color: string; /** 0 a sheet, 1 a shirt, 2 underpants. */ kind: 0 | 1 | 2; /** Which way it blows, and how far it swings away when you come. */ way: [number, number]; give: number }
@@ -83,20 +97,46 @@ function washing(list: readonly Cloth[]): THREE.Mesh {
 
 // ---------------------------------------------------------------- what the village is made of
 
-interface House { w: number; d: number; h: number; /** With a door and shutters on the side of the road. */ near: boolean; sink?: number }
+const ARCH: Paint = { color: "#f0dfc0" };
+const bloom = (i: number): Paint => (i % 5 === 2 ? { color: "#3f8440", sun: "#8cc450" } : i % 4 ? { color: "#c81e74", sun: "#ff5cae" } : { color: "#e8468c", sun: "#ff9ac8" });
+interface House { w: number; d: number; h: number; /** With a door and shutters on the side of the road. */ near: boolean; sink?: number; /** For flowers with real leaves. */ green?: Leaves; /** You look down on it from the road. */ below?: boolean }
 /** A white house. It is measured from its middle, with its front towards +z. */
 function house(k: Kit, rnd: () => number, x: number, y: number, z: number, turn: number, o: House): void {
-  const { w, d, h } = o, wall: Paint = { color: WHITE[Math.floor(rnd() * 5)], foot: 0.8 }, kind = rnd(), foot = -(o.sink ?? 4); k.put(x, y, z, turn); k.box(0, foot, 0, w, h - foot, d, wall, { top: { color: "#efdcc0" } });
+  const { w, d, h } = o, wall: Paint = { color: WHITE[Math.floor(rnd() * 5)], foot: 0.8 }, kind = rnd(), foot = -(o.sink ?? 4); // Its own dice, so that the village stands where it stood.
+  const extra = dice(Math.floor(Math.abs(x * 71 + z * 13)) + 1), terrace = !software && o.below && kind >= 0.36;
+  k.put(x, y, z, turn); k.soft = o.near && extra() < 0.6 ? 0.3 : 0; k.box(0, foot, 0, w, h - foot, d, wall, { top: { color: terrace ? "#dcae7c" : kind >= 0.36 && extra() < 0.4 ? "#c8663c" : "#efdcc0" } }); k.soft = 0;
+  if (terrace) rooftop(k, w, h, d, extra);
   if (kind < 0.2) k.box(0, h, 0, w + 0.7, 1.7, d + 0.7, { color: CLAY, foot: 0.9 }, { tip: 0.12, tipX: 0.55 }); else if (kind < 0.36) { const r = Math.min(w, d) * 0.36; k.round(0, h, 0, [[r, 0], [r * 0.93, r * 0.45], [r * 0.62, r * 0.82], [0, r]], o.near ? 10 : 7, { color: BLUE, foot: 0.85 }); if (o.near) k.ball(0, h + r + 0.15, 0, 0.22, { color: LEMON }, 1, 0); }
   else { const s = 0.3 + rnd() * 0.25; k.box((rnd() - 0.5) * w * 0.4, h, (rnd() - 0.5) * d * 0.3, w * s, 1.4 + rnd() * 1.4, d * s, wall, { top: { color: rnd() < 0.6 ? BLUE : "#efdcc0" } }); }
-  if (!o.near) return;
+  if (!o.near) {
+    // From far away a window or two is enough to see that somebody lives here.
+    if (!software && kind >= 0.2) { const blue: Paint = { color: extra() < 0.7 ? "#2a62a8" : "#8a4a30" }; for (let i = 0, n = Math.round(w / 3.4); i < n; i++) { const a = ((i + 0.5) / n - 0.5) * w * 0.86; const b = h - 1.9 - (extra() < 0.35 ? 2.8 : 0); if (b > 0.4 && extra() < 0.85) k.quad([a - 0.45, b, d / 2 + 0.05], [a + 0.45, b, d / 2 + 0.05], [a + 0.45, b + 1.1, d / 2 + 0.05], [a - 0.45, b + 1.1, d / 2 + 0.05], blue); } }
+    return;
+  }
+  // A band under the roof, on the front and the sides.
+  if (!software && kind >= 0.2) { const u = w / 2 + 0.05, v = d / 2 + 0.05, band = (a: number, b: number, c: number, e: number) => k.quad([a, h - 0.34, b], [c, h - 0.34, e], [c, h + 0.04, e], [a, h + 0.04, b], ARCH); band(-u, v, u, v); band(u, v, u, -v); band(-u, -v, -u, v); }
   const Z = d / 2 + 0.04, shut: Paint = { color: SHUT[Math.floor(rnd() * 5)], foot: 0.86 }, hole = (a: number, b: number, p: number, q: number, c: Paint, out = 0) => k.quad([a - p / 2, b, Z + out], [a + p / 2, b, Z + out], [a + p / 2, b + q, Z + out], [a - p / 2, b + q, Z + out], c), n = Math.max(2, Math.round(w / 3)), door = Math.floor(rnd() * n);
-  for (let f = 0; f * 3.2 + 3 < h; f++) for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n - 0.5) * w * 0.92; if (!f && i === door) { hole(a, 0, 1.6, 2.5, { color: "#d8c4a4" }); hole(a, 0, 1.25, 2.3, { color: DOOR, foot: 0.75 }, 0.03); continue; } if (rnd() < 0.15) continue; const b = f * 3.2 + 1.1; hole(a, b - 0.12, 1.55, 1.64, { color: "#e2d0b2" }); hole(a - 0.34, b, 0.62, 1.4, shut, 0.03); hole(a + 0.34, b, 0.62, 1.4, shut, 0.03); if (rnd() < 0.22) k.box(a, b - 0.4, Z + 0.25, 1.5, 0.3, 0.4, { color: CLAY }, { top: { color: PINK } }); }
+  for (let f = 0; f * 3.2 + 3 < h; f++) for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n - 0.5) * w * 0.92; if (!f && i === door) { if (!software) { arch(k, a, 2.45, Z + 0.01, 0.95, { color: "#d8c4a4" }); arch(k, a, 2.45, Z + 0.04, 0.68, { color: "#8a4a30" }); } hole(a, 0, 1.6, 2.5, { color: "#d8c4a4" }); hole(a, 0, 1.25, 2.3, { color: DOOR, foot: 0.75 }, 0.03); continue; } if (rnd() < 0.15) continue; const b = f * 3.2 + 1.1; if (!software) { arch(k, a, b + 1.5, Z + 0.01, 0.78, ARCH, 3); if (f && extra() < 0.2) balcony(k, a, b - 0.2, Z, 1.9, extra() < 0.5 ? "#1f5fd6" : "#24364a", extra); } hole(a, b - 0.12, 1.55, 1.64, { color: "#e2d0b2" }); hole(a - 0.34, b, 0.62, 1.4, shut, 0.03); hole(a + 0.34, b, 0.62, 1.4, shut, 0.03); if (rnd() < 0.22) k.box(a, b - 0.4, Z + 0.25, 1.5, 0.3, 0.4, { color: CLAY }, { top: { color: PINK } }); }
   // Pink flowers that climb up a corner and hang over the edge.
-  if (rnd() < 0.34) { const e = rnd() < 0.5 ? -1 : 1; for (let i = 0; i < 15; i++) { const up = (i + rnd()) / 15; k.ball(e * (w / 2 + 0.1 - rnd() * (0.5 + up * up * 3.4)), h * (0.1 + up * 0.92), Z - 0.1 + rnd() * 0.2, 0.26 + rnd() * 0.32, { color: i % 5 === 1 ? "#5a9a48" : i % 3 ? PINK : "#ff7ab8" }, 0.9, 0, 0.78); } }
+  if (rnd() < 0.34) { const e = rnd() < 0.5 ? -1 : 1; for (let i = 0; i < 15; i++) { const up = (i + rnd()) / 15; const px = e * (w / 2 + 0.1 - rnd() * (0.5 + up * up * 3.4)), pz = Z - 0.1 + rnd() * 0.2, r = 0.26 + rnd() * 0.32, py = h * (0.1 + up * 0.92); if (!o.green || software) k.ball(px, py, pz, r, { color: i % 5 === 1 ? "#5a9a48" : i % 3 ? PINK : "#ff7ab8" }, 0.9, 0, 0.78); else if (i % 4) petals(k, px, py, pz + 0.14, r, bloom(i), i); else o.green.ball(k, px, py, pz, r * 1.25, bloom(i), 0.85, 0, 0.55); } }
 }
-function lemonTree(k: Kit, rnd: () => number, x: number, y: number, z: number, size = 0.9 + rnd() * 0.4): void {
-  k.put(x, y - 0.3, z, rnd() * 6.3, size); k.pole(0, 0, 0, 0.2, 2.1, { color: "#7a5a3c" }, 5, 0.14); k.ball(0, 3, 0, 1.55, { color: "#4f9a3f" }, 0.9, software ? 0 : 1, 0.55); k.ball(0.8, 2.6, 0.5, 0.95, { color: "#66b04a" }, 0.9, 0, 0.6);
+/** A flat cluster of flowers: six triangles around a middle that stands out a bit, instead of a ball of twenty. */
+function petals(k: Kit, x: number, y: number, z: number, r: number, q: Paint, i: number): void {
+  const at = (n: number): V3 => { const a = i * 1.3 + (n / 6) * 6.283, s = r * (n % 2 ? 0.75 : 1); return [x + Math.cos(a) * s, y + Math.sin(a) * s, z]; };
+  for (let n = 0; n < 6; n++) k.tri([x, y, z + r * 0.55], at(n), at(n + 1), q);
+}
+/** What people have on the flat roof of their house: a low white wall around it, and something to sleep under or on. */
+function rooftop(k: Kit, w: number, h: number, d: number, rnd: () => number): void {
+  const X = w / 2, Z = d / 2, E = 0.4, up = h + 0.03, flat = (a: number, b: number, c: number, e: number, q: Paint, high = up) => k.quad([a, high, e], [c, high, e], [c, high, b], [a, high, b], q), rim: Paint = { color: "#fffdf6" }, shade: Paint = { color: "#b98a62" };
+  flat(-X, -Z, X, -Z + E, rim, up + 0.02); flat(-X, Z - E, X, Z, rim, up + 0.02); flat(-X, -Z, -X + E, Z, rim, up + 0.02); flat(X - E, -Z, X, Z, rim, up + 0.02); flat(-X + E, -Z + E, X - E, -Z + E + 0.5, shade); flat(-X + E, -Z + E, -X + E + 0.5, Z - E, shade);
+  const a = (rnd() - 0.5) * (w - 3), b = (rnd() - 0.5) * (d - 3), what = rnd(), color = CLOTHES[Math.floor(rnd() * 8)];
+  if (what < 0.3) { k.pole(a, h, b, 0.06, 1.7, { color: "#fff8ec" }, 4); k.round(a, h + 1.6, b, [[1.4, 0], [0, 0.55]], 8, (_, j) => ({ color: j % 2 ? "#fff8ec" : color, foot: 1 })); }
+  else if (what < 0.6) { flat(a - 1.1, b - 0.7, a + 1.1, b + 0.7, { color }, up + 0.05); flat(a - 1, b - 0.45, a - 0.45, b + 0.45, { color: "#fffdf6" }, up + 0.08); }
+  else if (what < 0.82) for (let i = 0; i < 3; i++) { const u = a + i * 0.7 - 0.7; k.box(u, h, b, 0.42, 0.4, 0.42, { color: "#c85a34" }, { tip: 1.3 }); k.ball(u, h + 0.66, b, 0.34, { color: i % 2 ? "#3f8440" : "#e8356f" }, 0.85, 0, 0.6); }
+  else { k.round(a, h, b, [[0.8, 0], [0.8, 1.1], [0, 1.4]], 9, { color: "#8fb8d0" }); }
+}
+function lemonTree(k: Kit, rnd: () => number, green: Leaves, x: number, y: number, z: number, size = 0.9 + rnd() * 0.4): void {
+  k.put(x, y - 0.3, z, rnd() * 6.3, size); k.pole(0, 0, 0, 0.2, 2.1, { color: "#7a5a3c" }, 5, 0.14); if (software) { k.ball(0, 3, 0, 1.55, { color: "#4f9a3f" }, 0.9, 0, 0.55); k.ball(0.8, 2.6, 0.5, 0.95, { color: "#66b04a" }, 0.9, 0, 0.6); } else { green.ball(k, 0, 3, 0, 1.5, { color: "#2f7a34", sun: "#8cc83e" }, 0.9, 1, 0.5); green.ball(k, 0.8, 2.6, 0.5, 0.95, { color: "#3f8a3a", sun: "#a4d444" }, 0.9, 0, 0.55); }
   for (let i = 0; i < 7; i++) { const a = i * 2.4 + rnd(), u = 0.7 - (i % 4) * 0.36, r = Math.sqrt(1 - u * u * 0.8) * 1.56; k.ball(Math.cos(a) * r, 3 + u * 1.35, Math.sin(a) * r, 0.23, { color: LEMON, glow: 0.15 }, 1.15, 0, 0.85); }
 }
 /** Somebody who sleeps on their back. The head is at -x, and has the round helmet that everybody in our games has. */
@@ -125,10 +165,13 @@ function cat(y: Yard, x: number, up: number, z: number, turn: number, size: numb
 
 function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, rnd, main, t } = y, c = paper().cells, P = paper().sponsors, B = S(), way = t.paths[1]; k.thinShadow = true;
-  const look = { ...LOOKS.day, ...LOOK }, clay = rgb("#ead7b4"), grass = rgb("#8fae58"), rock = rgb("#e6cfa2"), beach = rgb("#f6e3b6");
+  const look = { ...LOOKS.day, ...LOOK }, clay = rgb("#d8ac6c"), grass = rgb("#748c34"), rock = rgb("#cfae78"), beach = rgb("#f6e3b6");
   const color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, Math.max(0, steep - 0.08) * 2.4), g = ease(-0.2, 0.7, Math.sin(x * 0.031 + 1) * Math.sin(z * 0.027) + 0.25) * 0.85, b = 1 - ease(4, 18, shore(x, z)); return [0, 1, 2].map((i) => { const v = clay[i] + (grass[i] - clay[i]) * g, w = v + (rock[i] - v) * a; return w + (beach[i] - w) * b; }) as unknown as RGB; };
-  yield; y.extra.push(...yield* landOf({ xs: lines(-666, 45, 9, 420), zs: lines(-486, 297, 9, 380), high, color, style: 1, light: y.light }));
-  yield; y.extra.push(water(-1150, -900, 850, 900, LOW, look, (x, z) => 5 - 5.6 * ease(0, 8, shore(x, z)), { shallow: "#4fdccb", deep: "#1c84c6", foam: "#ffffff", depth: 4.5, waves: 0.7, parts: software ? 40 : 72 }), skyline("hills", look, { near: 900, far: 1150, high: 70, foot: -20, layers: 2, color: "#7fb0d0", seed: 9 }));
+  const XS = lines(-666, 45, 9, 420), ZS = lines(-486, 297, 9, 380), green = new Leaves(); dress(k, y.light);
+  yield; const hill = yield* landOf({ xs: XS, zs: ZS, high, color, style: 1, light: y.light }); terraces(hill, LOW + 0.6); y.extra.push(...hill);
+  // Clear and shallow for a long way out from the beach.
+  const deep = software ? (x: number, z: number) => 5 - 5.6 * ease(0, 8, shore(x, z)) : (x: number, z: number) => { const d = shore(x, z); return d > 2 ? -0.6 : Math.min(6, 0.5 + Math.max(0, 2 - d) * 0.11); };
+  yield; y.extra.push(finer(water(-1150, -900, 850, 900, LOW, look, deep, { shallow: "#3fe0c4", deep: "#0f6fb8", foam: "#ffffff", depth: 4.5, waves: 0.8, parts: software ? 40 : 72 }), [-120, 0], deep), skyline("hills", look, { near: 900, far: 1150, high: software ? 70 : 105, foot: -20, layers: software ? 2 : 3, color: software ? "#7fb0d0" : "#4f7f9a", seed: 9 }));
 
   // Houses: nothing stands on a road or in another house.
   const all: [number, number, number][] = []; const fits = (x: number, z: number, turn: number, w: number, d: number, room = 0.9) => {
@@ -138,7 +181,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const by = (s: number, side: number, off: number, p: Path = main) => { const w = y.at(s, side * (y.wall(s, side, p) + off), 0, p); return { ...w, face: w.turn + (side > 0 ? Math.PI : 0) }; };
 
   // The square on top: a fountain, and a church with a tower that you can see from the start.
-  yield; plaza(y, high, keep);
+  yield; plaza(y, high, keep, green);
 
   // The stands. They have a good view, and nobody uses it.
   for (const [s, side, long, rows, board] of [[-46, -1, 48, 6, B.siesta], [40, -1, 36, 6, B.shh], [905, 1, 36, 6, B.bed]] as const) { yield; y.stand(s, side, long, { rows, roof: "#fff8ec", seats: [BLUE, "#fff8ec", LEMON], color: "#e9dcc4", full: 0, board }); dozing(y, s, side, long, rows); for (let e = -1; e <= 1; e++) { const w = by(s + e * long * 0.33, side, 5.5); keep(w.x, w.z, 8); } }
@@ -154,7 +197,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
     if (!(row & 3)) yield; const roof = s > 1048 && s < 1530, steps = s > 255 && s < 700, w = 7 + rnd() * 4, d = 6.5 + rnd() * 3, quay = s > 2090 || s < 130; if (s > 740 && s < 1040 && side < 0) continue; if (s > 1420 && s < 1532 && side > 0) continue;
     // The open side above looks at the bay, and whoever falls there does not end up in a house. The steps are for the lemon trees, with only a few houses.
     if (steps && rnd() < 0.72) continue;
-    const q = by(s, side, d / 2 + (quay ? 11 : roof ? 1.6 : s > 1540 && s < 1900 ? 1.3 : 3)); if (!fits(q.x, q.z, q.face, w, d)) continue; const base = high(q.x, q.z), h = roof ? Math.max(3.5, q.y - base - 0.6 - rnd() * 2.6) : 6.2 + rnd() * 4; house(k, rnd, q.x, base, q.z, q.face, { w, d, h, near: !roof || rnd() < 0.3 });
+    const q = by(s, side, d / 2 + (quay ? 11 : roof ? 1.6 : s > 1540 && s < 1900 ? 1.3 : 3)); if (!fits(q.x, q.z, q.face, w, d)) continue; const base = high(q.x, q.z), h = roof ? Math.max(3.5, q.y - base - 0.6 - rnd() * 2.6) : 6.2 + rnd() * 4; house(k, rnd, q.x, base, q.z, q.face, { w, d, h, near: !roof || rnd() < 0.3, green, below: roof });
     // Second and third row: only blocks.
     for (let n = 1; n < 3; n++) { const D = 7 + rnd() * 3, W = 7 + rnd() * 4, e = by(s + rnd() * 4, side, d + 6 + n * 10 + (quay ? 11 : 0)); if (fits(e.x, e.z, e.face, W, D, 3)) { const g = high(e.x, e.z); house(k, rnd, e.x, g, e.z, e.face, { w: W, d: D, h: roof ? Math.max(3.5, Math.min(q.y - g - 1, 6 + rnd() * 3)) : 5.5 + rnd() * 4.5, near: false }); } }
   }
@@ -164,7 +207,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; roofs(y); yield; quay(y, high); yield; street(y, high);
 
   // Lemon trees up the steps, with somebody in a hammock here and there.
-  const trees: [number, number, number][] = []; for (let i = 0; i < (software ? 130 : 230); i++) { if (!(i & 15)) yield; const s = 230 + rnd() * 480, side = rnd() < 0.5 ? -1 : 1, q = by(s, side, 2.4 + rnd() ** 1.6 * 30); if (y.free(q.x, q.z) < 2.2 || shore(q.x, q.z) < 6 || all.some(([a, b, r]) => (a - q.x) ** 2 + (b - q.z) ** 2 < (r + 1.6) ** 2)) continue; keep(q.x, q.z, 1.5); const h = high(q.x, q.z); lemonTree(k, rnd, q.x, h, q.z); trees.push([q.x, h, q.z]); }
+  const trees: [number, number, number][] = []; for (let i = 0; i < (software ? 130 : 230); i++) { if (!(i & 15)) yield; const s = 230 + rnd() * 480, side = rnd() < 0.5 ? -1 : 1, q = by(s, side, 2.4 + rnd() ** 1.6 * 30); if (y.free(q.x, q.z) < 2.2 || shore(q.x, q.z) < 6 || all.some(([a, b, r]) => (a - q.x) ** 2 + (b - q.z) ** 2 < (r + 1.6) ** 2)) continue; keep(q.x, q.z, 1.5); const h = high(q.x, q.z); lemonTree(k, rnd, green, q.x, h, q.z); trees.push([q.x, h, q.z]); }
   yield; for (let i = 0, n = 0; i < trees.length && n < 9; i++) for (let j = i + 1; j < trees.length; j++) { const [a, h, b] = trees[i], [d, g, e] = trees[j], l = Math.hypot(a - d, b - e); if (l < 4 || l > 6.5 || Math.abs(h - g) > 1 || y.free((a + d) / 2, (b + e) / 2) > 12) continue; n++; const turn = Math.atan2(e - b, d - a); k.put((a + d) / 2, (h + g) / 2, (b + e) / 2, turn); k.beam([-l / 2, 1.9, 0], [-1.2, 1.05, 0], 0.07, { color: "#fff8ec" }); k.beam([l / 2, 1.9, 0], [1.2, 1.05, 0], 0.07, { color: "#fff8ec" }); k.box(0, 0.85, 0, 2.6, 0.2, 0.9, { color: n % 2 ? CLAY : "#19b9c4" }, { under: true }); sleeper(k, (a + d) / 2, (h + g) / 2 + 0.95, (b + e) / 2, turn, CLOTHES[n % 8]); break; }
 
   // Signs, and the arches that say what comes.
@@ -179,20 +222,35 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   // A van that wanted to go through a street that is too small.
   yield; { const w = by(372, -1, 6.6), h = high(w.x, w.z); k.put(w.x, h, w.z, w.face); for (const e of [-1, 1]) k.box(e * 4.6, -3, -1, 6.4, 11, 8, { color: WHITE[e > 0 ? 0 : 3], foot: 0.8 }, { top: { color: BLUE } }); k.box(0, 0.5, -0.6, 2.8, 2.7, 6, { color: "#ffd84a" }); k.box(0, 0.5, 3, 2.7, 1.5, 1.5, { color: "#ffd84a" }); k.quad([-1.2, 2, 2.45], [1.2, 2, 2.45], [1.2, 3, 2.42], [-1.2, 3, 2.42], { color: "#24364a" }); for (const e of [-1, 1]) { k.ball(e * 0.95, 1.2, 3.75, 0.24, { color: "#ffffff" }, 1, 0); k.box(e * 1.1, 0, 2.6, 0.5, 0.9, 0.9, { color: "#22243a" }); } k.board(0, 4.6, 3.05, 5.4, 1.4, B.park, 0.2); }
 
-  yield; line(y); yield; far(y); if (!software) snores(y);
+  yield; line(y); yield; far(y); if (software) return; snores(y);
+
+  // Cypresses and olive trees wherever there is room on the hill.
+  const own = dice(97), built = taken(all.map(([a, b, q]) => [a, b, q * 0.8] as const)), free = (x: number, z: number, r: number) => shore(x, z) > 5 && !built.in(x, z, r) && y.free(x, z) > 3, floor = floorOf(XS, ZS, high);
+  for (let i = 0; i < 520; i++) {
+    if (!(i & 63)) yield; const s = own() * main.length, side = own() < 0.5 ? -1 : 1, q = by(s, side, 3 + own() ** 1.5 * 75); if (!free(q.x, q.z, 1.4)) continue; const h = floor(q.x, q.z), size = 0.8 + own() * 0.6; built.add(q.x, q.z, 1.2); k.put(q.x, h, q.z, own() * 6.3, size);
+    if (own() < 0.4) green.ball(k, 0, 3, 0, 0.95, { color: "#1f4f34", sun: "#4f8a3a" }, 3.4, 0, 0.45); else { k.pole(0, -0.3, 0, 0.22, 1.5, { color: "#6a5038" }, 4, 0.12); green.ball(k, 0, 2.1, 0, 1.4, { color: "#56744a", sun: "#aabc72" }, 0.75, 0, 0.5); if (own() < 0.3) green.ball(k, 0.9, 1.7, 0.4, 0.9, { color: "#62805a", sun: "#bcc884" }, 0.8, 0, 0.55); }
+  }
+  // Cats on little walls, where you slow down.
+  yield; for (const [s, side] of [[96, 1], [268, -1], [455, 1], [636, -1], [930, 1], [1622, 1], [1885, -1], [2080, -1]] as const) { const q = by(s, side, 1.1); if (y.blocks(q.x, q.z, q.y, main, 0.6)) continue; k.put(q.x, q.y, q.z, q.turn); k.soft = 0.2; k.box(0, -4, 0, 2.2, 5.35, 0.7, { color: "#fffaf2" }, { top: { color: "#f0dcbc" } }); k.soft = 0; kitten(k, q.x, q.y + 1.35, q.z, q.turn + own() * 0.8, ["#e8903a", "#3f4258", "#f4ead8", "#8a6a50"][Math.floor(own() * 4)]); }
+  yield* green.bake(y, 3.8, [70, 160]);
+  for (const [a, b, q] of all) built.add(a, b, q * 0.25);
+  yield* verge(y, { floor, ok: (x, h, z) => h > LOW + 0.8 && shore(x, z) > 5 && !built.in(x, z), grass: 4.5, flowers: 2.5, far: 70, size: 4.5, look: { color: "#8c8634", tip: "#f0d474" }, colors: ["#e8432f", "#ffd84a", "#fff8ec", "#9a5ad0", "#ff7ab8"] });
+  drift(y, ["#ff5cae", "#e83e8c", "#ff9ac8", "#fff0d8"], { many: 45, size: 0.11, fall: 0.6, along: 2 });
+  y.extra.push(gulls([[60, 16, 200], [48, 13, 20], [-200, 24, 110], [-300, 40, 122], [-420, 40, -180], [-150, 30, -120]]));
 }
 
 /** The church square: slabs of shade, water, and a bell that nobody dares to ring. */
-function plaza(y: Yard, high: (x: number, z: number) => number, keep: (x: number, z: number, r: number) => void): void {
+function plaza(y: Yard, high: (x: number, z: number) => number, keep: (x: number, z: number, r: number) => void, green: Leaves): void {
   const { kit: k, rnd } = y, white: Paint = { color: "#fffaf2" }, blue: Paint = { color: BLUE };
   { const x = -532, z = -372, h = high(x, z); keep(x, z, 11); k.put(x, h, z); k.round(0, -2, 0, [[8.4, 0], [8.4, 2.3], [8.1, 2.3]], 20, { color: "#efdcc0" }); k.round(0, 0.3, 0, [[6.4, 0], [6.4, 1], [5.8, 1], [5.8, 0.6]], 20, white); k.round(0, 0.9, 0, [[5.8, 0], [0, 0.02]], 20, { color: "#4fdccb", glow: 0.35 }); k.round(0, 0.6, 0, [[0.9, 0], [0.6, 2.4], [2.9, 3.1], [2.9, 3.4], [0.5, 3.4], [0.4, 5], [1.4, 5.4], [1.3, 5.6], [0, 5.7]], 12, white); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, p = (r: number, u: number): V3 => [Math.cos(a) * r, u, Math.sin(a) * r]; k.beam(p(2.8, 3.9), p(3.9, 3.5), 0.16, { color: "#c8fff6", glow: 0.5 }); k.beam(p(3.9, 3.5), p(4.5, 1), 0.2, { color: "#c8fff6", glow: 0.5 }); } sleeper(k, x + 7.3, h + 0.4, z + 0.4, 1.57, "#ff9ac2", 1.3); sleeper(k, x - 7.3, h + 0.4, z - 1, 1.57, LEMON, 1.3); }
-  { const x = -474, z = -362, h = high(x, z) - 0.2; keep(x, z, 17); k.put(x, h, z, Math.PI * 0.92, 1.25); // the front looks at the road that comes up
+  { const x = -474, z = -362, h = high(x, z) - 0.2; keep(x, z, 17); k.put(x, h, z, Math.PI * 0.92, 1.25); k.soft = 0.3; // the front looks at the road that comes up
     k.box(0, -4, 0, 20, 14, 11, white); for (const e of [-1, 1]) { k.box(e * 6.5, -4, 6.4, 5, 17, 5, white); k.round(e * 6.5, 13, 6.4, [[2.4, 0], [2.2, 1.3], [1.3, 2.3], [0, 2.7]], 10, blue); } k.round(0, 10, -0.6, [[5.4, 0], [5.4, 2.2]], 16, white); k.round(0, 12.2, -0.6, [[5.8, 0], [5.4, 2.4], [3.9, 4.5], [1.7, 5.7], [0, 6]], 16, blue); k.pole(0, 18.1, -0.6, 0.16, 1.4, { color: LEMON }, 5); k.ball(0, 19.7, -0.6, 0.5, { color: LEMON }, 1, 0);
     k.quad([-1.7, 0, 5.56], [1.7, 0, 5.56], [1.7, 4.2, 5.56], [-1.7, 4.2, 5.56], { color: DOOR }); k.round(0, 7, 5.6, [[0, -1.3], [1.3, 0], [0, 1.3]], 4, { color: "#19b9c4" });
+    if (!software) { arch(k, 0, 4.2, 5.56, 1.7, { color: DOOR }, 8); for (const a of [-6, -3.4, 3.4, 6]) { k.quad([a - 0.6, 3, 5.57], [a + 0.6, 3, 5.57], [a + 0.6, 5.6, 5.57], [a - 0.6, 5.6, 5.57], { color: BLUE }); arch(k, a, 5.6, 5.57, 0.6, { color: BLUE }); } }
     // The tower stands apart.
     k.box(-15, -4, 1, 6.4, 27, 6.4, white); for (const [w, h2, d, u] of [[7.2, 0.7, 7.2, 14], [7.2, 0.7, 7.2, 23]]) k.box(-15, u, 1, w, h2, d, { color: "#efdcc0" }); for (const a of [-2.5, 2.5]) for (const b of [-2.5, 2.5]) k.box(-15 + a, 23.7, 1 + b, 1.2, 6, 1.2, white); k.box(-15, 29.7, 1, 7, 1, 7, white); k.round(-15, 30.7, 1, [[3.4, 0], [3.1, 1.6], [2, 2.9], [0, 3.6]], 12, blue); k.ball(-15, 34.8, 1, 0.5, { color: LEMON }, 1, 0); k.round(-15, 25.2, 1, [[1.7, 0], [1.2, 0.7], [1, 2.2], [0, 2.8]], 10, { color: "#d8a03a" });
     for (const [px, pz, turn] of [[-15, 4.24, 0], [-15, -2.24, Math.PI]] as const) { const C = Math.cos(turn), f = (a: number, b: number): V3 => [px + a * C, b, pz]; k.quad(f(-2.2, 17), f(2.2, 17), f(2.2, 21.4), f(-2.2, 21.4), { color: "#1f3f7a" }); const e = 0.05 * C; k.quad([px - 0.18 * C, 19.1, pz + e], [px + 0.18 * C, 19.1, pz + e], [px + 0.18 * C, 21, pz + e], [px - 0.18 * C, 21, pz + e], { color: "#ffffff" }); k.quad([px - 0.1 * C, 19.1, pz + e], [px + 0.1 * C, 19.3, pz + e], [px + 1.1 * C, 20.3, pz + e], [px + 0.9 * C, 20.5, pz + e], { color: "#ffffff" }); } }
-  for (let i = 0; i < 16; i++) { const a = rnd() * 6.3, r = 13 + rnd() * 9, x = -530 + Math.cos(a) * r, z = -370 + Math.sin(a) * r; if (y.free(x, z) > 2) lemonTree(k, rnd, x, high(x, z), z, 1.1); }
+  k.soft = 0; for (let i = 0; i < 16; i++) { const a = rnd() * 6.3, r = 13 + rnd() * 9, x = -530 + Math.cos(a) * r, z = -370 + Math.sin(a) * r; if (y.free(x, z) > 2) lemonTree(k, rnd, green, x, high(x, z), z, 1.1); }
 }
 
 /** The houses whose roofs are the road: walls with shutters below both edges, and what stands between them. */
@@ -214,7 +272,8 @@ function roofs(y: Yard): void {
 /** The harbour front, on both sides of the main straight. */
 function quay(y: Yard, high: (x: number, z: number) => number): void {
   const { kit: k, rnd } = y; for (let z = -150; z < 292; z += 13) { k.put(15.6, 0, z); k.box(0.2, -8, 0, 4, 7.7, 13, { color: "#dcc6a0", foot: 0.7 }, { top: { color: "#f3e2c4" } }); k.box(1.9, -0.32, 0, 0.7, 0.3, 13, { color: "#fff8ec" }); k.round(1.2, -0.3, 3, [[0.26, 0], [0.2, 0.5], [0.36, 0.62], [0, 0.8]], 6, { color: "#24364a" }); }
-  const hulls = [BLUE, CLAY, LEMON, "#19b9c4", "#ffffff", "#e8435a", PINK]; for (let i = 0; i < 24; i++) { const z = 268 - i * 17.5 + rnd() * 3; if (z < -145) break; boat(k, 23 + rnd() * 3, LOW + 0.25, z, (i % 3 ? 0 : Math.PI) + (rnd() - 0.5) * 0.3, hulls[i % 7], 1.15 + rnd() * 0.35); } for (let i = 0; i < 9; i++) boat(k, 48 + rnd() * 50, LOW + 0.25, 240 - i * 48 + rnd() * 20, rnd() * 6, hulls[(i * 3) % 7], 1.3);
+  const hulls = [BLUE, CLAY, LEMON, "#19b9c4", "#ffffff", "#e8435a", PINK], moored = software ? k : new Kit(y.light, true); for (let i = 0; i < 24; i++) { const z = 268 - i * 17.5 + rnd() * 3; if (z < -145) break; boat(moored, 23 + rnd() * 3, LOW + 0.25, z, (i % 3 ? 0 : Math.PI) + (rnd() - 0.5) * 0.3, hulls[i % 7], 1.15 + rnd() * 0.35); } if (moored !== k) y.extra.push(rocking(moored));
+  for (let i = 0; i < 9; i++) boat(k, 48 + rnd() * 50, LOW + 0.25, 240 - i * 48 + rnd() * 20, rnd() * 6, hulls[(i * 3) % 7], 1.3);
   // Folded parasols and loungers in front of the houses. Whoever lies there has been there since the race before this one.
   for (let i = 0; i < 30; i++) { const s = 2098 + i * 9; if (Math.abs(((s - 2267 + 46) % 2267)) < 27 || Math.abs(s - 2267 - 40) < 22) continue; const w = y.at(s, -(y.wall(s, -1) + 4.2)), h = high(w.x, w.z); if (y.free(w.x, w.z) < 2.4) continue; k.put(w.x, h, w.z, w.turn); k.pole(0, 0, 0, 0.09, 3.4, { color: "#fff8ec" }, 5); k.round(0, 1.5, 0, [[0.1, 0], [0.42, 0.5], [0.24, 1.6], [0, 2]], 8, (_, j) => ({ color: j % 2 ? "#fff8ec" : [CLAY, BLUE, PINK][i % 3] })); k.box(2.6, 0.3, 0, 2.3, 0.2, 0.9, { color: "#fff8ec" }); for (const e of [-0.9, 0.9]) k.box(2.6 + e, 0, 0, 0.12, 0.3, 0.8, { color: "#c89a64" }); if (rnd() < 0.75) { const [a, b, c] = k.world(2.6, 0.45, 0); sleeper(k, a, b, c, w.turn, CLOTHES[i % 8]); } }
 }
@@ -271,10 +330,10 @@ function snores(y: Yard): void {
   y.moving.push((time) => { at.forEach(([x, h, z], i) => { const p = (time * 0.28 + i / 3 + (i % 5) * 0.07) % 1; o.position.set(x + Math.sin(p * 5 + i) * 0.7, h + p * 4.6, z + Math.cos(p * 4 + i) * 0.7); o.rotation.set(0, Math.atan2(eye.x - x, eye.z - z), Math.sin(time + i) * 0.25); o.scale.setScalar((0.35 + p * 1.1) * Math.min(1, (1 - p) * 5, p * 9 + 0.01)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; });
 }
 
-const LOOK = { from: [0.32, 0.86, -0.62] as [number, number, number], key: "#fff3d6", power: 3.6, sky: "#d4e8ff", ground: "#ffe6c4", fill: 1.8, haze: "#cfe9f7", hazeFrom: 220, hazeTo: 1250, top: "#1c74cf", mid: "#5db4ee", horizon: "#d2eefa", low: "#4aa8d8", clouds: 0.18 };
+const LOOK = { from: [0.32, 0.86, -0.62] as [number, number, number], key: "#fff3d6", power: 3.3, sky: "#c4deff", ground: "#f4d4a8", fill: 1.55, haze: "#cfe9f7", hazeFrom: 300, hazeTo: 1350, top: "#1c74cf", mid: "#5db4ee", horizon: "#d2eefa", low: "#4aa8d8", clouds: 0.18 };
 
 export const siesta: Site = {
   look: () => ({ mood: "day", light: { below: "none", look: LOOK }, air: 1, wet: 0, gate: { glow: 0.35, color: BLUE, lamp: "#fff3d6" }, fence: "#fff8ec", tyres: ["#fff8ec", BLUE], sea: { high: LOW },
-    road: { style: 0, road: "#7d7a86", kerb: [BLUE, "#fff8ec"], line: "#fffaf0", ground: { tarmac: "#d9b98c", grass: "#9fb05e", sand: "#ecd29c", snow: "#dfe8f5" }, wall: { tall: 0.9, color: "#fff4e0", cap: BLUE, back: "#f3e2c8", boards: 0.25 }, deck: { color: "#f3e2c8", leg: "#efdcc0", every: 40 }, sign: paper().cells.turn } }),
-  plan: (t) => { const high = shapeOf(t); return { ground: high, build: (y) => build(y, high) }; },
+    road: { style: 0, road: "#7d7a86", kerb: [BLUE, "#fff8ec"], line: "#fffaf0", ground: { tarmac: "#c99c68", grass: "#848c3a", sand: "#dcb674", snow: "#dfe8f5" }, wall: { tall: 0.9, color: "#fff4e0", cap: BLUE, back: "#f3e2c8", boards: 0.25 }, deck: { color: "#f3e2c8", leg: "#efdcc0", every: 40 }, sign: paper().cells.turn } }),
+  plan: (t) => { const high = remembered(shapeOf(t)); return { ground: high, build: (y) => build(y, high) }; },
 };
