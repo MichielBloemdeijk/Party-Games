@@ -357,7 +357,7 @@ export class LiftStage extends Stage {
     if (s.beat === CALL && p.tag === 1 && t) return ["", `Jump +${jumpPoints(L, this.load() - t.n)}`];
     return s.beat === UP || s.beat === DOWN || p.tag === 2 ? ["", ""] : [this.kick ? "Kick" : "Push", ""];
   }
-  override how(): [string, string] { return ["Push people, or a suitcase", "Jump off when the bell rings"]; }
+  override how(): [string, string] { return ["Push a rival or suitcase", "Tap after the bell to jump if too heavy"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : 1 - p.dashCd / this.k.content().lift.main.pause; }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override textAt(x: number, y: number): [number, number, number] { const t = this.lift(), s = this.k.state(); return [x, 2.3 + (t && (s.beat === UP || s.beat === DOWN) && Math.abs(x - t.x) < cab(t).hx && y - t.y < cab(t).hy ? t.z : 0), y]; }

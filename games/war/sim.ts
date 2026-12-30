@@ -8,6 +8,8 @@ import { Slot } from "../../core/shared/schema.ts";
 import { ShipTalk, type Harbour, type Told } from "../../core/shared/ship.ts";
 import { Courier, type Post } from "../../core/shared/news.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
+import { commandExpert } from "./admiral.ts";
+import { decideExpert } from "./expert.ts";
 import { botStyle, decide } from "./bots.ts";
 import { Campaign, type WarState } from "./campaign.ts";
 import { Finale, UNIT_IDS, armyOf, command, sizeOf, type Army, type FinaleState } from "./finale.ts";
@@ -692,7 +694,16 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       if (this.story.acts.length < act) this.story.acts.push(this.fought);
       if (this.fought >= this.story.crowns.length * STEP) this.story.crowns.push(f.state.crowns.map(r1));
       f.tick(dt); this.fought += dt;
-      for (let i = 0; i < f.state.sides; i++) if (this.idle(i)) { const n = f.state.moves.length; command(f, i, this.rng, dt, this.keen); if (f.state.moves.length > n) { const m = f.state.moves.at(-1)!; this.emit({ k: "send", side: i, from: m.from, to: m.to }); for (const id of this.war!.state.sides[i].people) if (this.isBot(id)) count(this.story, id, "sent"); } }
+      for (let i = 0; i < f.state.sides; i++) if (this.idle(i)) {
+        const n = f.state.moves.length;
+        if (this.expertSide(i)) commandExpert(f, i, this.rng, dt);
+        else command(f, i, this.rng, dt, this.keen);
+        if (f.state.moves.length > n) {
+          const m = f.state.moves.at(-1)!;
+          this.emit({ k: "send", side: i, from: m.from, to: m.to });
+          for (const id of this.war!.state.sides[i].people) if (this.isBot(id)) count(this.story, id, "sent");
+        }
+      }
     }
     this.shown -= dt;
     if (this.shown <= 0) this.show();
@@ -738,6 +749,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   // ---------------------------------------------------------------- bots
 
   private think(): void { this.war!.state.sides.forEach((_, i) => this.thinking.set(i, 1 + this.rng() * 6)); }
+  private expertSide(i: number): boolean {
+    return this.rules.expert && this.war!.state.sides[i].people.every((id) => this.free(id));
+  }
   private isBot = (id: string) => !!this.people[id]?.bot;
   private runBots(): void {
     const war = this.war!, s = war.state;
@@ -750,8 +764,13 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       this.thinking.delete(i);
       // A paused or restored turn may already include their purchases and orders.
       if (!s.sides[i]?.people.some((id) => this.isBot(id) && !(id in s.choices))) continue;
-      decide(war, i, botStyle(war, i), this.rng, this.isBot);
-      for (const id of s.sides[i].people) if (this.isBot(id)) this.emit({ k: "ready", id });
+      // Never spend a human partner's stockpile, even while they reconnect.
+      if (this.expertSide(i)) decideExpert(war, i, this.rng);
+      else decide(war, i, botStyle(war, i), this.rng, this.isBot);
+      for (const id of s.sides[i].people) {
+        if (this.isBot(id)) this.emit({ k: "ready", id });
+        else this.mine(id); // Their bot partner just picked a planet for the shared tactic.
+      }
       this.changed();
     }
     for (const o of [...this.offers]) {
@@ -782,7 +801,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const war = this.war, side = war?.sideOf(id) ?? -1;
     if (!war || side < 0) return;
     const { orders, goal, plan, foe, charm } = war.state.sides[side], secrets = war.sees(side) ? Object.fromEntries(war.state.planets.flatMap((p, i) => (p.hidden ? [[i, p.guest ?? ""]] : []))) : undefined;
-    this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders, goal, plan, foe, charm, secrets } satisfies Mine);
+    this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders, goal, plan, foe, charm, secrets, allInBlocked: war.allInBlocked(side) } satisfies Mine);
   }
 
   order(id: string, o: Order): boolean {

@@ -6,7 +6,7 @@ import { WHY } from "../../../core/shared/ship.ts";
 import { dangers, made, outlook, summary, takes, withOrders, type Outlook } from "./destinations.ts";
 import { fightWords } from "./aim.ts";
 import type { Campaign, Side } from "../campaign.ts";
-import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, sectorName, type Plan, type Title } from "../deck.ts";
+import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, sectorName, type Title } from "../deck.ts";
 import { hintsNow, padOn } from "../../../core/client/pad.ts";
 import { builds, cap, picks, tagged, tapWord } from "./commands.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
@@ -44,7 +44,7 @@ export interface Now { seen: Seen; front: Front | null; mine: Mine; me: string; 
 export interface Does { keys(): void; next(): void; home(): void; send(o: Order): void; select(i: number): void; findFleet(risk: Risk): void; share(n: number): void; whole(): void; menu(): void; help(): void; focus(side: number): void; /** Picks a fleet to send, or none with -1. */ pickFleet(i: number): void; /** To your ship, on top of the map. */ board(at?: string): void; winners(): void }
 /** What every part of the screen needs to know. */
 export interface Context extends Pick<Now, "seen" | "me" | "side" | "colors" | "selected"> {
-  war: Seen["war"]; c: Campaign; S: Side; name(side: number): string; /** Sides from most to fewest stars. */ order: number[]; /** Where your fleets go. */ orders: number[]; choosing: boolean; writerPlayed: boolean; /** What you do in this turn. */ plan: { planet: number; plan: Plan | ""; foe: number };
+  war: Seen["war"]; c: Campaign; S: Side; name(side: number): string; /** Sides from most to fewest stars. */ order: number[]; /** Where your fleets go. */ orders: number[]; choosing: boolean; writerPlayed: boolean; /** What you do in this turn. */ plan: Pick<Mine, "planet" | "plan" | "foe" | "allInBlocked">;
   does: Does; send(o: Order): void; open(p: PanelId): void; close(): void;
 }
 
@@ -141,7 +141,7 @@ export class WarHud {
     const turn = settled ? finishedTurn(seen) : war;
 
     /** What you do this turn, as a sentence. */
-    const going = (i: number) => `${c.state.planets[i].owner === side ? c.cradled(i) ? "You stay on" : "You defend" : c.state.planets[i].owner >= 0 ? "You attack" : "You go to"} ${planetName(i)}`;
+    const going = (i: number) => n.mine.plan === "dayoff" ? "Your day off" : `${c.state.planets[i].owner === side ? c.cradled(i) ? "You stay on" : "You defend" : c.state.planets[i].owner >= 0 ? "You attack" : "You go to"} ${planetName(i)}`;
     const danger_ = choosing && !front ? dangers(c, side) : new Map<number, number[]>(), at = (i: number) => (choosing ? c.state.sides[side].orders : S?.fleets ?? []).filter((to) => to === i).length;
 
     // ---- what is going on
@@ -199,7 +199,7 @@ export class WarHud {
     // ---- who is who
     const order = war.sides.map((_, i) => i).sort((x, y) => front ? Number(!!front.swept && y === front.winner) - Number(!!front.swept && x === front.winner) || front.crowns[y] - front.crowns[x] : war.sides[y].stars - war.sides[x].stars || c.owned(y).length - c.owned(x).length || x - y);
     const orders = S && choosing ? n.mine.orders : [], where = (at: number) => (at < 0 ? "home" : planetName(at));
-    const x: Context = { seen, me, side, colors: n.colors, selected: n.selected, war, c, S, name, order, orders, choosing, writerPlayed: !!writerPlayed, plan: { planet: n.mine.planet, plan: n.mine.plan, foe: n.mine.foe }, does: this.does, send: (o) => this.does.send(o), open: (p) => { this.panel = p; }, close: () => { this.panel = ""; } };
+    const x: Context = { seen, me, side, colors: n.colors, selected: n.selected, war, c, S, name, order, orders, choosing, writerPlayed: !!writerPlayed, plan: n.mine, does: this.does, send: (o) => this.does.send(o), open: (p) => { this.panel = p; }, close: () => { this.panel = ""; } };
     if (eco) preload();
     // A tenth of a crown must not replace the menu and scoreboard buttons under a finger.
     if (front && stage === "finale" && side >= 0) {
@@ -375,13 +375,13 @@ export class WarHud {
           out.push(el("div", { className: "powers" }, power, o.kind === "unknown" ? force("Defence", "?", "Nobody knows", "#7d8bc4") : o.kind === "free" ? force("Defence", "0", "Nobody lives here", "#7d8bc4") : force(taken ? el("span", {}, "Defence", el("i", {}, ` of ${foe}`)) : "Defence", String(o.defence.n), made(o.defence) || "Nothing", taken ? n.colors[p.owner] : "#ff9d5c")),
             say("You also get 1 Power for everybody you beat.", ...(o.kind === "unknown" ? [] : [el("b", { className: "goal" }, icon("target"), takes(o))]), ...(taken && !war.sides[p.owner].away ? [el("small", {}, `Harder if ${foe} ${many(p.owner) ? "are" : "is"} there and ${many(p.owner) ? "do" : "does"} better.`)] : [])));
         }
-        if (n.mine.plan === "dayoff") out.push(say(el("b", {}, "Day Off."), " You count as not being here. Only your guards do."));
+        if (n.mine.plan === "dayoff") out.push(say(el("b", {}, "Day Off."), eco ? " Only your guards defend." : " You sit out each fight."));
       } else if ((choosing && !can) || p.dark) out.push(say(p.dark ? "Closed this turn, because everybody just fought here." : c.cradled(i) ? "Safe in the first chapter." : taken && war.sides[p.owner].safe ? `${verb(p.owner, "is", "are")} away, so nobody can attack this.` : p.shield ? "Defended last turn, so nobody can attack it now." : "Too far away. You can go to planets next to yours."));
       if (taken && side >= 0 && c.allied(side, p.owner)) out.push(el("p", { className: "bad" }, `You promised not to attack ${foe}. Breaking that costs ${R.star.traitor} stars.`));
       if (taken && side >= 0 && c.partners(side).includes(p.owner)) out.push(el("p", { className: "bad" }, `An attack ends your trade route with ${foe}.`));
 
       // ---- what to do about it: one yellow button, and after that only small things
-      if (can && !here) out.push(b([icon(own ? "shield" : taken ? "swords" : "target"), `${own ? (safe ? "Stay here" : "Stay and defend") : taken && !peace ? "Attack" : "Go here"}${n.mine.planet >= 0 ? " instead" : ""}`, ...big()], () => {
+      if (can && !here) out.push(b([icon(n.mine.plan === "dayoff" ? "target" : own ? "shield" : taken ? "swords" : "target"), `${n.mine.plan === "dayoff" ? "Pick this planet" : own ? (safe ? "Stay here" : "Stay and defend") : taken && !peace ? "Attack" : "Go here"}${n.mine.planet >= 0 ? " instead" : ""}`, ...big()], () => {
         const from = n.mine.planet;
         this.does.send({ k: "choose", planet: i }); tone("choose"); this.next = !eco;
         // The fleets that went along before come along now too.
@@ -465,7 +465,7 @@ export class WarHud {
       if (mineDone) return [b([icon("check"), el("b", {}, waiting.length ? "Turn ended" : "Everybody is ready"), el("small", {}, waiting.length ? `Waiting for ${waiting.length === 1 ? of(waiting[0]) : `${waiting.length} people`}${picks(". Tap to change")}` : "Here we go")], () => this.does.send({ k: "go" }), "step done"), ...(picked ? [b([icon("ship"), "Walk around in your ship"], () => this.does.board(), "skip")] : [])];
       return [...hints.map((h) => tip(b([icon(h.icon), el("span", {}, h.text)], h.go, "also"), h.text)),
         chosen && ask ? b([icon("target"), el("b", {}, "Pick a tactic"), el("small", {}, "Win something extra"), ...(taken ? [] : big())], () => { this.open("plan"); tone("card", 0.4); }, `step${quiet ? " quiet" : " must"}`)
-        : chosen ? b([icon("check"), el("b", {}, "End turn"), el("small", {}, `${sum!.does}${n.mine.plan ? ` ${PLANS[n.mine.plan].name}${n.mine.foe >= 0 ? ` against ${name(n.mine.foe)}` : ""}.` : ""}`, ...(sum!.warns ? [el("i", { className: "warns" }, icon("shield"), sum!.warns)] : [])), ...(taken ? [] : big())], () => this.does.send({ k: "go" }), `step${quiet ? " quiet" : ""}`)
+        : chosen ? b([icon("check"), el("b", {}, "End turn"), el("small", {}, `${sum!.does}${n.mine.plan && n.mine.plan !== "dayoff" ? ` ${PLANS[n.mine.plan].name}${n.mine.foe >= 0 ? ` against ${name(n.mine.foe)}` : ""}.` : ""}`, ...(sum!.warns ? [el("i", { className: "warns" }, icon("shield"), sum!.warns)] : [])), ...(taken ? [] : big())], () => this.does.send({ k: "go" }), `step${quiet ? " quiet" : ""}`)
           : b([icon("target"), el("b", {}, "Choose a planet"), el("small", {}, "See where you can go"), ...(taken ? [] : big())], () => { this.open("destinations"); tone("card", 0.4); }, `step${quiet ? " quiet" : " must"}`)];
     });
 
@@ -477,7 +477,7 @@ export class WarHud {
     const box = this.parts.panel.box;
     if (w !== this.opened) { this.opened = w; box.className = w ? `window-${w}` : ""; box.scrollTop = 0; document.body.classList.toggle("asking", !!w); }
     // Typing a name does not build the window again, because then the field would lose the cursor.
-    this.part("panel", [w, w === "law" ? m.card : m, !w ? "" : w === "destinations" ? [n.mine, seen.here, n.selected, war.planets, war.sides, war.mood, war.comet] : w === "law" ? war.cards : w === "twist" ? war.offer : w === "goal" ? "" : w === "event" ? [S?.event, S?.outcome, S?.goods] : w === "vote" ? war.sides.map((s) => s.vote) : w === "leader" ? [S?.leaders, war.sides.map((s) => s.leader)] : w === "plan" ? [n.mine.planet, n.mine.plan, n.mine.foe, S?.goods.energy, war.sides.map((s) => s.away)] : [S?.goods, S?.ideas, S?.cards, S?.crew, S?.wish, orders, war.pacts, war.routes, war.titles, seen.offers, war.planets.map((q) => [q.owner, q.wonder, q.great]), war.sides.map((s) => [s.stars, s.wish, s.leader, s.ideas.length])]], () => (w ? WINDOWS[w](x, m) : []));
+    this.part("panel", [w, w === "law" ? m.card : m, !w ? "" : w === "destinations" ? [n.mine, seen.here, n.selected, war.planets, war.sides, war.mood, war.comet] : w === "law" ? war.cards : w === "twist" ? war.offer : w === "goal" ? "" : w === "event" ? [S?.event, S?.outcome, S?.goods, S?.fleets.length, war.rules.maxFleets, S && c.store(side)] : w === "vote" ? war.sides.map((s) => s.vote) : w === "leader" ? [S?.leaders, war.sides.map((s) => s.leader)] : w === "plan" ? [n.mine.planet, n.mine.plan, n.mine.foe, n.mine.allInBlocked, S?.goods.energy, war.sides.map((s) => s.away)] : [war.rules.star.masterpiece, S?.goods, S?.ideas, S?.cards, S?.crew, S?.wish, orders, war.pacts, war.routes, war.titles, seen.offers, war.planets.map((q) => [q.owner, q.wonder, q.great]), war.sides.map((s) => [s.stars, s.wish, s.leader, s.ideas.length])]], () => (w ? WINDOWS[w](x, m) : []));
 
     // ---- one sound for the best or worst that the last turn brought
     const news = `${stage}${now}`;

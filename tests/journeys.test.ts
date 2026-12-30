@@ -510,6 +510,10 @@ inOrder("a sideways guest can see everyone, and the ready and host controls", as
     // No bots, and no room for one more.
     expect(await page.locator("#menu .side .count").textContent()).toBe("12 players");
     expect(await page.locator("#menu .crew .more").count()).toBe(0);
+    // How good the bots are stands with the players, for everybody to see.
+    const level = page.locator("#menu .side").getByRole("combobox", { name: "Bots" });
+    expect(await level.inputValue()).toBe("");
+    for (const value of ["on", ""]) { await level.selectOption(value); await page.waitForTimeout(500); expect(await level.inputValue()).toBe(value); }
     expect(errors).toEqual([]);
   } finally {
     await phone.close();

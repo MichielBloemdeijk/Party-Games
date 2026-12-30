@@ -14,6 +14,7 @@ import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
 import { home as toMenu } from "../../../core/client/curtain.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { onOff, pick } from "../../../core/client/options.ts";
+import { choice } from "../../../core/client/lobby.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { pointed } from "../../../core/client/frame.ts";
@@ -341,13 +342,18 @@ const timer = onOff("Turn timer", () => content!.world.main.turnTimer, (value) =
   const { turnTimer, choose, think } = content!.world.main;
   return turnTimer ? `Up to ${choose + (content!.modes[state.mode]?.economy ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.` : "Play starts when everyone picks a planet and taps End turn.";
 } });
+const setExpert = (value: boolean) => session?.console.edit({ op: "set", group: "world", id: "main", key: "expert", value });
+const expert = onOff("Expert bots", () => content!.world.main.expert, setExpert, { note: () => (battle ? "Bots plan attacks and defend their planets. The same ships and rules for everyone."
+  : "Bots plan purchases, guard planets and fight smarter in the Last Battle. Minigames keep their own difficulty.") });
+/** How good the bots are, on the card of the players, like in every game. During a match it is with the other rules. */
+const bots = el("div"), beside = el("div", { className: "war-side" }, bots, partners);
 const gamesWindow = session && !battle ? new GamesWindow((key, value) => session.console.edit({ op: "set", group: "world", id: "main", key, value }), (changes, own) => {
   for (const [key, value] of Object.entries(changes)) session.console.edit({ op: "set", group: "modes", id: "own", key, value });
   if (!own) { played = "own"; session.console.match({ mode: "own" }); }
 }) : null;
 /** The war that was chosen last. Whoever picks their own one gets the window to set it up. */
 let played = "";
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", minutes: battle ? undefined : (m: Content["modes"][string]) => minutesOf(m, content!.world.main.bigGames), help: () => help?.toggle(true), personal: battle ? [] : personal, shared: battle ? [] : [timer, { root: el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint), update: (may) => { gamesWindow!.button.disabled = !may; } }], other: battle ? undefined : { label: "Set up the war", sign: "flag", act: () => gamesWindow!.open(), shown: () => state.phase === "lobby" && !!state.players.get(me)?.host }, beside: partners, pickerLabels: { place: "Teams" }, resume: { name: "war", act: () => send({ k: "revive" }) }, watch: () => (battle ? "/war?table=battle&watch" : "/war?watch"), map: levelMap as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", minutes: battle ? undefined : (m: Content["modes"][string]) => minutesOf(m, content!.world.main.bigGames), help: () => help?.toggle(true), personal: battle ? [] : personal, shared: [{ root: expert.root, update: (may: boolean) => { expert.root.hidden = state.phase === "lobby"; expert.update(may); } }, ...(battle ? [] : [timer, { root: el("div", { className: "pick-games" }, gamesWindow!.button, gamesWindow!.hint), update: (may: boolean) => { gamesWindow!.button.disabled = !may; } }])], other: battle ? undefined : { label: "Set up the war", sign: "flag", act: () => gamesWindow!.open(), shown: () => state.phase === "lobby" && !!state.players.get(me)?.host }, beside, pickerLabels: { place: "Teams" }, resume: { name: "war", act: () => send({ k: "revive" }) }, watch: () => (battle ? "/war?table=battle&watch" : "/war?watch"), map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -476,16 +482,18 @@ function explain(eco: boolean, pairs: boolean, tech = eco, leaders = eco): HelpP
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const { without, bigGames } = c.world.main, mode = c.modes[state.mode], turns = Number(mode?.turns ?? 6), tech = eco && !!mode?.tech, leaders = eco && !!mode?.leaders;
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, without, bigGames, mode]);
+  const { expert: hard, without, bigGames } = c.world.main, mode = c.modes[state.mode], turns = Number(mode?.turns ?? 6), tech = eco && !!mode?.tech, leaders = eco && !!mode?.leaders;
+  const masterpiece = seen?.war.rules.star.masterpiece;
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.openAdmin, hard, without, bigGames, mode, masterpiece]);
   if (key === menuKey) return;
   menuKey = key;
+  bots.replaceChildren(...(lobby ? [choice("Bots", [["", "Normal"], ["on", "Expert"]], hard ? "on" : "", self.host || state.openAdmin, (id) => setExpert(!!id))] : []));
   if (!battle) {
     if (mode) gamesWindow?.update({ without, bigGames, turns }, { setup: mode, id: state.mode, name: mode.name, lobby });
     if (lobby && self.host && played && played !== state.mode && state.mode === "own") gamesWindow?.open();
     played = state.mode;
   }
-  help?.set(explain(eco, pairs, tech, leaders).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
+  help?.set(explain(eco, pairs, tech, leaders).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco, masterpiece);
   partners.replaceChildren(...(pairs && lobby ? [el("b", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: "candy small" + (self.partner === id ? " on" : ""), onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note2" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
 }
 
@@ -498,7 +506,7 @@ let took = 0;
 function guideThem(): void {
   const s = side(), going = front?.moves.some((m) => m.side === s);
   if (!lesson) {
-    const tip = stage === "finale" && front && !watch && !omen.on && !flight.helm.on && !document.querySelector("dialog[open]") && !menu?.visible && rulesBox?.hidden !== false ? firstOrders(front, s, sent, selected) : null;
+    const tip = stage === "finale" && front && !watch && !omen.on && !flight.helm.on && !document.querySelector("dialog[open]") && !menu?.visible && rulesBox?.hidden !== false ? firstOrders(front, s, sent, selected, lastLaunch) : null;
     if (!tip) return coach.show("", null);
     const picked = selected === tip.from, i = mapIndex(picked ? tip.to : tip.from), at = view.screen(i), tap = tapWord();
     return coach.show(picked ? tip.text : `${tap} your ${front!.nodes[tip.from].home ? "ship" : "planet"}`, { x: at.x, y: at.y, r: view.sizeOf(i) }, picked ? view.screen(mapIndex(tip.from)) : undefined);
@@ -537,8 +545,8 @@ function drawLabels(dt: number): void {
     }
     // From far a planet says what you play there and how many fleets it has. The rest is for the one you point at, and for close by.
     const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), here = fleets(i), own = p.owner >= 0 ? all[p.owner] : "", asked = selected === i || hover === i, more = asked || !away, named = !tight || open || asked || chosen || busy;
-      const guest = !w.rules.economy || p.owner >= 0 ? "" : p.hidden ? "eye" : p.guest === "natives" ? "heart" : p.guest ? "shield" : "", comet = w.comet === i && stage === "choose", risk = !!exposed?.has(i), bare = risk && !chosen && !here.some(([k]) => k === s), fight = fought.find((x) => x.planet === i), told = fight ? fightWords(fight, s, who).sum : "", along = chosen && p.owner !== s ? here.find(([k]) => k === s)?.[1] ?? 0 : 0, to = p.owner === s ? "you stay here" : `you go here${along ? ` with ${along}` : ""}`;
-    add(i, { id: `p${i}`, key: JSON.stringify([big || p.game, go, p.dark, chosen, own, here, more, named, guest, comet, p.find, risk, bare, told]), keep: chosen, cls: `${near && !open && p.owner !== s && !asked ? "far" : ""}${open ? " open" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}${asked ? " asked" : ""}`, rank: (busy ? 50 : 0) + (chosen ? 200 : 0) + (told ? 15 : 0) + (asked ? 70 : 0) + (open ? 20 : 0) + (p.owner === s ? 12 : 0) + go, build: () => {
+      const guest = !w.rules.economy || p.owner >= 0 ? "" : p.hidden ? "eye" : p.guest === "natives" ? "heart" : p.guest ? "shield" : "", comet = w.comet === i && stage === "choose", risk = !!exposed?.has(i), bare = risk && !chosen && !here.some(([k]) => k === s), fight = fought.find((x) => x.planet === i), told = fight ? fightWords(fight, s, who).sum : "", along = chosen && p.owner !== s ? here.find(([k]) => k === s)?.[1] ?? 0 : 0, to = chosen && mine.plan === "dayoff" ? "day off" : p.owner === s ? "you stay here" : `you go here${along ? ` with ${along}` : ""}`;
+    add(i, { id: `p${i}`, key: JSON.stringify([big || p.game, go, p.dark, chosen, chosen && to, own, here, more, named, guest, comet, p.find, risk, bare, told]), keep: chosen, cls: `${near && !open && p.owner !== s && !asked ? "far" : ""}${open ? " open" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}${asked ? " asked" : ""}`, rank: (busy ? 50 : 0) + (chosen ? 200 : 0) + (told ? 15 : 0) + (asked ? 70 : 0) + (open ? 20 : 0) + (p.owner === s ? 12 : 0) + go, build: () => {
       const name = el("b", { className: own ? "own" : "" }, planetName(i)); if (own) name.style.setProperty("--own", own);
       return [...(p.dark ? [] : [gameIcon(big || p.game)]), ...(named ? [name] : []), ...(more && w.rules.economy ? [el("span", { className: "res" }, icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : []))] : []), ...(guest && (more || open || guest !== "eye") ? [icon(guest)] : []), ...(comet ? [icon("comet")] : []), ...ships(along ? here.filter(([k]) => k !== s) : here, -1, p.owner), ...(risk ? [icon("swords")] : []), ...(p.dark && named ? [el("em", {}, "closed")] : []), ...(chosen ? [el("em", { className: "going" }, to)] : bare && named && (asked || !told) ? [el("em", { className: "risky" }, asked || !tight ? "Can be attacked" : "No guards")] : []), ...(told ? [el("em", { className: "told" }, told)] : []), ...(go && stage !== "result" ? [el("em", {}, `${go} ${go === 1 ? "goes" : "go"} here`)] : [])];
     } });
@@ -800,7 +808,7 @@ function frame(now: number): void {
     shortVisit.hidden = breather();
     if (!shortVisit.hidden) {
       const { warn, bell: ring } = content!.world.main, left = ticks(), open = mine.planet < 0, time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-      setText(waitingFor, stage === "choose" ? (open ? (left >= 0 && left <= warn ? `Back to the map in ${Math.max(0, left - ring)}` : "Where to this turn?") : `You go to ${planetName(mine.planet)}`) : stage === "result" ? "The game is over" : stage === "twist" ? "Somebody picks a new rule" : gameName(seen.round?.game ?? ""));
+      setText(waitingFor, stage === "choose" ? (open ? (left >= 0 && left <= warn ? `Back to the map in ${Math.max(0, left - ring)}` : "Where to this turn?") : mine.plan === "dayoff" ? "Your day off" : `You go to ${planetName(mine.planet)}`) : stage === "result" ? "The game is over" : stage === "twist" ? "Somebody picks a new rule" : gameName(seen.round?.game ?? ""));
       setText(returnWhen, stage !== "choose" ? (stage === "play" ? "You play the next one" : "See it on the map")
         : open ? (left < 0 ? "Pick a planet on the map" : left > warn ? `Pick a planet · ${time}` : "You still have to pick a planet")
           : left < 0 ? "Your ship is open until the bell" : left > ring ? `The game begins in ${time} at the latest` : `The game begins in ${left}`);

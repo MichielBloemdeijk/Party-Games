@@ -9,7 +9,7 @@ beforeAll(async () => { if (browser) ({ url } = site = await openSite(["breach",
 afterAll(async () => { await browser?.close(); await site?.close(); });
 
 const seen = (page: Page, game: string) => page.evaluate((g) => { const w = (window as any)[g], s = w?.state; return s?.players?.size ? { split: s.split, mode: s.mode, level: s.level, random: s.random, turn: s.turn, plan: s.plan, phase: s.phase, teams: Object.fromEntries([...s.players.values()].filter((p: any) => !p.bot).map((p: any) => [p.name, p.team])) } : null; }, game);
-const teamsOf = (page: Page) => page.locator("#menu .side .choice", { hasText: "Teams" });
+const teamsOf = (page: Page) => page.locator("#menu .side .pick-one", { hasText: "Teams" });
 async function two(game: string) {
   const people = await Promise.all(["ann", "bob"].map(async (name) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });

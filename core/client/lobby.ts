@@ -40,7 +40,7 @@ export function crewBar(seats: Seat[], o: { teams: number; mine: number; may: bo
 /** One of a few, for on a card: buttons where there is room, and a list that folds out on a phone unless it is `open`. Whoever may not choose reads what it is. */
 export function choice(name: string, all: [id: string, name: string][], on: string, may: boolean, act: (id: string) => void, open = false): HTMLElement {
   const now = all.find(([id]) => id === on)?.[1] ?? "";
-  if (!may || all.length < 2) return el("div", { className: "choice fixed" }, el("b", {}, name), el("span", {}, now));
+  if (!may || all.length < 2) return el("div", { className: "pick-one fixed" }, el("b", {}, name), el("span", {}, now));
   const list = el("select", { ariaLabel: name, onchange: () => { menuSounds.press(); act(list.value); } }, ...all.map(([id, n]) => el("option", { value: id, selected: id === on }, n)));
-  return el("div", { className: "choice" + (open ? " open" : "") + (all.length > 5 ? " many" : ""), role: "group", ariaLabel: name }, el("b", {}, name), el("div", { className: "seg" }, ...all.map(([id, n]) => el("button", { className: "candy small" + (id === on ? " on" : ""), ariaPressed: String(id === on), onclick: press(() => { if (id !== on) act(id); }) }, n))), ...(open ? [] : [list]));
+  return el("div", { className: "pick-one" + (open ? " open" : "") + (all.length > 5 ? " many" : ""), role: "group", ariaLabel: name }, el("b", {}, name), el("div", { className: "seg" }, ...all.map(([id, n]) => el("button", { className: "candy small" + (id === on ? " on" : ""), ariaPressed: String(id === on), onclick: press(() => { if (id !== on) act(id); }) }, n))), ...(open ? [] : [list]));
 }

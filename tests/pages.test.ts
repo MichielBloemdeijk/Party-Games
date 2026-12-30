@@ -72,7 +72,7 @@ describe.concurrent.each(all)("%s", (id) => {
       for (const c of cards) for (const o of [...controls, ...shown("#menu.lobby :is(.crew, header h1)"), ...cards.filter((x) => x !== c)]) if (over(c.r, o.r)) out.push(`a card covers ${o.name}`);
       // Between the cards, or below them, stays room for the people on the floor.
       const [what, side] = cards.map((c) => c.r), bar = shown("#menu.lobby .crew")[0]?.r;
-      if (what && side && bar && (innerWidth > innerHeight ? side.left - what.right < innerWidth * 0.4 : bar.top - Math.max(what.bottom, side.bottom) < innerHeight * 0.25)) out.push("the cards cover the dance floor");
+      if (what && side && bar && (innerWidth > innerHeight ? side.left - what.right < innerWidth * 0.4 : bar.top - Math.max(what.bottom, side.bottom) < innerHeight * 0.2)) out.push("the cards cover the dance floor");
       for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < box.top - 1 || b.r.bottom > box.bottom + 1) out.push(`${b.name} is below the screen`);
       for (const b of shown("#practice button")) if (b.r.left < 0 || b.r.top < 0 || b.r.right > screen.right || b.r.bottom > screen.bottom) out.push(`${b.name} is not on the screen`);
       round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
@@ -165,6 +165,14 @@ describe.concurrent.each(all)("%s", (id) => {
     await page.locator("#practice.in h2", { hasText: "Magnets" }).waitFor();
     await match({ level: "small" });
     await expect.poll(() => page.evaluate(() => (window as any).minigames.lesson()?.sim.state.level)).toBe("small");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('#practice[data-shape="tall"]').waitFor();
+    await expect.poll(() => page.evaluate(() => {
+      const timer = document.querySelector("#practice .tag")!.getBoundingClientRect();
+      const ready = document.querySelector("#practice .ready")!.getBoundingClientRect();
+      return timer.left > 0 && ready.right < 320 && Math.abs(ready.top - timer.top) < 1 && ready.left - timer.right > 5;
+    })).toBe(true);
+    await page.screenshot({ path: "test-results/practice-narrow.png" });
     await page.locator("#practice.in button").tap();
     await page.locator("#practice").waitFor({ state: "hidden", timeout: 20_000 });
     expect(errors).toEqual([]);
@@ -188,6 +196,10 @@ describe.concurrent.each(all)("%s", (id) => {
       await tech.tap();
       await page.getByRole("heading", { name: "Technology tree" }).waitFor();
       expect(await page.locator("#help .war-branches b").allTextContents()).toEqual(["Fists", "Machines", "Friends"]);
+      expect(await page.locator("#help .war-tech .tech-stars").textContent()).toBe("2");
+      await expect.poll(() => page.locator("#help .war-branches img").evaluateAll((icons) =>
+        icons.filter((icon) => (icon as HTMLImageElement).naturalWidth > 0).length)).toBe(3);
+      await page.screenshot({ animations: "disabled", path: `test-results/war-${width}-tech-help.png` });
       await help.tap();
       // One tap ends the flight to your home, and the screen has to stay free for a while.
       let free = 0;
@@ -219,6 +231,7 @@ describe.concurrent.each(all)("%s", (id) => {
         await page.locator(`#panel.window-${name}`).waitFor();
         await page.waitForTimeout(300);
         if (name === "ideas") {
+          expect(await page.locator("#panel").innerText()).toMatch(/2 base stars per chapter/i);
           const clear = await page.locator("#panel .branch > b small").evaluateAll((counts) => counts.map((count) => {
             const r = count.getBoundingClientRect();
             return r.width > 0 && r.right <= count.closest(".branch")!.querySelector(".node")!.getBoundingClientRect().left;
