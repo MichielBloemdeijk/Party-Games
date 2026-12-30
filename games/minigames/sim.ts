@@ -353,19 +353,30 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   }
 
   /** Puts everybody in order. From people with the same score the first to have it is in front, and otherwise they share the place, also the first one: nobody likes to lose to a coin. */
-  private finish(): void {
-    const all = this.standing.map((o) => ({ ...o, first: o.p.score ? -this.scoreAt(o.id) : 0, luck: this.meta.get(o.id)!.luck }));
+  private orderNow() {
+    const all = this.standing.map((o) => ({ ...o, first: o.p.score ? -this.scoreAt(o.id) : 0, luck: this.meta.get(o.id)!.luck, place: 0, earlier: false }));
     all.sort((x, y) => compare(y.rank, x.rank) || y.first - x.first || y.luck - x.luck);
-    const even = (i: number) => compare(all[i].rank, all[i - 1].rank) === 0, same = (i: number) => i > 0 && even(i) && all[i].first === all[i - 1].first;
     all.forEach((o, i) => {
-      o.p.place = same(i) ? all[i - 1].p.place : i + 1;
+      const previous = all[i - 1], even = !!previous && compare(o.rank, previous.rank) === 0;
+      o.place = even && o.first === previous.first ? previous.place : i + 1;
+      if (even && o.first !== previous.first) previous.earlier = true;
+    });
+    return all;
+  }
+  override liveRanks() {
+    return this.orderNow().map(({ id, place, p }) => ({ id, place, team: 0, score: p.score, falls: p.falls }));
+  }
+  private finish(): void {
+    const all = this.orderNow();
+    all.forEach((o) => {
+      o.p.place = o.place;
       // People see the same score, so say what decided.
-      if (i && even(i) && !same(i)) this.do("tie", all[i - 1].id, 0, 0, 0, 1);
+      if (o.earlier) this.do("tie", o.id, 0, 0, 0, 1);
     });
     for (const o of all) if (this.nothing(o.id)) this.do("none", o.id, 0, 0);
     // The core counts by `kos`, so the points of the result go up by at least one per place.
     let kos = -1;
-    for (let i = all.length - 1; i >= 0; i--) all[i].p.kos = kos = i < all.length - 1 && same(i + 1) ? kos : Math.max(kos + 1, Math.min(60000, Math.round(all[i].p.score)));
+    for (let i = all.length - 1; i >= 0; i--) all[i].p.kos = kos = all[i + 1]?.place === all[i].place ? kos : Math.max(kos + 1, Math.min(60000, Math.round(all[i].p.score)));
     if (!this.individualWins) { this.winner = all[0]?.id ?? ""; return; }
     // The core credits one winner and immediately reports the result. Credit the others first.
     const best = all.filter(({ p }) => p.place === 1).sort((a, b) => b.p.wins - a.p.wins);

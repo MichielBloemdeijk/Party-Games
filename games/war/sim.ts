@@ -2,7 +2,7 @@ import { NUM_COLORS } from "../../core/shared/config.ts";
 import type { Call, TVCue } from "../../core/shared/game.ts";
 import { Match, PRACTICE, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
-import { duelOf } from "../../core/shared/round.ts";
+import { duelOf, goalOrder } from "../../core/shared/round.ts";
 import type { Goal, RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { ShipTalk, type Harbour, type Told } from "../../core/shared/ship.ts";
@@ -571,7 +571,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const theirs = strong && help(strong, i) > Math.max(0, own) ? `. ${named(strong)} had ${signed(help(strong, i))} ${what(strong)}` : own < 0 && own > -n ? `. You had ${signed(own)} ${what(id)}` : "";
       const rest = { ...(even.length ? { even } : {}), ...(rivals.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
       if (home === mine) {
-        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Stop ${list(foes.map(named))}${strong && help(strong, i) > 0 ? ` (${signed(help(strong, i))})` : ""}. Your Defence is ${wall(i)} or more.${also}`, holds: true, top: limit(i), won: `${Planet} stays yours!${ours || (wall(i) ? ` Defence ${wall(i)} held` : "")}`, lost: `You lose ${planet}${theirs}` }
+        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Stop ${list(foes.map(named))}${strong && help(strong, i) > 0 ? ` (${signed(help(strong, i))})` : ""}. Your Defence is ${wall(i)} or more.${also}`, holds: true, top: limit(i), won: `${Planet} stays yours!${ours || (wall(i) ? " Defence {strength} held" : "")}`, lost: `You lose ${planet}${theirs}` }
           : { ...rest, title: `${Planet} is safe`, about: also ? also.trim() : rich ? "Nobody attacks it. A better place gives you more" : `Nobody attacks it. ${first}`, won: `${Planet} stays yours` };
         continue;
       }
@@ -599,7 +599,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.invited = this.front ? this.around : this.crowd.filter((id) => id in s.choices);
     const bots = Object.keys(this.people).filter((id) => this.people[id].bot && !away.has(id));
     for (const id of [...this.invited, ...bots]) this.seats.set(id, id);
-    this.trip.ask(this.invited.map(look), bots.map(look));
+    this.trip.ask(this.invited.map(look), bots.map(look), this.front ? undefined : { individual: "War" });
   }
   onRound(r: RoundReport): void {
     if (!this.trip.hear(r, (id) => this.seats.has(id), () => this.players)) return;
@@ -610,7 +610,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private settle(): void {
     const war = this.war!, s = war.state, { dice } = this.trip, order = this.trip.places!, game = this.trip.now?.game ?? "", id = this.trip.now?.id ?? "";
     // The goals refer to the people in the round. Only the result belongs to their successors.
-    const level = [...new Set(Object.entries(this.trip.now?.stake?.goals ?? {}).flatMap(([id, g]) => (duelOf(g, id, order).level ? [s.choices[this.seats.get(id)!]] : [])))];
+    const judged = goalOrder(this.trip.now?.stake, order);
+    const level = [...new Set(Object.entries(this.trip.now?.stake?.goals ?? {}).flatMap(([id, g]) => (duelOf(g, id, judged).level ? [s.choices[this.seats.get(id)!]] : [])))];
     const places = order.map((p) => ({ ...p, id: this.seats.get(p.id)! }));
     this.seats.clear();
     this.trip.clear();
@@ -879,6 +880,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
 
   private publish(): void {
+    const seats = [...this.seats].filter(([id, next]) => id !== next);
     const campaign = this.war!, { choices, ...war } = campaign.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
     const planets = war.planets.map((p) => {
       const laws = campaign.activeLaws(p);
@@ -887,7 +889,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     });
     this.state.war = JSON.stringify({
       stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: open ? s.orders : [], ...(open ? {} : { plan: "" as const, foe: -1, charm: -1 }) })), planets }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: this.state.phase === "countdown" ? [...this.state.players].filter(([, p]) => p.inGame && !p.bot && p.ready).map(([id]) => id) : [...this.go],
-      choices: open ? choices : {}, flights: open && this.stage !== "finale" ? this.war!.flights() : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
+      choices: open ? choices : {}, flights: open && this.stage !== "finale" ? this.war!.flights() : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined, ...(seats.length && { seats: Object.fromEntries(seats) }) }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
     } satisfies Seen);
   }
 }

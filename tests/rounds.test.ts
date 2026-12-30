@@ -44,7 +44,43 @@ test("a chosen team round keeps the requested map, clock and partners regardless
   const s = room.state;
   expect([s.mode, s.level, room.sim.mode.timeLimit]).toEqual(["flags", "crossing", 90]);
   expect([...people, ...bots].map((p) => s.players.get(p.id).team)).toEqual([2, 1, 2, 1]);
+  expect(s.roundRanks).toBeUndefined();
   await room.disconnect();
+});
+
+test("a personal goal gets the room's live order and then the places sent back to the caller", async () => {
+  const { room } = await start(order({ id: "target", game: "minigames", mode: "bitterbal", seconds: 8, bots: [], stake: { title: "Battle", prize: "", individual: "War" } }));
+  const ann = await join_(room, "ann"); await join_(room, "bob");
+  await until(() => room.started);
+  const s = room.state, read = () => JSON.parse((ann.state as any).roundRanks ?? "{}");
+  for (let i = 0; i < 2000 && s.phase !== "playing"; i++) room.step(0.05);
+  expect(s.phase).toBe("playing");
+  room.sim.give(playerId("bob"), 1, "");
+  for (let i = 0; i < 6; i++) room.step(0.05);
+  await until(() => read().order?.find((p: { id: string }) => p.id === playerId("ann"))?.place === 2);
+  expect(read().final).toBe(false);
+  room.sim.give(playerId("ann"), 2, "");
+  for (let i = 0; i < 800 && !room.result; i++) room.step(0.05);
+  await until(() => read().final);
+  const final = read().order;
+  expect(final).toContainEqual({ id: playerId("ann"), place: 1 });
+  await finish(room);
+  expect(heard[1]).toHaveProperty("players");
+  if ("players" in heard[1]) expect(final).toEqual(heard[1].players.map(({ id, place }) => ({ id, place })));
+});
+
+test("the computer that takes over a departing Flare player has no separate place in War", async () => {
+  const { room } = await start(order({ id: "away", game: "flare", mode: "conquest", level: "ember", seconds: 8, stake: { title: "Battle", prize: "", individual: "War" } }));
+  await join_(room, "ann"); await join_(room, "bob");
+  await until(() => room.started);
+  for (let i = 0; i < 2000 && room.state.phase !== "playing"; i++) room.step(0.05);
+  room.sim.leaveMatch(playerId("bob"));
+  for (let i = 0; i < 6; i++) room.step(0.05);
+  expect(room.sim.liveRanks()).toHaveLength(3);
+  const ids = () => JSON.parse(room.state.roundRanks).order.map((p: { id: string }) => p.id).sort();
+  expect(ids()).toEqual([playerId("ann"), "bot-x"].sort());
+  await finish(room);
+  expect(ids()).toEqual([playerId("ann"), "bot-x"].sort());
 });
 
 test("partners in a war get a clan of their own in Breach, whoever loads first", async () => {

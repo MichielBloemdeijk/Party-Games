@@ -54,6 +54,8 @@ export interface Stake {
   ahead?: Record<string, number>;
   /** By id: what somebody plays for themselves. This is what they see biggest, because everybody cares most about their own. */
   goals?: Record<string, Goal>;
+  /** Show the caller's individual places, including each member of a team. */
+  individual?: string;
   /** What whoever wins the round always gets, like "+10 points". With `pays` (what every place is worth) people who share the win read what is left of it. */
   spoils?: string; pays?: number[]; multipliers?: Record<string, number>;
 }
@@ -81,13 +83,41 @@ export interface Goal {
   ahead?: Record<string, number>;
   /** For points, by id of a foe: how many somebody is behind them, below 0 when they are in front, and what every place is worth. The foe who ends highest counts. */
   behind?: Record<string, number>; pays?: number[]; multipliers?: Record<string, number>;
-  /** What it says when it worked, like "Mopsy is yours!", and when it did not. Left out when only the game that asked can tell. `tied` is for points: nobody passed anybody. {foe} becomes the name of whoever came closest. */
+  /** What it says when it worked, like "Mopsy is yours!", and when it did not. Left out when only the game that asked can tell. `tied` is for points: nobody passed anybody. {foe} is the name of whoever came closest. {strength} is the final total for a goal based on places. */
   won?: string; lost?: string; tied?: string;
   /** By id of a foe: which rule decides when they come just as far, like "Tie: the smaller side gets it". */
   ties?: Record<string, string>;
 }
 /** Where somebody came. `none`: they did not score at all, in a game about points. */
 export interface Came { id: string; place: number; none?: boolean }
+/** The public standings for the caller. Only ranks, never private game state. */
+export interface RoundRanks {
+  order: Came[]; teams?: Record<string, number>; final: boolean;
+  /** A draw alone separates the players. Wait for a real difference before showing a prediction. */
+  drawOnly?: true;
+}
+export type Rank = Pick<PlayerResult, "id" | "place" | "score" | "falls" | "team" | "none">;
+/** A missing seat beat nobody. Count it last for its goal, never as a finisher on the scoreboard. */
+export function goalOrder(stake: Stake | undefined | null, order: Came[]): Came[] {
+  if (!stake?.individual || !stake.goals) return order;
+  const ids = Object.keys(stake.goals);
+  if (ids.length <= order.length) return order;
+  const here = new Set(order.map((p) => p.id));
+  return order.concat(ids.filter((id) => !here.has(id)).map((id) => ({ id, place: ids.length })));
+}
+/** A goal based on places gives one point for each player beaten, plus the head start.
+ * The last place that beats the target is one point above its standing defence. */
+export function strengthOf(g: Goal, me: string, order: Came[], size = order.length): { mine: number; theirs: number } {
+  const base = g.top === undefined ? 0 : size - 1 - g.top;
+  const power = (id: string) => Math.max(0, size - (order.find((p) => p.id === id)?.place ?? size)) + (g.ahead?.[id] ?? 0);
+  const mine = Math.max(g.holds ? base : 0, power(me), ...(g.mates ?? []).map(power));
+  const theirs = Math.max(g.holds ? 0 : base, ...(g.foes ?? []).map(power));
+  return { mine, theirs };
+}
+/** Fill in values that are only known at the finish. */
+export function goalWords(text: string, g: Goal, me: string, order: Came[], foe = "them"): string {
+  return text.replace("{strength}", () => String(strengthOf(g, me, order).mine)).replace("{foe}", () => foe);
+}
 /** What a place is worth. People who share one also share what those places are worth together, and nothing done is nothing earned. */
 export function payOf(pays: number[], me: Came | undefined, all: readonly Came[], multipliers?: Record<string, number>): number {
   if (!me || me.place < 1 || me.none || !pays.length) return 0;

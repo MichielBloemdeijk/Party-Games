@@ -10,7 +10,7 @@ import { sounds } from "./game-sounds.ts";
 import { hint } from "./pad.ts";
 import { practising, showPractice } from "./practice.ts";
 import { roundMusic } from "./round-music.ts";
-import { stakeOf } from "./session.ts";
+import { ranksOf, stakeOf } from "./session.ts";
 import { explain } from "./tooltip.ts";
 
 // The screen on top of a game, the same in every game: docs/screen.md tells how to use it.
@@ -132,7 +132,8 @@ export class GameHud {
     roundMusic.update(live && me && f.music !== false ? left ?? null : null, music?.theme, music?.from);
     if (f.phase === "countdown") this.before(f);
     if (live) this.during(f, me, H, u, dt);
-    this.board.update(f, dt, W, H, u);
+    const ranks = live && this.stake?.individual ? ranksOf() : null;
+    this.board.update(f, dt, W, H, u, ranks && !ranks.teams ? ranks : undefined);
     if (f.phase === "results") this.end.update(f, this.stake, me, this.t, dt);
     this.open = f.phase === "countdown" && !this.card.folded ? this.card.free(W, H) : null;
     this.press(f, (live || f.phase === "practice") && !f.touch);

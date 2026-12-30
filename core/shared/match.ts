@@ -1,6 +1,7 @@
 import { mixed } from "./outfit.ts";
 import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
 import type { Gone, MatchResult } from "./result.ts";
+import type { Rank } from "./round.ts";
 import type { Slot } from "./schema.ts";
 import { goesWith } from "./plan.ts";
 import { MOST_TEAMS, SPLIT, allows, offers, teamsIn, type Sided } from "./split.ts";
@@ -34,6 +35,7 @@ interface Players<P> extends Iterable<[string, P]> {
 export interface MatchState<P> {
   players: Players<P>; mode: string; level: string; /** How the host divides people, see split.ts. */ split: number; phase: string; timer: number; winner: string;
   teamWins: { [team: number]: number }; botCount: number; content: string;
+  roundRanks?: string;
   /** One of PRACTICE: whether everybody tries the game before this match. */ practice: number;
 }
 /** A player, or a whole team in team modes. */
@@ -464,6 +466,9 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (this.matchOver) this.onResult?.(this.result());
     this.onBell?.("end");
   }
+
+  /** If the round stopped now. Games with a special finishing order can share it here. Must not advance the match. */
+  liveRanks(): Rank[] { return this.result().players; }
 
   /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. A game that gave everybody a place itself is always right, because that is what people saw. */
   protected result(): MatchResult {

@@ -1,3 +1,4 @@
+import { duelOf, goalOrder, strengthOf } from "../../../core/shared/round.ts";
 import { el } from "../../../core/client/dom.ts";
 import { Campaign } from "../campaign.ts";
 import { fleetName, type Plan } from "../deck.ts";
@@ -44,7 +45,10 @@ export function fightWords(f: Fight, side: number, name: (side: number) => strin
   const planet = planetName(f.planet), raid = side < 0 ? undefined : f.raids.find((r) => r.side === side), owns = side >= 0 && f.from === side, best = f.raids[0] as Raid | undefined, won = f.to >= 0 && f.to !== f.from, open = f.from < 0 && !f.guest;
   const lives = f.from >= 0 ? name(f.from) : WHO[f.guest] ?? "nobody", cap = (s: string) => (s === "you" || s.startsWith("the ") ? s[0].toUpperCase() + s.slice(1) : s), low = (s: string) => (s === "You" ? "you" : s), planetSide: Plate = { side: f.from, who: lives, force: f.defence }, plate = (r: Raid): Plate => ({ side: r.side, who: name(r.side), force: r.power });
   // Whoever reads it stands on the plate with their own number. The other plate has whoever decided it.
-  const left = raid ?? best, other = raid && best && raid !== best && (won || open) ? plate(best) : open ? (f.raids[1] && left === best ? plate(f.raids[1]) : null) : planetSide, plates = left ? [plate(left), ...(other ? [other] : [])] : [];
+  const left = raid ?? best, rival = left === best ? f.raids[1] : best;
+  // A winning attacker may have had to beat a stronger rival than the planet itself.
+  const other = rival && (open || (raid && rival.power.n > f.defence.n)) ? plate(rival) : open ? null : planetSide;
+  const plates = left ? [plate(left), ...(other ? [other] : [])] : [];
   const title = raid ? (f.to === side ? (open ? `${planet} is yours!` : `You took ${planet}!`) : `You did not get ${planet}`) : owns ? (won ? `You lost ${planet}` : `You kept ${planet}!`) : won ? `${name(f.to)} ${open ? "got" : "took"} ${planet}` : open ? `Nobody got ${planet}` : `${cap(lives)} kept ${planet}`;
   const [a, b] = plates, sum = a && b ? `${a.who} ${a.force.n} : ${b.force.n} ${low(b.who)}` : "", made = (p: Plate) => `${cap(p.who)}: ${p.force.parts.filter((x) => x.n).map((x) => partWords(x, f.guest)).join(", ") || "0"}.`;
   return { title, sum, parts: plates.map(made).join(" "), reason: decided(), good: raid ? f.to === side : owns ? !won : true, mine: !!raid || owns, plates };
@@ -52,7 +56,7 @@ export function fightWords(f: Fight, side: number, name: (side: number) => strin
   function decided(): string {
     if (!a) return "";
     const tie: string = f.tie ?? "";
-    if (tie) return tie === "owner" ? (f.from < 0 ? "Tie. Whoever lives there keeps it." : "Tie. The owner keeps it.") : tie === "small" ? "Tie. The side with fewer planets gets it." : "Tie. Whoever is first in the list gets it.";
+    if (tie && b && a.force.n === b.force.n) return tie === "owner" ? (f.from < 0 ? "Tie. Whoever lives there keeps it." : "Tie. The owner keeps it.") : tie === "small" ? "Tie. The side with fewer planets gets it." : "Tie. Whoever is first in the list gets it.";
     if (!b) return f.to < 0 ? "Nobody could take it." : "Nobody else wanted it.";
     if (a.force.n === b.force.n) return "Just as strong, so nothing changed.";
     if (!won && !open && a.force.n > b.force.n) return "Nobody could take it this time.";
@@ -132,13 +136,25 @@ export function dutyWords(d: Duty, side: number, name: (side: number) => string,
 }
 
 /** What you have at your planet when the game would end like this, against the strongest number in your way. */
-export function standing(seen: Bell, me: string, place: (id: string) => number): { mine: number; theirs: number; ahead: boolean } | null {
-  const planet = seen.choices[me], c = atBell(seen), side = c.sideOf(me), p = c.state.planets[planet]; if (planet === undefined || !p || side < 0) return null;
-  const here = present(c, planet), count = c.crowd(), beaten = (ids: string[]) => Math.max(0, ...ids.map((id) => count - place(id))), of = (k: number) => here.filter((id) => c.sideOf(id) === k), home = of(p.owner);
-  const defence = c.defence(planet, home.length ? beaten(home) : undefined).n, raids = [...new Set(here.map((id) => c.sideOf(id)))].filter((k) => k !== p.owner).map((k) => ({ k, n: c.power(k, planet, beaten(of(k))).n })), most = (all: typeof raids) => Math.max(0, ...all.map((r) => r.n));
-  if (p.owner === side) return { mine: defence, theirs: most(raids), ahead: defence >= most(raids) };
-  const mine = raids.find((r) => r.k === side)?.n ?? 0, theirs = Math.max(defence, most(raids.filter((r) => r.k !== side)));
-  return { mine, theirs, ahead: mine > theirs };
+export function standing(seen: Bell & Partial<Pick<Seen, "round">>, me: string, place: (id: string) => number): { mine: number; theirs: number; ahead: boolean } | null {
+  const planet = seen.choices[me], goal = seen.round?.stake?.goals?.[me];
+  if (!seen.war.planets[planet]) return null;
+  const ids = Object.keys(seen.choices), order = ids.map((id) => ({ id, place: place(id) })).filter((p) => Number.isFinite(p.place) && p.place > 0);
+  if (goal?.ahead) {
+    // At the bell the server already put the real bonuses and defence in the goal.
+    // The map still hides unexplored inhabitants, so it cannot tell us these numbers.
+    const scored = goalOrder(seen.round?.stake, order);
+    return { ...strengthOf(goal, me, scored, ids.length), ahead: duelOf(goal, me, scored).won };
+  }
+  // With no round card, only an explored planet has enough public information.
+  if (seen.war.planets[planet].hidden) return null;
+  const c = atBell(seen), side = c.sideOf(me);
+  const positions = Object.fromEntries(order.map((p) => [p.id, p.place]));
+  const fight = c.judge(positions).find((f) => f.planet === planet);
+  if (!fight || side < 0 || c.state.sides[side].plan === "dayoff") return null;
+  const mine = fight.from === side ? fight.defence.n : fight.raids.find((r) => r.side === side)?.power.n ?? 0;
+  const theirs = Math.max(fight.from === side ? 0 : fight.defence.n, ...fight.raids.filter((r) => r.side !== side).map((r) => r.power.n));
+  return { mine, theirs, ahead: fight.to === side };
 }
 
 /** How a tactic stands when the game would end like this. The same rules as in Campaign.payPlan. `ok` is null as long as nobody can tell. */

@@ -1,6 +1,25 @@
 import type { SignedLaw } from "./laws.ts";
 import type { PlayerResult } from "./result.ts";
-import type { Came, RoundModes, RoundOrder, RoundPlayer, RoundReport, Stake } from "./round.ts";
+import type { Came, Rank, RoundModes, RoundOrder, RoundPlayer, RoundRanks, RoundReport, Stake } from "./round.ts";
+import { rngFrom } from "./random.ts";
+
+/** When a team result needs individual places, count contribution first and falls second. */
+function individual(players: Rank[], luck: Map<string, number>): Came[] {
+  return [...players].sort((a, b) => a.place - b.place || b.score - a.score || a.falls - b.falls || luck.get(a.id)! - luck.get(b.id)! || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((p, i) => ({ id: p.id, place: i + 1 }));
+}
+
+/** The same draw for the sign, the results and the caller, even after a seat leaves or the order changes. */
+export function roundRanks(id: string, players: Rank[], final: boolean): RoundRanks {
+  if (!players.some((p) => p.team > 0)) return { order: players.map(({ id, place }) => ({ id, place })), final };
+  const draw = (who: string) => {
+    let seed = 0;
+    for (const c of id + "/" + who) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) | 0;
+    return rngFrom(seed)();
+  };
+  const teams = Object.fromEntries(players.map((p) => [p.id, p.place]));
+  const first = players[0], drawOnly = !final && players.every((p) => p.place === first.place && p.score === first.score && p.falls === first.falls);
+  return { order: individual(players, new Map(players.map((p) => [p.id, draw(p.id)]))), teams, final, ...(drawOnly && { drawOnly: true }) };
+}
 
 /** What everybody sees about the round that is coming or being played. `room` is where to go, once it is there. */
 export interface Trip<L extends string = string> { id: string; room: string; game: string; laws: L[]; seconds: number; /** What it is about. */ stake?: Stake }
@@ -39,10 +58,11 @@ export class RoundTrip<L extends string = string> {
     this.now = { id, room: "", game, laws, seconds, ...(stake && { stake }) };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */
-  ask(people: RoundPlayer[], bots: RoundPlayer[], pick?: { mode?: string; level?: string }): void {
+  ask(people: RoundPlayer[], bots: RoundPlayer[], pick?: { mode?: string; level?: string; individual?: string }): void {
     this.asked = true;
     const { id, game, laws, seconds, stake } = this.now!, m = this.modeOf(game), [folder, base] = game.split("/");
     if (!this.send || !m) return this.roll([...people, ...bots].map((p) => p.id));
+    if (stake && pick?.individual) stake.individual = pick.individual;
     const mode = pick?.mode ?? base, required = pick && m.tournament?.modes?.[mode]?.level;
     const level = required ?? pick?.level ?? m.levels?.[Math.floor(this.rng() * m.levels.length)];
     this.send({ id, game: folder, mode, ...(mode !== base && { variantOf: base }), level, seconds, laws, written: this.written, people, bots, ...(stake && { stake }) });
@@ -61,9 +81,8 @@ export class RoundTrip<L extends string = string> {
     if (shareTeamPlaces) return players.map((p) => ({
       id: p.id, place: 1 + players.filter((other) => other.place < p.place).length, ...(p.none && { none: true }),
     }));
-    // Individual standings break a team tie by contribution, then by luck.
-    const luck = new Map(players.map((p) => [p.id, this.rng()]));
-    return [...players].sort((a, b) => a.place - b.place || b.score - a.score || a.falls - b.falls || luck.get(a.id)! - luck.get(b.id)!).map((p, i) => ({ id: p.id, place: i + 1 }));
+    if (this.now?.stake?.individual) return roundRanks(this.now.id, players, true).order;
+    return individual(players, new Map(players.map((p) => [p.id, this.rng()])));
   }
   /** There is somewhere to go, or already a result. */
   get ready(): boolean { return !!this.now?.room || !!this.places; }

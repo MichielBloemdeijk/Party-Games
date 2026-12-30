@@ -1,10 +1,11 @@
 import "./goal.css";
 import { el, setText } from "../../../core/client/dom.ts";
-import { duelOf } from "../../../core/shared/round.ts";
+import { ranksOf } from "../../../core/client/session.ts";
 import type { Seen } from "../schema.ts";
 import { PLANS } from "../deck.ts";
 import { planetName } from "../spec.ts";
-import { dutiesOf, standing, tacticNow, type Duty } from "./aim.ts";
+import { dutiesOf, tacticNow, type Duty } from "./aim.ts";
+import { atTheBell, preview } from "./preview.ts";
 import { art } from "./cards.ts";
 import { icon } from "./icons.ts";
 
@@ -18,16 +19,21 @@ function read(d: Document): Row[] {
 /** A small sign on top of the game that everybody plays: your planet, and your number against theirs if it would end now. */
 export class GoalSign {
   private title = el("b"); private text = el("span"); private view = el("i", { className: "wg-view" }); private bet = el("p", { hidden: true });
-  private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text), this.bet);
+  private status = el("small", { hidden: true });
+  private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text, this.status), this.bet);
   private goal: Duty | null = null; private against: string[] = []; private key = ""; private looked = 0; private since = 0; private state = ""; private late = false; private low = 0; private stood = new Map<Element, string>();
   constructor() { document.body.append(this.root); }
   update(seen: Seen | null, me: string, frame: HTMLIFrameElement | null, now: number): void {
     const key = seen && frame?.id === "round" && seen.stage === "play" && !seen.round?.finale ? `${seen.round?.id}` : "";
+    if (key === this.key && (!this.goal || now - this.looked < 250)) return;
+    if (seen?.round?.seats) seen = atTheBell(seen);
     if (key !== this.key) { this.key = key; this.goal = (key && seen!.choices[me] !== undefined && dutiesOf(seen!, me)[0]) || null; this.since = 0; this.state = ""; this.late = false; this.low = 0; this.stood.clear(); this.root.hidden = true; if (this.goal) this.build(seen!, this.goal, me); }
     if (!this.goal || !seen || now - this.looked < 250) return; this.looked = now;
     let d: Document | null = null; try { d = frame!.contentDocument; } catch { /* a page from elsewhere */ } if (!d) return;
-    // While the game explains itself, and after it, it says the same with large words.
-    const chip = d.querySelector<HTMLElement>(".gh-stake"), rows = read(d), kit = !!chip, on = kit ? !chip.hidden && chip.childElementCount > 0 : !!d.querySelector("canvas") && !d.querySelector("#menu:not([hidden])");
+    const ranked = !!seen.round?.stake?.individual, ranks = ranked ? ranksOf(frame!) : null;
+    // Keep the settled numbers through the finish animation, until the results take over.
+    const chip = d.querySelector<HTMLElement>(".gh-stake"), rows = read(d);
+    const on = ranks?.final ? !d.querySelector(".gh-end.listed") : chip ? !chip.hidden && chip.childElementCount > 0 : !!d.querySelector("canvas") && !d.querySelector("#menu:not([hidden])");
     if (on && this.root.hidden) { this.since = now; this.root.classList.add("new"); setTimeout(() => this.root.classList.remove("new"), 3200); }
     this.root.hidden = !on; if (!on) return;
     // Games that do not have the kit yet have a box with their buttons and keys there: under it when it is wide, else next to it.
@@ -39,16 +45,25 @@ export class GoalSign {
       this.root.style.top = `${top + this.below(d, top)}px`;
     }
     if (rows.length) this.mark(d, rows);
-    const g = this.goal, places = new Map(rows.map((r) => [r.id, r.place])), place = (id: string) => places.get(id) ?? Infinity, quiet = g.how === "rest" || g.how === "calm";
-    // The same goal that the game shows at the end decides the colour, so the sign and the result cannot disagree.
-    const open = !quiet && places.has(me) && rows.some((r) => r.place > 1), count = open ? standing(seen, me, place) : null, stake = seen.round?.stake?.goals?.[me];
-    const state = !count ? "wait" : (stake ? duelOf(stake, me, rows).won : count.ahead) ? "good" : "bad";
-    this.root.classList.toggle("counts", !!count); setText(this.text, count ? `${count.mine} against ${count.theirs}` : g.how === "rest" ? "Your day off" : g.how === "calm" ? "It is safe" : g.how === "defend" ? "Defend it" : "Take it");
+    // The board can be animated, truncated or grouped by team. Only older rooms have to read its rows.
+    const g = this.goal, order = ranked ? ranks?.order ?? [] : rows;
+    const { count: current, won, tie, place, known } = preview(seen, me, ranks?.drawOnly ? [] : order, ranks?.final);
+    const count = g.how === "rest" || g.how === "calm" ? null : current, state = !count ? "wait" : won ? "good" : "bad";
+    this.root.classList.toggle("counts", !!count);
+    const level = ranks?.drawOnly && g.how !== "rest" && g.how !== "calm";
+    this.status.hidden = !ranked || (!count && !level);
+    if (level) setText(this.status, "All tied");
+    else if (!this.status.hidden) {
+      const when = ranks?.final ? "Final" : "Now", result = tie ? (won ? "Tie · yours" : "Tie · theirs") : ranks?.final ? (won ? "Won" : "Lost") : won ? "Ahead" : "Behind";
+      setText(this.status, `${when} · ${result}`);
+    }
+    const score = count ? (ranked ? `${ranks?.teams ? `War #${place(me)} · ` : ""}${count.mine} vs ${count.theirs}` : `${count.mine} against ${count.theirs}`) : "";
+    setText(this.text, score || (g.how === "rest" ? "Your day off" : g.how === "calm" ? "It is safe" : g.how === "defend" ? "Defend it" : "Take it"));
     // Your tactic hangs under it, with its own colour.
-    const names = (k: number) => seen.war.sides[k].people.map((id) => seen.people[id]?.name ?? "").join(" and "), bet = tacticNow(seen, me, rows.some((r) => r.place > 1) ? place : () => Infinity, names);
+    const names = (k: number) => seen.war.sides[k].people.map((id) => seen.people[id]?.name ?? "").join(" and "), bet = tacticNow(seen, me, known ? place : () => Infinity, names);
     this.bet.hidden = !bet; if (bet) { setText(this.bet, `${PLANS[bet.plan].name}: ${bet.text}`); this.bet.className = bet.ok === null ? "" : bet.ok ? "good" : "bad"; }
     if (state !== this.state) { const old = this.state; this.state = state; this.root.classList.remove("good", "bad", "wait", "turned"); this.root.classList.add(state); if (old && old !== "wait") { void this.root.offsetWidth; this.root.classList.add("turned"); } }
-    const late = !!d.querySelector(".gh-clock.late"); if (late !== this.late) { this.late = late; this.root.classList.toggle("late", late); }
+    const late = !ranks?.final && !!d.querySelector(".gh-clock.late"); if (late !== this.late) { this.late = late; this.root.classList.toggle("late", late); }
   }
   /** How far down it has to go to leave the panels of the game itself free. Only things that stand still count, and it never goes back up in the same round. */
   private below(d: Document, from: number): number {
