@@ -20,13 +20,14 @@ test.skipIf(!browser)("plays Whoosh with a controller: a cup, a car, the rules a
   const open = async (selector: string) => { await page.locator(selector).first().focus(); await settled(page, A); };
 
   // A Grand Prix is a whole cup, and R goes on to the cups.
-  await open("#menu .what button:has-text('Change')");
-  await settled(page, R); await settled(page, R);
+  await open("#menu button.ticket");
+  await settled(page, R);
   await expect.poll(() => chosen(page)).toContain("One Day Cup");
   await settled(page, RIGHT); await settled(page, A);
   await expect.poll(() => race<string>(page, "window.race.state.level")).toBe(await race<string>(page, "Object.keys(window.race.content().levels)[4]"));
-  await settled(page, B);
-  await expect.poll(() => chosen(page)).toContain("Change");
+  // The last list closes by itself, and you are back on the card.
+  await page.locator("#menu .picker").waitFor({ state: "hidden" });
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("#menu .now"))).toBe(true);
 
   // Another car, and B goes back to the button that opened the page.
   await open("#menu .self.gear");
