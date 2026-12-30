@@ -12,7 +12,7 @@ const ROAD = { hill: 206, cave: 600, out: 738, boards: 870, lip: 990, lake: 1262
 
 /** Paints that over the tarmac in the shader of the road itself. Only this place has a road of these colours, so no other road changes. */
 export function piste(y: Yard): THREE.Object3D {
-  const mark = new THREE.Object3D(); let done = false; mark.matrixAutoUpdate = false;
+  const mark = new THREE.Object3D(); let done = false; mark.matrixAutoUpdate = false; void plates.value;
   y.moving.push(() => { if (done || !mark.parent) return; done = true; mark.parent.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m.userData.patches as string[] | undefined)?.some((k) => k.startsWith("road1"))) patch(m, {
     key: "snowroad", uniforms: { plates }, head: HEAD, rough: PAINT(y.t.length), light: "totalEmissiveRadiance = totalEmissiveRadiance * (1. - under_) + shine_;",
   }); }); });
@@ -21,7 +21,7 @@ export function piste(y: Yard): THREE.Object3D {
 let plates_: THREE.DataTexture | null = null;
 /** Large plates that ice breaks into, worked out once in a small picture that repeats every 4 plates: r how far the nearest crack is, g a number for each plate. */
 const plates = { get value() {
-  if (plates_) return plates_; const N = 256, C = 4, data = new Uint8Array(N * N * 4), d = dice(23), at = Array.from({ length: C * C }, () => [0.12 + 0.76 * d(), 0.12 + 0.76 * d(), d()]);
+  if (plates_) return plates_; const N = 512, C = 4, data = new Uint8Array(N * N * 4), d = dice(23), at = Array.from({ length: C * C }, () => [0.12 + 0.76 * d(), 0.12 + 0.76 * d(), d()]);
   for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++, k += 4) {
     const u = (x / N) * C, v = (y / N) * C, i = Math.floor(u), j = Math.floor(v); let one = 9, two = 9, id = 0;
     for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const p = at[((j + b + C) % C) * C + ((i + a + C) % C)], e = (i + a + p[0] - u) ** 2 + (j + b + p[1] - v) ** 2; if (e < one) { two = one; one = e; id = p[2]; } else if (e < two) two = e; }
@@ -74,7 +74,7 @@ const PAINT = (L: number) => `
         vec2 p = at.xz + (nz(at.xz * .03).rg - .5) * 2.4 + (nz(at.xz * .21).rg - .5) * .22, down = eye.xz / max(.2, -eye.y); vec2 top = texture2D(plates, p / 34.).rg * vec2(.25, 1.), low = texture2D(plates, (p + down * .55) / 34.).rg * vec2(.25, 1.); float far_ = 1. - smoothstep(.15, 1.1, e);
         vec4 deep = nz((at.xz + down * 1.6) * .03), cloud = nz((at.xz + down * .8) * .085), dust = nz(at.xz * .05 + 3.);
         vec3 thick = cut ? mix(vec3(.025, .13, .32), vec3(.1, .31, .55), deep.r * .6 + cloud.g * .4) : mix(vec3(.008, .042, .125), vec3(.03, .15, .3), smoothstep(.25, .75, deep.r * .6 + cloud.g * .4)); thick *= .82 + .36 * top.y; vec3 pale = cut ? vec3(.42, .64, .86) : vec3(.2, .46, .66);
-        thick = mix(thick, pale, smoothstep(.09, .0, low.x) * (.14 + .3 * smoothstep(.35, .6, deep.g)) * far_); thick = mix(thick, vec3(.62, .78, .9), smoothstep(.012 + e * .03, .003, top.x) * (.25 + .5 * smoothstep(.35, .6, deep.g)) * far_);
+        thick = mix(thick, pale, smoothstep(.09, .0, low.x) * (.14 + .3 * smoothstep(.35, .6, deep.g)) * far_); thick = mix(thick, vec3(.62, .78, .9), smoothstep(.02 + e * .03, .005, top.x) * (.25 + .5 * smoothstep(.35, .6, deep.g)) * far_);
         // Air that froze on its way up, in small groups.
         vec2 v = (at.xz + down * .3) / .6, vi = floor(v); float bub = smoothstep(.16, .1, length(fract(v) - .5 - (vec2(hs_(vi), hs_(vi + 5.)) - .5) * .5) * (.6 + hs_(vi + 9.))) * smoothstep(.6, .72, cloud.r) * (1. - smoothstep(.03, .14, e)); thick = mix(thick, pale, bub * .4);
         float dull = clamp(rut * .34 * (cut ? 0. : 1.) + old * .12 + smoothstep(.5, .75, dust.g * .6 + dust.b * .4) * .4 + smoothstep(1.6, .0, half_ - a) * .3, 0., .75); thick = mix(thick, cut ? vec3(.46, .6, .8) : vec3(.13, .235, .41), dull * (.75 + .5 * mix(.5, g.b, near_)));
