@@ -1,5 +1,5 @@
 import { HEX_FLOOR, TILE } from "../../core/shared/floor.ts";
-import { hanging, knotOf, tied, type Point } from "./group.ts";
+import { hanging, knotOf, roomToYank, tied, type Point } from "./group.ts";
 import type { Command, Player } from "./schema.ts";
 import type { ElasticSim } from "./sim.ts";
 
@@ -73,7 +73,7 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
 
   const person = mates.some(([, m]) => !m.bot);
   // A yank ends one step from me, on their side. There has to be floor there.
-  const room = (m: Player) => { const d = Math.hypot(m.x - p.x, m.y - p.y) || 1; return safe(p.x + ((m.x - p.x) / d) * 1.1, p.y + ((m.y - p.y) / d) * 1.1); };
+  const room = (m: Player) => roomToYank(p, m, safe);
   if (saving && q) {
     // It takes a moment to notice. A bot that plays with a person is always quick.
     b.saveAt ||= sim.time + B.reaction * (q.bot ? 2 + sim.rng() * 5 : 1.5);

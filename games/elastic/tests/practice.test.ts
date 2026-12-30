@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LOOK } from "../../../core/shared/practice.ts";
+import { rescueStep } from "../client/rescue.ts";
 import game from "../game.ts";
 import { defaultContent } from "../library.ts";
 import { lessonOf, type PracticeSim } from "../practice.ts";
@@ -13,6 +14,21 @@ function live(level = "disc", mode = "pairs") {
   return sim;
 }
 const me = (s: PracticeSim) => s.state.players.get("ann")!;
+function arrow(sim: PracticeSim) {
+  const from = me(sim), partner = sim.state.players.get(sim.partner)!;
+  const step = rescueStep(from, [partner], sim.safeAt.bind(sim), sim.rules.playerRadius);
+  if (!step) return null;
+  const dx = step.x - from.x, dy = step.y - from.y, d = Math.hypot(dx, dy);
+  return { ...IDLE, mx: dx / d, my: dy / d };
+}
+function followArrow(lesson: ReturnType<typeof lessonOf>) {
+  for (let i = 0; i < 60; i++) {
+    const walk = arrow(lesson.sim);
+    if (!walk) break;
+    lesson.step(walk, DT);
+  }
+  expect(arrow(lesson.sim)).toBeNull();
+}
 const rivals = (s: PracticeSim) => [...s.state.players.values()].filter((p) => s.isRival(p));
 const every = Object.keys(content.modes).flatMap((mode) => Object.keys(content.levels).map((level) => [mode, level]));
 
@@ -52,6 +68,7 @@ describe("practice of Elastic", () => {
       for (t = 0; t < 2.6 && !low(); t += DT) lesson.step(IDLE, DT);
       for (let i = 0; i < 60 * 6; i++) lesson.step(IDLE, DT);
       expect(low()).toBe(true); expect(lesson.got).toBe(false);
+      followArrow(lesson);
       for (t = 0; t < 4 && !lesson.got; t += DT) lesson.step({ ...IDLE, yank: true }, DT);
       expect(lesson.got).toBe(true); expect(low()).toBe(false);
       // Not back over the edge right away.
@@ -66,14 +83,31 @@ describe("practice of Elastic", () => {
     // The match itself noticed nothing.
     expect(JSON.stringify(match.state.toJSON())).toBe(before);
   });
-  it("your yank also brings them back when you stand right at the edge", () => {
-    const lesson = lessonOf(live().state, content, "ann", () => {}), { sim } = lesson, you = me(sim);
+  it.each(every)("%s on %s: a short pull needs another try from further in", (mode, level) => {
+    const lesson = lessonOf(live(level, mode).state, content, "ann", () => {}), { sim } = lesson, you = me(sim);
     for (let t = 0; t < 6 && sim.step === 1; t += DT) lesson.step({ ...IDLE, ...(t < 0.25 ? { mx: -1 } : { my: -1 }) }, DT);
     const p = sim.state.players.get(sim.partner)!; for (let t = 0; t < 3 && !p.hang; t += DT) lesson.step(IDLE, DT);
-    let edge = you.y; while (sim.solidAt(p.x, edge)) edge -= 0.05;
-    you.x = p.x; you.y = edge + 0.1; you.hang = 0;
-    for (let t = 0; t < 2.5 && !lesson.got; t += DT) lesson.step({ ...IDLE, yank: true }, DT);
+    let edge = you.y; while (sim.solidAt(you.x, edge)) edge -= 0.05;
+    Object.assign(you, { y: edge + 0.15, vx: 0, vy: 0, mx: 0, my: 0 });
+    Object.assign(p, { x: you.x, y: edge - 1.55, vx: 0, vy: 0 });
+    expect(arrow(sim)).not.toBeNull();
+    lesson.step({ ...IDLE, yank: true }, DT);
+    for (let t = 0; t < 1; t += DT) lesson.step(IDLE, DT);
+    expect(lesson.got).toBe(false); expect(p.hang).toBeGreaterThan(0);
+    expect(arrow(sim)).not.toBeNull();
+    followArrow(lesson);
+    for (let t = 0; t < 4 && !lesson.got; t += DT) lesson.step({ ...IDLE, yank: true }, DT);
     expect(lesson.got).toBe(true); expect(sim.solidAt(p.x, p.y)).toBe(true);
+  });
+  it("a band knocked back during rescue practice cannot sweep the learner", () => {
+    const lesson = lessonOf(live("ruins", "trios").state, content, "ann", () => {}), { sim } = lesson;
+    sim.sweep();
+    const [id] = [...sim.state.players].find(([, p]) => sim.isRival(p))!, you = me(sim);
+    sim.push("ann", 1, 0, 5, id);
+    expect(you.vx).toBe(0);
+    sim.wake();
+    sim.push("ann", 1, 0, 5, id);
+    expect(you.vx).toBeGreaterThan(0);
   });
   it("only pulling or only standing on the other side does not count", () => {
     for (const cmd of [{ yank: true }, { my: 1 }]) {

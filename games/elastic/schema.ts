@@ -44,14 +44,16 @@ export type Fx =
   | { k: "hit"; id: string; x: number; y: number; a: number; by: string; power: number }
   /** `id` pulls these partners. */
   | { k: "yank"; id: string; to: string[] }
+  /** These dangling partners reached the floor after the yank. */
+  | { k: "save"; id: string; who: string[] }
   | { k: "fall"; id: string }
   /** The whole group of `id` is gone, thanks to the group of `by`. "" = by themselves. */
   | { k: "out"; id: string; by: string };
 
 /** Only for the achievements. */
 export type Note =
-  /** `id` yanked these partners back from over the edge. */
-  | { k: "save"; id: string; who: string[] }
+  /** These partners were already over the edge before the yank. */
+  | { k: "attempt"; id: string; who: string[] }
   /** Somebody who is being yanked by `id` bowled over `to`. */
   | { k: "bowl"; id: string; to: string }
   /** `id` left the match halfway, or took the place of a bot. */

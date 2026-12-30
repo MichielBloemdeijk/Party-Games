@@ -18,7 +18,7 @@ export function rulesText(content: Content, state: ElasticState, touch: boolean)
     three ? "You and your two partners are on one rubber band, with a knot in the middle that follows you. Bots fill the empty places." : "You and your partner are tied together by a rubber band. Without a partner you get a bot.",
     "Walk apart until the band <b>lights up</b>. Sweep it through a rival to knock them away. A loose band does nothing.",
     `<b>Yank</b> to pull your ${three ? "partners" : "partner"} towards you at full speed. They bowl over everybody in their way. It recharges in ${s(m.yankCooldown)}.`,
-    `Somebody over the edge dangles from the band. ${three ? `Anybody who still stands can yank them back, even two at once. After ${s(m.hangTime)} you all fall.` : `Yank them back within ${s(m.hangTime)}, or you both fall.`}`,
+    `When a partner dangles, <b>step back from the edge</b> to leave room for landing. Yank within ${s(m.hangTime)} or you all fall.${three ? " One yank can save both partners." : ""}`,
     `One point for every ${group} you knock off completely.${m.timeLimit ? ` Most points after ${s(m.timeLimit)} wins.` : ""}${m.crumbleAfter ? " Meanwhile the floor breaks away, until one piece is left." : ""}`,
   ]];
   // On a phone the controls come first, because the rest may not fit.
@@ -67,7 +67,8 @@ export class Hud {
     else if (hanging(self)) line = `Hang on! ${Math.ceil(self.hang)}`;
     else if (help) {
       const who = low.length > 1 ? "both" : low[0][1].name, left = Math.min(...low.map(([, p]) => p.hang));
-      line = ready >= 1 ? `Yank ${who}! ${Math.ceil(left)}`
+      line = view.stepBack ? `Step back, then yank! ${Math.ceil(left)}`
+        : ready >= 1 ? `Yank ${who}! ${Math.ceil(left)}`
         : self.dashCd >= left ? `Yank recharging · ${Math.ceil(left)}`
         : down ? `Pulling in ${Math.ceil(self.dashCd)}` : `Hold to rescue ${who}!`;
     } else if (!tied(self) && mode.respawn) line = "Back in a moment";
@@ -102,7 +103,12 @@ export class Hud {
     const saves = practising() && this.step === 2, sweeps = practising() && this.step === 1;
     this.fell = saves && (this.fell || help); const now = this.fell;
     if (saves && !now) { this.card.goal = "Nice sweep!"; this.card.tip = "Now watch your partner."; }
-    else if (saves) { this.card.goal = "Save your partner!"; this.card.tip = touch ? "Tap Yank to pull them back up." : `Press ${hint("Space")} to pull them back up.`; }
+    else if (saves) {
+      this.card.goal = view.stepBack ? "Step back!" : "Save your partner!";
+      this.card.tip = view.stepBack ? "Follow the arrow to leave room for landing."
+        : ready < 1 && help ? `Hold ${touch ? "Yank" : hint("Space")} to pull when ready.`
+        : touch ? "Step back from the edge, then tap Yank." : `Step back from the edge, then press ${hint("Space")}.`;
+    }
     else if (sweeps) this.card.tip = "Walk apart until the band lights up. Then walk into them.";
     this.kit.root.classList.toggle("rescue", help && ready >= 1);
     this.kit.update({
@@ -113,7 +119,7 @@ export class Hud {
         return hanging(mate) ? `Help! ${Math.ceil(mate.hang)}` : mate.name;
       },
       music: { theme: "bounce" }, clock: mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null,
-      actions: [{ label: "Yank", key: "Space", how: sweeps || saves && !now ? "" : saves ? "Yank them back!" : "Yank to rescue", sign: "pull", ready, down }],
+      actions: [{ label: "Yank", key: "Space", how: sweeps || saves && (!now || view.stepBack) ? "" : saves ? "Yank them back!" : "Yank to rescue", sign: "pull", ready, down }],
       winner: state.winner.split(" wins")[0], ...series(state, mode, TEAM_NAMES),
     }, dt);
     view.free = this.kit.free;
