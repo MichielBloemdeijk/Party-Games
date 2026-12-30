@@ -37,8 +37,7 @@ const GOT: Record<MiniId, Did> = {
   chairs: (t) => t.far > 14,
   chute: ({ p }) => p.tag === LANDED && p.score > 0,
   blanket: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "heave" && f.id === me && f.n > 1),
-  // You filled it yourself, and you did not have a hand on it at the bell.
-  cheers: (t, fx) => doing(fx, "toast") && t.far > 0.25 && !t.p.hold && t.p.tag > 0,
+  cheers: ({ me }, fx) => doing(fx, "bank", me),
   tiles: (t) => t.p.alive && t.far >= 3,
   behind: ({ me }, fx) => doing(fx, "bank", me),
   // The one in your hands turned away from you, and now it points at somebody.
@@ -54,7 +53,6 @@ const GOT: Record<MiniId, Did> = {
 /** What `far` counts, per step of the rules. */
 const FAR: { [K in MiniId]?: (t: Try, dt: number, fx: readonly Fx[], cmd: Command) => number } = {
   chairs: ({ p, was }, _dt, _fx, cmd) => (cmd.a ? Math.hypot(p.x - was.x, p.y - was.y) : 0),
-  cheers: ({ p, was }) => Math.max(0, p.meter - was.meter),
   tiles: ({ p, was }) => (p.hold ? 0 : Math.max(0, p.meter - was.meter)),
   // How far you turned the rocket in your hands.
   midnight: (t) => { const r = held(t), a = t.was.a; t.was.a = r?.a ?? NaN; return r && !Number.isNaN(a) ? turned(r.a, a) : 0; },
@@ -192,11 +190,10 @@ function setUp(sim: PartySim, me: string): void {
     case "cheers": {
       const tap = things("tap").find((t) => t.n)!, { x, y } = spout(tap), n = Math.cos(tap.a), m = Math.sin(tap.a), far = 3;
       // Start on the clear side of the table, with a rival to shove off the tap.
-      put(p, x + n * far + m * sim.radius, y + m * far - n * sim.radius, tap); p.meter = Math.min(p.meter, 0.1);
+      put(p, x + n * far + m * sim.radius, y + m * far - n * sim.radius, tap); p.meter = 0;
       put(bot, x, y, tap);
       bots.slice(1).forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.63 + i * 0.28), r * (0.15 - i * 0.3), mid));
-      // Let the player see the result of the shove before the bots fight back.
-      s.clock = LOOK + 5;
+      // Give the player time to fill up and return to the ring before the bots fight back.
       sim.rest(s.clock);
       break;
     }

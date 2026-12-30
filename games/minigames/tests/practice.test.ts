@@ -132,7 +132,7 @@ it.each(["small", "normal", "big"])("Magnets keeps a charged first flip in reach
   expect(state.players.get(rival!)!.alive).toBe(false);
 });
 
-it.each(["small", "normal", "big"])("Cheers has a clear run at the tap holder on %s", (level) => {
+it.each(["small", "normal", "big"])("Cheers teaches a shove, a pour and a covered return on %s", (level) => {
   const live = countdown("cheers"), fx: Fx[] = [];
   live.state.level = level;
   const play = lessonOf(live.state, live.content, me, (f) => fx.push(f)), { state, radius } = play.sim;
@@ -147,7 +147,15 @@ it.each(["small", "normal", "big"])("Cheers has a clear run at the tap holder on
   }
   expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "shoulder", id: holder }));
   expect(tap.owner).toBe(me);
-  for (let i = 0; i < 8 * 60 && !state.beat; i++) play.step(IDLE, dt);
+  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
+  expect(p.meter).toBeGreaterThan(0);
+  expect(play.got).toBe(false);
+  for (let i = 0; i < 3 * 60 && !play.got; i++) {
+    const d = Math.max(1, Math.hypot(p.x, p.y));
+    play.step({ ...IDLE, b: true, mx: -p.x / d, my: -p.y / d }, dt);
+  }
+  expect(p.score).toBeGreaterThan(0);
+  expect(p.meter).toBe(0);
   expect(play.got).toBe(true);
 });
 
