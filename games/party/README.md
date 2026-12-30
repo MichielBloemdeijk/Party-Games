@@ -1,6 +1,6 @@
 # Party
 
-A row of games from the whole collection, with one winner. From the main menu, choose **Party** and then **Vote each round** or **Tournament**. In a tournament the host picks the games in advance. Both choices use the same room. Once somebody has opened a lobby, friends tap **Party** to join them there.
+A row of games from the whole collection, with one winner. Choose **Party** in the main menu. You vote for every round, or the host taps **Tournament** and picks the games in advance. Once somebody has opened a lobby, friends tap **Party** to join them there.
 
 ## Playing
 
@@ -19,7 +19,7 @@ Tap the menu button between rounds to open the menu. The host can choose **Start
 
 - **Late?** You take over from the bot with the fewest points. If a game is already underway, the bot finishes it for you and you get its points. Without bots you start with as many points as the last one has.
 - **Gone for a moment?** Your points stay until the prizes start. Come back before then to keep your place in the final standings.
-- **How long:** a Quick party has 4 rounds (about 15 minutes), a Full party 8 (about 30), and an All-night party 20 (about 70). The choice in the lobby says so too.
+- **How long:** 4 rounds (about 15 minutes), 8 (about 30) or 20 (about 70). The host chooses that on the card in the lobby.
 - **Which games:** all, only the short ones, or only the long ones. With all, there is a long one to vote for in every third round.
 
 ## Tournaments

@@ -19,13 +19,13 @@ async function calm(page: Page, expect: TestContext["expect"]): Promise<void> {
   const quick = { timeout: 3000 }, tap = async (what: Locator) => { if (await what.isVisible()) await what.tap(quick).catch(() => {}); };
   await expect.poll(async () => {
     await tap(page.locator("#help .close"));
-    // Ending it is behind the cog of the host.
-    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) await tap(page.getByRole("button", { name: "For the host" }));
+    // Ending it is behind the gear.
+    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) await tap(page.getByRole("button", { name: "Extra options" }));
     await tap(page.getByRole("button", { name: "End match for everyone" }));
     await tap(page.getByRole("button", { name: "Sure? Press again" }));
     const lobby = await page.getByRole("button", { name: "Start match" }).isVisible(), panel = await page.locator("#menu section.host").isVisible();
     // The match can also end by itself while the window of the host is open.
-    if (lobby && panel) await tap(page.getByRole("button", { name: "For the host" }));
+    if (lobby && panel) await tap(page.getByRole("button", { name: "Extra options" }));
     return lobby && !panel && !await page.locator("#help").isVisible();
   }, { timeout: 45_000 }).toBe(true);
 }
@@ -65,15 +65,14 @@ describe.concurrent.each(all)("%s", (id) => {
       // In practice the game is in a window, and everything of the game has to be inside that.
       const root = document.documentElement, screen = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight }, box = root.classList.contains("framed") ? document.body.getBoundingClientRect() : screen;
       const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1).map((b) => `${b.name} sticks out`);
-      // The bot controls live behind the host button on a phone, even when there are two rows of bots.
-      if (shown("#menu.lobby .crew").length) out.push("the bot panel covers the dance floor");
       const title = document.querySelector<HTMLElement>("#menu.lobby header h1");
       if (title && title.clientHeight > 3 * parseFloat(getComputedStyle(title).lineHeight) + 1) out.push("the game title stacks up vertically");
-      const ticket = shown("#menu.lobby .what")[0], controls = shown("#menu.lobby .go")[0];
-      if (ticket && controls && ticket.r.bottom > controls.r.top + 1) out.push("the game ticket covers the controls");
-      for (const { r, name } of shown("#menu.lobby:not(.floating) .who")) {
-        if (ticket && r.right > ticket.r.left && r.bottom > ticket.r.top) out.push(`the game ticket covers ${name}`);
-      }
+      const cards = shown("#menu.lobby :is(.what, .side)"), controls = shown("#menu.lobby .go .part");
+      const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      for (const c of cards) for (const o of [...controls, ...shown("#menu.lobby :is(.crew, header h1)"), ...cards.filter((x) => x !== c)]) if (over(c.r, o.r)) out.push(`a card covers ${o.name}`);
+      // Between the cards, or below them, stays room for the people on the floor.
+      const [what, side] = cards.map((c) => c.r), bar = shown("#menu.lobby .crew")[0]?.r;
+      if (what && side && bar && (innerWidth > innerHeight ? side.left - what.right < innerWidth * 0.4 : bar.top - Math.max(what.bottom, side.bottom) < innerHeight * 0.2)) out.push("the cards cover the dance floor");
       for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < box.top - 1 || b.r.bottom > box.bottom + 1) out.push(`${b.name} is below the screen`);
       for (const b of shown("#practice button")) if (b.r.left < 0 || b.r.top < 0 || b.r.right > screen.right || b.r.bottom > screen.bottom) out.push(`${b.name} is not on the screen`);
       round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
@@ -86,14 +85,14 @@ describe.concurrent.each(all)("%s", (id) => {
       await page.screenshot({ path: `test-results/${id}-phone-menu-${size === upright ? "upright" : "sideways"}.png` });
     }
     // The leaderboards fit too, with their button to close them.
-    await page.getByRole("button", { name: "Leaderboards" }).tap();
+    await page.getByRole("button", { name: "Leaderboards and achievements" }).tap();
     for (const tab of ["Stats", "Awards", "Skill"]) await page.locator("#boards .tabs").getByRole("button", { name: tab }).tap();
     await page.locator("#boards .board p").first().waitFor();
     expect(await page.locator("#boards").evaluate((b) => { const r = b.getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight, b.scrollWidth <= b.clientWidth]; })).toEqual([true, true, true, true]);
     await page.screenshot({ path: `test-results/${id}-phone-leaderboards.png` });
-    await page.locator("#boards .close").tap();
+    // The achievements are a tab next to them.
+    await page.locator("#boards .kinds-of").getByRole("button", { name: "Achievements" }).tap(); await page.locator("#list .close").tap();
     expect(await page.locator("#menu .unfair").textContent()).toBe("");
-    if (await page.getByRole("button", { name: /^Achievements/ }).isVisible()) await page.getByRole("button", { name: /^Achievements/ }).tap(), await page.locator("#list .close").tap();
     await page.locator("#menu .big").tap();
     await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
     await page.waitForTimeout(1500);
@@ -130,41 +129,25 @@ describe.concurrent.each(all)("%s", (id) => {
     const { page, errors } = await visit(device, url + "/minigames?as=guide&play=sheep");
     await calm(page, expect);
     await page.locator("#menu button.ticket").tap();
-    // It opens where you are.
-    const games = page.locator("#menu .browse");
-    await games.locator(".set.on", { hasText: "Minigames" }).waitFor();
-    await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
-    // Look at something else, go back and look again: still one screen, and at where you are.
-    await games.locator(".set", { hasText: "Big games" }).tap();
-    await page.locator("#menu .back").first().tap();
-    await games.waitFor({ state: "hidden" });
+    // It opens at the game, because every minigame is one. One tap chooses, and goes on to the next list.
+    const picker = page.locator("#menu .picker"), game = (name: string) => picker.locator(".pic", { hasText: name });
+    await picker.locator(".pic.on", { hasText: "Armed Sheep" }).waitFor();
+    await page.locator("#menu .back").first().tap(); await picker.waitFor({ state: "hidden" });
     await page.locator("#menu button.ticket").tap();
-    await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
-    expect(await games.count()).toBe(1);
+    await picker.locator(".pic.on", { hasText: "Armed Sheep" }).waitFor();
     await page.screenshot({ path: "test-results/what-do-we-play.png" });
-    await games.locator(".game", { hasText: "Magnets" }).tap();
-    // Nothing happens to the others before you press the large button.
-    expect(await page.evaluate(() => (window as any).minigames.state.mode)).toBe("sheep");
-    await games.getByRole("link", { name: "Choose" }).tap();
+    await game("Magnets").tap();
     await expect.poll(() => page.evaluate(() => (window as any).minigames.state.mode)).toBe("magnets");
-    // This went wrong once in hundreds of times, so it says what was there instead.
-    await page.locator("#menu .pick-step").first().tap();
-    await games.waitFor().catch(async (e: Error) => {
-      await page.screenshot({ path: "test-results/what-do-we-play-lost.png" });
-      throw new Error(`${e.message}\nThe page was ${await page.locator("#menu").getAttribute("data-page") || "the lobby"} at ${page.url()}, with ${(await page.locator("#menu .pick-step").evaluateAll((all) => all.map((b) => `${b.textContent}${b.classList.contains("on") ? " (on)" : ""}`))).join(", ")}`);
-    });
+    await picker.locator(".pick-step.on", { hasText: "Map" }).waitFor();
     // A change that arrives while somebody presses a button does not eat the click.
-    await page.locator("#menu .pick-step", { hasText: "Place" }).tap();
-    await games.waitFor({ state: "hidden" });
-    const back = (await page.locator("#menu .pick-step").first().boundingBox())!;
+    const back = (await picker.locator(".pick-step").first().boundingBox())!;
     await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2);
     await page.mouse.down();
     await page.evaluate(() => (window as any).minigames.room.send("match", { mode: "rocket" }));
-    await page.locator("#menu .pick-step", { hasText: "Rocket Night" }).waitFor();
+    await picker.locator(".pick-step", { hasText: "Rocket Night" }).waitFor();
     await page.mouse.up();
-    await games.locator(".set", { hasText: "Big games" }).tap();
-    await games.locator(".game", { hasText: "Splat" }).tap();
-    await games.getByRole("link", { name: "Go there" }).tap();
+    // Another game takes everybody along at once.
+    await game("Splat").first().tap();
     // Not with the minigame of before in its address.
     await page.waitForURL((to) => to.pathname === "/splat" && !to.searchParams.has("play"), { waitUntil: "commit", timeout: 20_000 });
     expect(errors).toEqual([]);
@@ -203,14 +186,8 @@ describe.concurrent.each(all)("%s", (id) => {
       const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
       await calm(page, expect);
       // The quick war has no leaders and nothing to build.
-      await page.locator("#menu button.ticket").tap();
-      const picker = page.locator("#menu .picker");
-      // All games come first, and then what kind of war.
-      await picker.locator(".pick-step").nth(1).tap();
-      await picker.getByRole("button", { name: /^One evening/ }).tap();
-      await picker.locator('.pic.on[data-id="evening"]').waitFor();
-      await picker.getByRole("button", { name: "Next" }).tap();
-      await picker.getByRole("button", { name: "Done" }).tap();
+      await page.locator("#menu .now select").selectOption("evening");
+      await expect.poll(() => page.evaluate(() => (window as any).war.state.mode)).toBe("evening");
       await page.getByRole("button", { name: "Start match" }).tap();
       // The first turn explains the goal and gives a direct route to the technology tree.
       const tech = page.locator("#help.short").getByRole("button", { name: "See tech tree" });

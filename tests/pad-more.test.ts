@@ -20,11 +20,9 @@ test.skipIf(!browser)("a controller changes a slider in the settings", { timeout
   await press(page, DOWN); await press(page, DOWN);
   expect(await at()).toMatch(/settings/i);
   await press(page, A);
-  // Down to what folds out, and open it.
-  const fold = () => page.evaluate(() => document.activeElement?.tagName === "SUMMARY");
-  for (let i = 0; i < 40 && !await fold(); i++) { await press(page, DOWN); went.push(await at()); }
-  expect(await fold(), went.join(", ")).toBe(true);
-  await press(page, A); await press(page, DOWN);
+  const slider = () => page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type === "range");
+  for (let i = 0; i < 40 && !await slider(); i++) { await press(page, DOWN); went.push(await at()); }
+  expect(await slider(), went.join(", ")).toBe(true);
   const bar = page.locator("#menu input[type=range]:visible").first();
   expect(await bar.evaluate((e) => e === document.activeElement)).toBe(true);
   const before = Number(await bar.inputValue());

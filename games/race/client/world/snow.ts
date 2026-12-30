@@ -7,13 +7,14 @@ import { spot, type Track } from "../../track.ts";
 import { GLITTER, Mountains, Pines, Puffs, Soft, tunnel } from "./frost.ts";
 import { floorOf, roadsOf } from "./green.ts";
 import { dice } from "../../../../core/client/nature.ts";
-import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
+import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type V3, type Steps, ease } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper, plain, poly, dot, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import { piste } from "./piste.ts";
 import type { Site } from "./place.ts";
 import { boat, string, tube } from "./shapes.ts";
+import { RND, NZ } from "./glsl.ts";
 
 // A mountain on a bright morning: a village with a market, a chair lift, a cave of blue ice, a ski jump into a stadium, a frozen lake, and a yeti who came to watch.
 
@@ -36,7 +37,6 @@ const ICE = 0.02, LAKE = { x: 58, z: 305, w: 208, d: 118 }, CAVE = { from: 600, 
 /** The lift goes from the village over three pieces of road to the top. */
 const LIFT = [[104, 78], [128, -50], [143, -136], [158, -222], [168, -276]] as const;
 const WHITE = "#e9f0fb", SHADE = "#c3d3ec", ROCKS = ["#66758f", "#73839d", "#5a6883", "#8090aa"], GOLD = "#ffc85a", BULBS = ["#ffcf4a", "#ff4a5e", "#4ade8a", "#4ab8ff"], WOOD = ["#a5663a", "#8a4f2e", "#b87a48", "#7a4630"];
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Below 1 is on the lake. */
 const shore = (x: number, z: number) => Math.hypot((x - LAKE.x) / LAKE.w, (z - LAKE.z) / LAKE.d) + Math.sin(x * 0.045 + z * 0.02) * 0.025;
 /** Mountains: middle, radius and height. */
@@ -325,7 +325,7 @@ function jump(y: Yard, high: (x: number, z: number) => number): void {
 
 let field: THREE.Material | null = null, ice: THREE.Material | null = null;
 /** Snow with soft waves and a few sparks, and rock where it is too steep for it. The land of the other places has sand and grass in it. */
-const snowy = (): THREE.Material => (field ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.9 }), { key: "racesnow", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;",
+const snowy = (): THREE.Material => (field ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.9 }), { key: "racesnow", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; " + NZ + " " + RND, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;",
   color: `vec2 q = vAt.xz; vec4 n = nz(q * .012), m = nz(q * .09), g = nz(q * .7); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.1, 1.2, e), steep = smoothstep(.8, .7, normalize(vUp).y + (m.r - .5) * .16 + (n.g - .5) * .08);
     float wave = sin(q.x * .5 + q.y * .9 + n.r * 16. + m.g * 3.) * .5 + .5; vec3 snow_ = vec3(.74, .82, .93) * mix(vec3(.86, .92, 1.), vec3(1.06, 1.04, 1.), n.r * .7 + m.b * .3) * (.95 + .07 * wave) * mix(1., .93 + .13 * g.b, fade); snow_ += step(.996, rnd(floor(q * 9.))) * fade * .25;
     vec2 sun_ = vec2(-.8, .6); float hump = (nz(q * .021).g - nz(q * .021 + sun_ * .035).g) * 1.6 + (nz(q * .055).b - nz(q * .055 + sun_ * .045).b) * .9 + dot(normalize(vUp).xz, sun_) * .9; snow_ *= mix(vec3(1.), vec3(.62, .73, 1.), smoothstep(.0, .34, -hump)) * mix(vec3(1.), vec3(1.16, 1.08, .96), smoothstep(.0, .3, hump));
@@ -335,7 +335,7 @@ function lake(): THREE.Mesh {
   const at: number[] = [], up: number[] = [], col: number[] = [], index: number[] = [], N = 64, RINGS = [0, 0.12, 0.25, 0.4, 0.6, 0.8, 1, 1.12], a = rgb("#5fb0e0"), b = rgb("#a8daf4");
   RINGS.forEach((r, j) => { for (let i = 0; i < N; i++) { const g = (i / N) * 6.2832, x = LAKE.x + Math.cos(g) * LAKE.w * r, z = LAKE.z + Math.sin(g) * LAKE.d * r, wet = software && Math.hypot(x - POND.x, z - POND.z) < POND.r; at.push(x, ICE, z); up.push(0, 1, 0); const q = r ** 2; col.push(...(wet ? rgb("#1f5f9a") : [0, 1, 2].map((n) => a[n] + (b[n] - a[n]) * q))); if (j) { const n = (i + 1) % N, o = (j - 1) * N; index.push(o + i, o + n, j * N + i, o + n, j * N + n, j * N + i); } } });
   const g = new THREE.BufferGeometry(), f = (v: number[]) => new THREE.Float32BufferAttribute(v, 3); g.setAttribute("position", f(at)); g.setAttribute("normal", f(up)); g.setAttribute("color", f(col)); g.setIndex(index);
-  ice ??= patch(solid({ vertexColors: true, roughness: 0.3 }), { key: "racelake", uniforms: { noise: noiseUniform, time: clock }, head: "varying vec3 vAt; uniform sampler2D noise; uniform float time; float iceR; vec4 nz(vec2 p) { return texture2D(noise, p); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
+  ice ??= patch(solid({ vertexColors: true, roughness: 0.3 }), { key: "racelake", uniforms: { noise: noiseUniform, time: clock }, head: "varying vec3 vAt; uniform sampler2D noise; uniform float time; float iceR; " + NZ, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
     color: `vec2 q = vAt.xz; vec4 n = nz(q * .011), m = nz(q * .07), w = nz(q * .023 + 4.); vec3 c = diffuseColor.rgb * (.78 + .4 * n.r);
       float e = fwidth(q.x) + fwidth(q.y), k1 = abs(w.r - .5 + (m.g - .5) * .12), k2 = abs(nz(q * .049 + 9.).g - .5 + (m.r - .5) * .1); c = mix(c, vec3(.86, .95, 1.), max(smoothstep(.012 + e * .004, .004, k1) * .75, smoothstep(.011 + e * .004, .003, k2) * .45) * (1. - smoothstep(.8, 4., e) * .6));
       float dust = smoothstep(.54, .7, n.g * .6 + m.b * .25 + n.b * .2); c = mix(c, vec3(.78, .86, .95), dust * .85); iceR = dust * .6;
@@ -358,7 +358,7 @@ function* onIce(y: Yard, claim: (x: number, z: number, r: number) => void): Step
   // Blocks of ice cut into shapes, that catch the light.
   yield; for (const [x, z] of [[150, 246], [140, 330], [66, 340], [10, 344], [-62, 268], [-100, 236], [212, 268], [206, 320], [90, 398], [0, 402]]) { if (!free(x, z, 3)) continue; k.put(x, ICE, z, rnd() * 6); for (let i = 0; i < 4; i++) { const h = 2.4 + rnd() * 5; k.round((rnd() - 0.5) * 3, -0.2, (rnd() - 0.5) * 3, [[0.9, 0], [1.1, h * 0.6], [0, h]], 6, { color: i % 2 ? "#7fd4fa" : "#c0ecff", glow: 0.14 }, { smooth: false }); } }
   k.put(150, 0, 292, -0.3); if (free(150, 292, 3)) { for (const e of [-2.4, 2.4]) k.box(e, 0, 0, 0.3, 3.6, 0.3, { color: "#6a4630" }); k.box(0, 2, 0, 6.6, 1.65, 0.2, { color: "#6a4630" }); k.board(0, 2.05, 0.14, 6.4, 1.55, M.probably, 0.2); k.quad([3.2, 2.05, -0.14], [-3.2, 2.05, -0.14], [-3.2, 3.6, -0.14], [3.2, 3.6, -0.14], { color: "#ffffff", cell: M.fishing, glow: 0.2 }); }
-  yield; const s = new Kit(y.light, true); s.put(0, 0, 0); penguin(s, "#e8435a"); const N = 14, list = new THREE.InstancedMesh(s.whole(false).geometry, kitMaterial(), N), o = new THREE.Object3D(), rounds = ([[90, 292, 14, 9], [-36, 300, 13, 12], [150, 268, 8, 12], [60, 224, 16, 8]] as const); list.boundingSphere = new THREE.Sphere(new THREE.Vector3(55, 0, 265), 130); y.extra.push(list);
+  yield; const s = new Kit(y.light, true); s.put(0, 0, 0); penguin(s, "#e8435a"); const N = 14, list = new THREE.InstancedMesh(s.whole(false).geometry, kitMaterial(), N), o = new THREE.Object3D(), rounds = ([[94, 282, 14, 9], [-36, 304, 13, 12], [150, 268, 8, 12], [60, 224, 16, 8]] as const); list.boundingSphere = new THREE.Sphere(new THREE.Vector3(55, 0, 265), 130); y.extra.push(list);
   // They go round, some on their feet and some on their belly.
   y.moving.push((time) => { for (let i = 0; i < N; i++) { const [x, z, a, b] = rounds[i % 4], g = time * (0.35 + (i % 3) * 0.07) + i * 1.7, flat = i % 3 === 0; o.position.set(x + Math.cos(g) * a, flat ? 0.55 : ICE, z + Math.sin(g) * b); o.rotation.set(0, -Math.atan2(Math.cos(g) * b, -Math.sin(g) * a), flat ? -1.45 : Math.sin(time * 5 + i) * 0.08, "YXZ"); o.scale.setScalar(1.15); o.updateMatrix(); list.setMatrixAt(i, o.matrix); } list.instanceMatrix.needsUpdate = true; });
 }

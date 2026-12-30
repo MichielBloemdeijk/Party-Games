@@ -3,7 +3,6 @@
 body.playing #hud, body.playing #labels, body.playing #panel, body.playing #tip { display: none; }
 body.in-menu #labels, body.in-menu #panel, body.in-menu #card, body.in-menu #tasks, body.in-menu #tools { display: none; }
 #hud .task, #hud #card { pointer-events: auto; }
-#menu a { color: var(--accent); }
 
 /* Names on the map */
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }

@@ -45,7 +45,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 ## Adding something to a game
 
 - **Weapon, class, skin, level, obstacle or mode:** press Duplicate in the console (T), or add an entry to `library.ts`.
-- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free. Does changing it make nothing easier, or does "half to double" not fit? Then give it a rule for the leaderboards with `fair`.
+- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, search, syncing, limits and saving come for free. The slider offers about a dozen round values around the normal one (`core/shared/steps.ts`). When all numbers of a setting are whole, so is everything it offers. Use `fine` instead of `num` when 1.5 makes sense too, such as for a speed, and `every(60, num(...))` for steps of your own. Does changing it make nothing easier, or does "half to double" not fit? Then give it a rule for the leaderboards with `fair`.
 - **Achievement:** add a few lines to `achievements.ts` of the game, see [how it works](docs/how-it-works.md#achievements). Rather something funny than "win 10 matches", and nothing that makes people spoil the game for others.
 - **Something for the leaderboards to count:** add a line to `stats.ts` of the game, see [how it works](docs/how-it-works.md#leaderboards). It only counts matches from then on.
 - **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
@@ -66,7 +66,7 @@ Make a folder in `games/`. Its name becomes the address of the page and the name
 
 Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for examples. A game needs:
 
-1. `game.json` with its name and description, and a picture called `cover.jpg`. Add the game to `scripts/covers/recipes.ts` and run `npm run covers <folder>` to make one like the others. With `"hidden": true` a game stays out of the menu, Party and War, while its page keeps working. Use that for a game that is not ready. With `"collection": true` every round stands in the menu under Minigames, with its own picture from `rounds/`.
+1. `game.json` with its name and description, and a picture called `cover.jpg`. Add the game to `scripts/covers/recipes.ts` and run `npm run covers <folder>` to make one like the others. With `"hidden": true` a game stays out of the menu, Party and War, while its page keeps working. Use that for a game that is not ready. With `"collection": true` every round stands in the menu under Minigames, with its own picture from `rounds/`. `families` makes [one card of modes that belong together](docs/how-it-works.md#the-lobby).
 2. `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced) and `sim.ts` (rules).
 3. `game.ts`, which hands those to the server with `defineGame`.
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it, and `Help` in `core/client/help.ts` explains the game to whoever opens it for the first time. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.

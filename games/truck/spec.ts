@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { anyway, bool, color, fair, longEnough, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, fine, longEnough, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in metres, times in seconds, speeds in metres per second, money in dollars.
 export const SPEC = {
@@ -36,7 +36,7 @@ export const SPEC = {
     boostShave: num(0.16, 0, 1, "What a close shave puts in the tank"),
     draft: num(1.14, 1, 2, "Multiplies the top speed right behind somebody"),
     // Each other
-    bump: num(1, 0, 4, "Multiplies how hard trucks push each other"),
+    bump: fine(1, 0, 4, "Multiplies how hard trucks push each other"),
     stealRange: num(8, 2, 20, "How close to the truck or the trailer of somebody else you have to be"),
     stealTime: num(1.35, 0.1, 6, "Seconds. It runs back while the other one boosts"),
     tugBack: num(0.6, 0, 4, "How fast a boost pulls your load back out of the hands of a thief"),
@@ -61,8 +61,8 @@ export const SPEC = {
     shave: num(10, 0, 200, "For passing a car with a hair between you"),
     goldPay: num(480, 0, 5000, "What the golden load is worth, on top of the way. The weather does not change it"),
     goldTick: num(8, 0, 100, "What whoever pulls the golden load gets, every second"),
-    goldGuard: num(1, 0, 30, "Seconds in which nobody can take the golden load from whoever just got it"),
-    orderPay: num(2, 1, 5, "Multiplies the pay of a load that a yard wants right now"),
+    goldGuard: fine(1, 0, 30, "Seconds in which nobody can take the golden load from whoever just got it"),
+    orderPay: fine(2, 1, 5, "Multiplies the pay of a load that a yard wants right now"),
     orderTwo: num(5, 1, 12, "From this many people on two of those at once"),
     orderTime: num(38, 0, 120, "Seconds for that, on top of the way there at a normal speed"),
     consolation: num(0.35, 0, 1, "What you still get for a load that is ruined completely"),
@@ -83,13 +83,13 @@ export const SPEC = {
     stealCash: num(0.25, 0, 1, "What a thief gets at once, as a part of the load. Twice as much from whoever is in front"),
     stealMost: num(2, 0, 20, "That often"),
     stealGuard: num(0.5, 0, 5, "How much longer nobody can steal it, for every time that it was stolen before"),
-    stealBack: num(4, 0, 12, "Seconds until somebody who was robbed can take it back. Until then the thief gets a head start"),
+    stealBack: fine(4, 0, 12, "Seconds until somebody who was robbed can take it back. Until then the thief gets a head start"),
     revenge: num(12, 0, 60, "Seconds in which whoever was robbed sees where the thief is, and may take it back before others"),
     fence: bool(true, "A stolen load goes to the nearest yard for the full pay, and no longer to its own"),
     nightSteal: num(0.6, 0.1, 2, "Multiplies how long stealing takes in the night"),
     yards: num(3, 2, 12, "How many yards are open in a shift, at least. With more than 7 people it is one for every 2.4 of them"),
     // On the way
-    quiet: num(3, 1, 60, "Seconds without anything happening to you until something is on the road ahead"),
+    quiet: fine(3, 1, 60, "Seconds without anything happening to you until something is on the road ahead"),
     geese: num(5, 0, 12, "Rows of geese at the same time"),
     gooseTurns: num(4, 0, 20, "How often you have to turn the wheel the other way to throw a goose out. 0 = never"),
     gooseTime: num(6, 0, 30, "Seconds that an angry goose stays in your cab"),
@@ -105,7 +105,7 @@ export const SPEC = {
   view: {
     fov: num(62, 40, 100),
     near: num(1, 0.5, 2, "How far behind the truck the camera is"),
-    shake: num(1, 0, 4),
+    shake: fine(1, 0, 4),
     volume: num(0.5, 0, 1),
   },
   bots: {
@@ -144,9 +144,9 @@ export const SPEC = {
   gear: {
     name: text("New thing"),
     says: text(""),
-    speed: num(1, 0.5, 2), power: num(1, 0.5, 3), grip: num(1, 0.5, 3), bump: num(1, 0.2, 5, "Multiplies how hard you push"), boost: num(1, 0.2, 5, "Multiplies how long a tank lasts"), hook: num(1, 0.2, 5), tips: num(1, 0, 10, "Multiplies what you get for close shaves"),
+    speed: num(1, 0.5, 2), power: num(1, 0.5, 3), grip: num(1, 0.5, 3), bump: num(1, 0.2, 5, "Multiplies how hard you push"), boost: num(1, 0.2, 5, "Multiplies how long a tank lasts"), hook: num(1, 0.2, 5), tips: fine(1, 0, 10, "Multiplies what you get for close shaves"),
     price: num(80, 0, 1000),
-    horn: num(0, 0, 20, "How hard your hoot pushes everybody close to you"), soup: bool(false, "Your hoot leaves soup behind you"), soft: num(1, 0, 2, "Multiplies what bumps do to your load"),
+    horn: fine(0, 0, 20, "How hard your hoot pushes everybody close to you"), soup: bool(false, "Your hoot leaves soup behind you"), soft: num(1, 0, 2, "Multiplies what bumps do to your load"),
   },
   classes: { name: text("Truck"), about: text("") },
   skins: SKIN_FIELDS,

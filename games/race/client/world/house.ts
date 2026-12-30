@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { software } from "../../../../core/client/device.ts";
+import { software, solid } from "../../../../core/client/device.ts";
 import { dice } from "../../../../core/client/nature.ts";
+import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { drift } from "./green.ts";
 import type { Track } from "../../track.ts";
 import { CABINET, STOOL, TABLE } from "../../tracks/house.ts";
 import { BALL, decoOf, type Deco } from "./houseparty.ts";
-import { Kit, Light, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { Kit, lamplit, Light, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { landOf, lines } from "./land.ts";
 import { dot, fill, paper, plain, poly, signs, words, type Cell, type Draw } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -13,6 +14,7 @@ import type { Site } from "./place.ts";
 import { neon } from "./nightshop.ts";
 import { room, sock, string, tube } from "./shapes.ts";
 import { claim, clear, club, CUP, cup, GLOBE, guest, mirrorBalls, partyRoad, record, tent } from "./wildparty.ts";
+import { NZ } from "./glsl.ts";
 
 // A living room at one in the morning, seen by somebody of ten centimetres: a TV as high as a building, friends as high as towers who dance and play,
 // a sofa with everything below it that was ever lost, a hill of books, a coffee table with crisps, and a pizza box that stands open.
@@ -280,6 +282,15 @@ function party(y: Yard, b: Boards): void {
   y.sign(520, 1, b.wifi, { w: 8, up: 2.4, glow: 0.9, off: 2.6 }); y.sign(300, -1, b.sorry, { w: 9, up: 2.4, glow: 0.8, off: 2.4 });
 }
 
+/** The back of a book in the case: round, with ribs of the binding, gold lines, and a title or a small star. */
+function spine(k: Kit, w: number, t: number, color: string, title: Cell | null): void {
+  const W = (w - 0.15) / 2, line: [number, number][] = [[-W, -1], [-W * 0.72, -0.35], [-W * 0.3, -0.05], [W * 0.3, -0.05], [W * 0.72, -0.35], [W, -1]], gold: Paint = { color: "#ffc861", glow: 0.35, foot: 1 };
+  const ring = (y0: number, y1: number, out: number, q: Paint) => { for (let i = 0; i < 5; i++) { const [a, z0] = line[i], [b, z1] = line[i + 1]; k.quad([a, y0, z0 + out], [b, y0, z1 + out], [b, y1, z1 + out], [a, y1, z0 + out], i === 0 || i === 4 ? { ...q, foot: 0.62 } : q); } };
+  ring(0, t, 0, { color, foot: 0.85 }); for (const h of [0.06, 0.9]) ring(t * h, t * h + 0.42, 0.1, gold); for (const h of [0.2, 0.76]) ring(t * h, t * h + 0.6, 0.22, { color });
+  if (title) { const u = w * 0.27; k.quad([u, t * 0.24, 0.1], [u, t * 0.74, 0.1], [-u, t * 0.74, 0.1], [-u, t * 0.24, 0.1], { color: "#fff3dc", cell: title, glow: 0.2 }); }
+  else { const r = w * 0.2, y = t * 0.5; k.quad([0, y - r * 1.6, 0.08], [r, y, 0.08], [0, y + r * 1.6, 0.08], [-r, y, 0.08], gold); }
+}
+
 /** The road climbs over everything that somebody meant to read, and ends on what they play instead. Behind it is the bookcase. */
 function* books(y: Yard, b: Boards): Steps {
   const { kit: k, rnd, main } = y, pages: Paint = { color: "#f7ecd2" };
@@ -289,7 +300,7 @@ function* books(y: Yard, b: Boards): Steps {
   // The case: dark wood, four shelves, and books that lean on each other.
   const x0 = -18, x1 = 214, z = -274, D = 24, wood: Paint = { color: "#7a4a64" }, H = 108; yield; for (const x of [x0, (x0 + x1) / 2, x1]) { k.put(x, FLOOR, z); k.box(0, 0, -D / 2, 3, H, D, wood); } for (let i = 0; i < 2; i++) { const l = (x1 - x0) / 2; k.put(x0 + l * (i + 0.5), FLOOR, z); k.box(0, H, -D / 2, l + 6, 3, D + 2, wood, { under: true }); k.quad([-l / 2, 0, -D + 0.5], [l / 2, 0, -D + 0.5], [l / 2, H, -D + 0.5], [-l / 2, H, -D + 0.5], { color: "#3a2348" }); }
   for (let r = 0; r < 4; r++) { yield; const h = 1 + r * 27; for (let i = 0; i < 2; i++) { const l = (x1 - x0) / 2, a = x0 + l * i + 2, e = a + l - 4; k.put((a + e) / 2, FLOOR + h, z); k.box(0, -1.6, -D / 2, l, 1.6, D, wood, { under: true }); k.quad([-l / 2, 24.8, -3], [l / 2, 24.8, -3], [l / 2, 25.3, -3], [-l / 2, 25.3, -3], { color: BULBS[(r + i) % 4], glow: 2.4 }); y.light.add((a + e) / 2 - 20, FLOOR + h + 17, z + 6, BULBS[(r + i) % 4], 0.9, 40); y.light.add((a + e) / 2 + 24, FLOOR + h + 17, z + 6, BULBS[(r + i) % 4], 0.9, 40);
-      for (let x = a + 1; x < e - 7; ) { if (rnd() < 0.1) { const g = 9 + rnd() * 5; if (rnd() < 0.5) { k.put(x + g / 2, FLOOR + h, z); pawn(k, 0, 0, -8, BULBS[Math.floor(rnd() * 4)], 3.4); } x += g; continue; } const w = 3 + rnd() * 3.4, t = 15 + rnd() * 8, d = 14 + rnd() * 4, col = BOOKS[Math.floor(rnd() * BOOKS.length)]; k.put(x + w / 2, FLOOR + h, z); k.box(0, 0, -d / 2 - 1, w - 0.15, t, d, { color: col, foot: 0.8 }); k.quad([-w * 0.42, t * 0.72, -0.9], [w * 0.42, t * 0.72, -0.9], [w * 0.42, t * 0.86, -0.9], [-w * 0.42, t * 0.86, -0.9], { color: rnd() < 0.5 ? "#ffe9b0" : "#ffffff", glow: 0.15 }); if (w > 5) { const c = part(b.titles, Math.floor(rnd() * 4)), u = w * 0.36, T = t * 0.66; k.quad([u, 1, -0.88], [u, T, -0.88], [-u, T, -0.88], [-u, 1, -0.88], { color: "#fff3dc", cell: c, glow: 0.2 }); } x += w; } } }
+      for (let x = a + 1; x < e - 7; ) { if (rnd() < 0.1) { const g = 9 + rnd() * 5; if (rnd() < 0.5) { k.put(x + g / 2, FLOOR + h, z); pawn(k, 0, 0, -8, BULBS[Math.floor(rnd() * 4)], 3.4); } x += g; continue; } const w = 3 + rnd() * 3.4, t = 15 + rnd() * 8, d = 14 + rnd() * 4, col = BOOKS[Math.floor(rnd() * BOOKS.length)]; k.put(x + w / 2, FLOOR + h, z); k.box(0, 0, -d / 2 - 1, w - 0.15, t, d, { color: col, foot: 0.8 }); if (!software) { rnd(); spine(k, w, t, col, w > 5 ? part(b.titles, Math.floor(rnd() * 4)) : null); } else { k.quad([-w * 0.42, t * 0.72, -0.9], [w * 0.42, t * 0.72, -0.9], [w * 0.42, t * 0.86, -0.9], [-w * 0.42, t * 0.86, -0.9], { color: rnd() < 0.5 ? "#ffe9b0" : "#ffffff", glow: 0.15 }); if (w > 5) { const c = part(b.titles, Math.floor(rnd() * 4)), u = w * 0.36, T = t * 0.66; k.quad([u, 1, -0.88], [u, T, -0.88], [-u, T, -0.88], [-u, 1, -0.88], { color: "#fff3dc", cell: c, glow: 0.2 }); } } x += w; } } }
   for (let i = 0; i < 60; i++) { const s = 1230 + i * 3.1, side = i % 3 ? 1 : -1, q = y.at(s, side * (y.wall(s, side) + 1.5)); if (s > 1372 || y.blocks(q.x, q.z, q.y, main, 1)) continue; y.people.add(q.x, q.y - 0.2, q.z, 1 + rnd() * 0.2, { close: true, flag: rnd() < 0.1 }); }
 }
 
@@ -312,19 +323,44 @@ function table(y: Yard, b: Boards): void {
   string(k, [-84, T + 24, -100], [6, T + 24, -100], 4, BULBS, 4, 0.7); for (const e of [-84, 6]) { k.put(e, T, -100); k.pole(0, 0, 0, 0.7, 25, { color: CREAM }); }
 }
 
+/** How high the crust is where the shortcut runs over it, from 0 to 1. */
+const pressed = (R: number) => (g: number, r: number) => (r > R - 3.4 && Math.cos(g) > 0 ? 0.2 + 0.8 * Math.min(1, Math.max(0, (Math.abs(Math.sin(g)) * R - 8) / 3)) : 1);
+let crust: THREE.Material | null = null;
+/** The pizza and its box, in one shape with a paint of their own: melted cheese with sauce and brown blisters, a crust from a hot oven that the shortcut has pressed flat, and cardboard with spots of grease. */
+function baked(k: Kit, y: Yard, C: number, T: number, Z: number, R: number): void {
+  const n = 72, line: [number, number][] = [[0, 1.2], [R * 0.5, 1.2], [R - 3.4, 1.25], [R - 2.8, 2.3], [R - 1.8, 2.75], [R - 0.8, 2.4], [R, 0.1]]; k.put(C, T, Z);
+  for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, c = ((i + 1) / n) * 6.2832; if (Math.abs((a + c) / 2 - Math.PI) < 0.5) continue; const lump = (g: number, r: number) => (r > R - 3.4 ? 0.9 + 0.06 * Math.sin(g * 11) + 0.04 * Math.sin(g * 23 + 1) : 1), low = pressed(R), p = (g: number, [r, h]: [number, number]): V3 => [Math.cos(g) * r, h * lump(g, r) * low(g, r), Math.sin(g) * r]; for (let j = 0; j + 1 < line.length; j++) if (j) k.quad(p(a, line[j + 1]), p(a, line[j]), p(c, line[j]), p(c, line[j + 1]), { color: "#ffffff" }); else k.tri(p(a, line[0]), p(c, line[1]), p(a, line[1]), { color: "#ffffff" }); }
+  crust ??= patch(lamplit(solid({ vertexColors: true, roughness: 0.62 })), { key: "pizza", uniforms: { noise: noiseUniform }, head: "varying vec3 vP; uniform sampler2D noise; " + NZ, vertex: "vP = transformed;",
+    color: `vec2 q = vP.xz - vec2(${C.toFixed(2)}, ${Z.toFixed(2)}); float r = length(q); vec3 c;
+      if (r < ${(R + 0.1).toFixed(1)} && vP.y > ${(T + 0.09).toFixed(2)} && vP.y < ${(T + 3.6).toFixed(2)} && min(diffuseColor.r, diffuseColor.b) > .98) {
+        vec4 n = nz(q * .021), m = nz(q * .055 + .3), g = nz(q * .19); float rim = smoothstep(${(R - 3.5).toFixed(1)}, ${(R - 2.9).toFixed(1)}, r + (m.r - .5) * .8);
+        // Cheese that ran together, with sauce between it, and brown where it blistered.
+        float melt = n.r * .5 + m.g * .5; c = mix(vec3(.84, .3, .025), vec3(1., .6, .1), smoothstep(.42, .62, melt)); c = mix(c, vec3(.62, .1, .035), smoothstep(.47, .4, melt + (g.r - .5) * .12) * .85); c = mix(c, vec3(.62, .1, .035), smoothstep(${(R - 5.2).toFixed(1)}, ${(R - 3.7).toFixed(1)}, r + (m.b - .5) * 2.5) * .8);
+        c = mix(c, vec3(.5, .2, .05), smoothstep(.62, .74, g.g * .6 + m.r * .4) * .75); c *= .86 + .28 * g.b;
+        vec3 bread = mix(vec3(.55, .25, .075), vec3(.9, .55, .22), smoothstep(.3, .7, m.r * .6 + g.r * .4)); bread = mix(bread, vec3(.17, .07, .03), smoothstep(.6, .72, g.g * .55 + n.b * .45) * .8); c = mix(c, bread, rim);
+      } else {
+        // Cardboard: fibres, and grease that soaked in.
+        vec4 n = nz(vP.xz * .03 + vP.y * .021), f = nz(vec2(vP.x * .5 + vP.z * .5, vP.y * .9 + vP.z * .13)); c = diffuseColor.rgb * (.9 + .2 * f.g) * (.88 + .2 * n.g); c = mix(c, c * vec3(.72, .56, .4), smoothstep(.56, .6, n.r * .75 + f.r * .25) * .7);
+      }
+      diffuseColor.rgb = c;` });
+  const m = k.whole(false); m.material = crust; y.extra.push(m);
+}
+
 /** The footstool with the last pizza on it. A slice is missing exactly where the road should be. */
 function pizza(y: Yard, b: Boards): void {
   const { kit: k, rnd } = y, X = -200, Z = 155, W = 37, D = 33, T = STOOL - 0.1, card: Paint = { color: "#d9a868" }, inner: Paint = { color: "#f0cf98" }, cut = y.t.paths[1], hole = y.t.jumps.find((j) => j.path === 1)!, lip = y.at(hole.s, 0, 0, cut), gap = lip.x - hole.hole / 2;
   // The stool: a round cushion on short feet, with buttons.
   k.put(X, 0, 178); k.box(0, 2.4, 0, 134, T - 3.6, 128, { color: "#b0386e" }); k.box(0, T - 1.2, 0, 136, 1.2, 130, { color: "#d84f8a" }); for (const e of [-1, 1]) for (const f of [-1, 1]) k.round(e * 58, FLOOR, f * 55, [[2.6, 0], [4, 3]], 8, { color: "#c9a24a" }); for (let i = -4; i <= 4; i++) for (const e of [-1, 1]) { k.ball(i * 14, T * 0.6, e * 64.4, 1, { color: AMBER, glow: 0.7 }, 1, 0); k.ball(e * 67.4, T * 0.6, i * 13, 1, { color: AMBER, glow: 0.7 }, 1, 0); }
   // The box: a tray with a way in and a way out, and its lid behind it.
-  k.put(X, T, Z); k.quad([-W, 0.08, D], [W, 0.08, D], [W, 0.08, -D], [-W, 0.08, -D], inner); k.box(0, 0, -D, W * 2, 3.4, 0.7, card); k.box(0, 0, D, W * 2, 3.4, 0.7, card); for (const e of [-1, 1]) for (const f of [-1, 1]) { const l = D - 6.2; k.box(e * W, 0, f * (6.2 + l / 2), 0.7, 3.4, l, card); }
-  { const H = 30, back = 9, at = (u: number, v: number, o = 0): V3 => [u * W, 3.2 + v * H, D + 0.4 + v * back + o]; k.quad(at(1, 0), at(-1, 0), at(-1, 1), at(1, 1), inner); k.quad(at(-1, 0, 0.6), at(1, 0, 0.6), at(1, 1, 0.6), at(-1, 1, 0.6), card); for (const e of [-1, 1]) k.quad(...((e > 0 ? [at(1, 0, 0.6), at(1, 0, -3), at(1, 1, -3), at(1, 1, 0.6)] : [at(-1, 0, -3), at(-1, 0, 0.6), at(-1, 1, 0.6), at(-1, 1, -3)]) as [V3, V3, V3, V3]), card); k.quad(at(1, 1, -3), at(-1, 1, -3), at(-1, 1, 0.6), at(1, 1, 0.6), card);
-    k.quad(at(0.9, 0.3, -0.15), at(-0.9, 0.3, -0.15), at(-0.9, 0.86, -0.15), at(0.9, 0.86, -0.15), { color: "#ffffff", cell: b.pizza, glow: 0.8 }); k.quad(at(-0.9, 0.3, 0.75), at(0.9, 0.3, 0.75), at(0.9, 0.86, 0.75), at(-0.9, 0.86, 0.75), { color: "#ffffff", cell: b.pizza, glow: 0.8 }); }
+  const own = software ? k : new Kit(y.light, true); { const k = own;
+  k.put(X, T, Z); k.quad([-W, 0.08, D], [W, 0.08, D], [W, 0.08, -D], [-W, 0.08, -D], inner); k.box(0, 0, -D, W * 2, 3.4, 0.7, card); k.box(0, 0, D, W * 2, 3.4, 0.7, card); for (const e of [-1, 1]) for (const f of [-1, 1]) { const l = D - 7.5; k.box(e * W, 0, f * (7.5 + l / 2), 0.7, 3.4, l, card); }
+  }
+  { const H = 30, back = 9, at = (u: number, v: number, o = 0): V3 => [u * W, 3.2 + v * H, D + 0.4 + v * back + o], lid = own; lid.quad(at(1, 0), at(-1, 0), at(-1, 1), at(1, 1), inner); lid.quad(at(-1, 0, 0.6), at(1, 0, 0.6), at(1, 1, 0.6), at(-1, 1, 0.6), card); for (const e of [-1, 1]) lid.quad(...((e > 0 ? [at(1, 0, 0.6), at(1, 0, -3), at(1, 1, -3), at(1, 1, 0.6)] : [at(-1, 0, -3), at(-1, 0, 0.6), at(-1, 1, 0.6), at(-1, 1, -3)]) as [V3, V3, V3, V3]), card); lid.quad(at(1, 1, -3), at(-1, 1, -3), at(-1, 1, 0.6), at(1, 1, 0.6), card);
+    k.put(X, T, Z); k.quad(at(0.9, 0.3, -0.15), at(-0.9, 0.3, -0.15), at(-0.9, 0.86, -0.15), at(0.9, 0.86, -0.15), { color: "#ffffff", cell: b.pizza, glow: 0.8 }); k.quad(at(-0.9, 0.3, 0.75), at(0.9, 0.3, 0.75), at(0.9, 0.86, 0.75), at(-0.9, 0.86, 0.75), { color: "#ffffff", cell: b.pizza, glow: 0.8 }); }
   // The pizza, without the slice that somebody took.
-  const R = 29.5, n = 24, C = gap + 5.6; k.put(C, T, Z); for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, c = ((i + 1) / n) * 6.2832, m = (a + c) / 2; if (Math.abs(m - Math.PI) < 0.5) continue; const p = (g: number, r: number, h: number): V3 => [Math.cos(g) * r, h, Math.sin(g) * r]; k.tri([0, 1.2, 0], p(c, R - 3, 1.2), p(a, R - 3, 1.2), { color: i % 2 ? "#ffd04a" : "#ffc43a", glow: 0.18 }); for (const [r0, h0, r1, h1, col] of [[R - 3, 1.2, R - 2.4, 2.8, "#e8a13a"], [R - 2.4, 2.8, R - 0.6, 2.8, "#f0b050"], [R - 0.6, 2.8, R, 0.1, "#c97f2e"]] as const) k.quad(p(a, r1, h1), p(a, r0, h0), p(c, r0, h0), p(c, r1, h1), { color: col }); }
+  const R = 29.5, n = software ? 24 : 72, C = gap + 5.6; if (!software) baked(own, y, C, T, Z, R); k.put(C, T, Z); if (software) for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, c = ((i + 1) / n) * 6.2832, m = (a + c) / 2; if (Math.abs(m - Math.PI) < 0.5) continue; const low = pressed(R), p = (g: number, r: number, h: number): V3 => [Math.cos(g) * r, h * low(g, r), Math.sin(g) * r]; k.tri([0, 1.2, 0], p(c, R - 3, 1.2), p(a, R - 3, 1.2), { color: i % 2 ? "#ffd04a" : "#ffc43a", glow: 0.18 }); for (const [r0, h0, r1, h1, col] of [[R - 3, 1.2, R - 2.4, 2.8, "#e8a13a"], [R - 2.4, 2.8, R - 0.6, 2.8, "#f0b050"], [R - 0.6, 2.8, R, 0.1, "#c97f2e"]] as const) k.quad(p(a, r1, h1), p(a, r0, h0), p(c, r0, h0), p(c, r1, h1), { color: col }); }
   for (const e of [-1, 1]) { const a = Math.PI + e * 0.52, p = (r: number, h: number): V3 => [Math.cos(a) * r, h, Math.sin(a) * r], q: Paint = { color: "#ffe9a0", glow: 0.2 }; if (e > 0) k.quad(p(0, 0.1), p(R - 1, 0.1), p(R - 1, 1.2), p(0, 1.2), q); else k.quad(p(R - 1, 0.1), p(0, 0.1), p(0, 1.2), p(R - 1, 1.2), q); }
-  for (let i = 0; i < 30; i++) { const a = i * 2.4 + 0.3, r = 7 + Math.sqrt(i / 30) * 18, px = Math.cos(a) * r, pz = Math.sin(a) * r; if (Math.abs(pz) < 6.4) continue; if (i % 3 === 0) k.round(px, 1.2, pz, [[2.9, 0], [2.7, 0.5], [0, 0.55]], 12, { color: "#d8323f", glow: 0.08 }); else if (i % 3 === 1) k.round(px, 1.2, pz, [[1.2, 0], [1.2, 0.5], [0.5, 0.5], [0.5, 0]], 9, { color: "#3a2a50" }); else k.quad([px - 1.8, 1.5, pz + 0.9], [px + 1.8, 1.9, pz + 0.9], [px + 1.8, 1.5, pz - 0.9], [px - 1.8, 1.9, pz - 0.9], { color: "#3fa85a" }); }
+  for (let i = 0; i < 30; i++) { const a = i * 2.4 + 0.3, r = 7 + Math.sqrt(i / 30) * 18, px = Math.cos(a) * r, pz = Math.sin(a) * r; if (Math.abs(pz) < 6.4) continue; if (i % 3 === 0 && !software) k.round(px, 1.3, pz, [[2.9, 0], [3.05, 0.75], [2.6, 0.8], [2.2, 0.45], [0, 0.35]], 14, (j) => ({ color: j < 2 ? "#8f1f22" : j === 2 ? "#b52a28" : "#d8402f", glow: 0.06, foot: 1 })); else if (i % 3 === 0) k.round(px, 1.2, pz, [[2.9, 0], [2.7, 0.5], [0, 0.55]], 12, { color: "#d8323f", glow: 0.08 }); else if (i % 3 === 1) k.round(px, 1.2, pz, [[1.2, 0], [1.2, 0.5], [0.5, 0.5], [0.5, 0]], 9, { color: "#3a2a50" }); else k.quad([px - 1.8, 1.5, pz + 0.9], [px + 1.8, 1.9, pz + 0.9], [px + 1.8, 1.5, pz - 0.9], [px - 1.8, 1.9, pz - 0.9], { color: "#3fa85a" }); }
   // Cheese that goes with it, from the crust to where the slice went.
   for (let i = 0; i < 5; i++) { const e = i - 2; k.beam([-1.5 - Math.abs(e), 0.9, e * 0.9], [-9.5 + Math.abs(e) * 0.4, 0.5 - (i % 2) * 0.3, e * 1.7], 0.5, { color: "#ffe27a", glow: 0.4 }); }
   for (const [dx, dz] of [[-26, -24], [26, -24], [26, 24], [-26, 24]]) y.light.add(X + dx, T + 10, Z + dz, AMBER, 1.2, 34); y.light.add(-150, T + 12, 215, PINK, 1.2, 40); y.light.add(-250, T + 12, 215, BLUE, 1.2, 40); y.light.add(-200, T + 12, 240, AMBER, 1, 40);

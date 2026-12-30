@@ -3,6 +3,7 @@ import { software, solid } from "../../../../core/client/device.ts";
 import { noiseUniform, patch, WORLD, WORLD_AT } from "../../../../core/client/shade.ts";
 import { Bag, lamplit, type Steps, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { HS } from "./glsl.ts";
 
 // The road of the pop-up book, for graphics on Max only: every page has its own print. It is sheet music at the start, a watercolour sea, a treasure map with a
 // dotted route, pleated paper, a comic with the castle and the dragon in it, and squared paper on which somebody still draws. At the edge of the book the
@@ -69,7 +70,7 @@ export function pagesOfRoad(y: Yard): void {
   });
 }
 const HEAD = `uniform sampler2D drawings;
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 float on_(float d, float e) { return smoothstep(e, -e, d); }
 /** One drawing: \`o\` from -.5 to .5, x to the right and y to where you drive. */
 vec2 draw_(float n, vec2 o, vec2 dx, vec2 dy) { if (max(abs(o.x), abs(o.y)) > .49) return vec2(0.); vec2 cell = vec2(mod(n, 4.), 3. - floor(n / 4.)); return textureGrad(drawings, (cell + .5 + o) * .25, dx * .25, dy * .25).rg; }`;
@@ -86,13 +87,15 @@ const SURFACE = (length: number, folds: number[]) => `
       // Sheet music. The five lines run along the road, and the notes are only now and then.
       begin = s > ${f(PART.music)} ? s - ${f(PART.music)} : 1e3; k = mix(vec3(.4, .33, .225), vec3(.47, .405, .295), big.g); old = mix(old, 1., .45);
       float staff = on_(abs(abs(fract(l / 1.7 + .5) - .5) * 1.7) - .045, .03 + el) * on_(off - 3.6, .02) * step(kind, .5); k = mix(k, ink, staff * .62);
+      // A printed border along both sides: a blue band with a row of bows, and a thin red line.
+      if (kind < .5) { float bow_ = on_(length(vec2((fract(vRoad.x / 2.4) - .5) * 2.4, room - 2.05)) - 1.02, .05 + e); k = mix(k, vec3(.1, .19, .43), max(on_(room - 1.35, .04 + el), mix(.55 * on_(room - 2.8, .3), bow_, near_)) * on_(.62 - room, .03 + el) * .9); k = mix(k, vec3(.46, .08, .07), on_(abs(room - 3.25) - .07, .03 + el) * .8); }
       if (kind < .5 && (vRoad.x < -100. || vRoad.x > 30.)) {
-        // They are printed thin, so that nobody takes one for a hole. They stand upright for who drives there: a head on a line, a stem, and a flag or a second note.
-        float N = 15., id = floor(vRoad.x / N), h = hs(vec2(id, 3.)), at = (floor(h * 5.) - 2.) * .85, two = step(.55, hs(vec2(id, 5.))); vec2 o = vec2(l - at, (fract(vRoad.x / N) - .5) * N / 2.1 + 1.6), r = vec2(o.x * .94 + o.y * .34, o.y * .94 - o.x * .34); float some = step(.2, hs(vec2(id, 8.)));
+        // They are printed in warm colours, so that nobody takes one for a hole or a boost. They stand upright for who drives there: a head on a line, a stem, and a flag or a second note.
+        float N = 15., id = floor(vRoad.x / N), h = hs(vec2(id, 3.)), at = (floor(h * 5.) - 2.) * .85, two = step(.55, hs(vec2(id, 5.))); vec2 o = vec2(l - at, (fract(vRoad.x / N) - .5) * N / 2.1 + 1.6) / 1.2, r = vec2(o.x * .94 + o.y * .34, o.y * .94 - o.x * .34); float some = step(.2, hs(vec2(id, 8.)));
         float note = max(on_(length(r / vec2(.85, .62)) - 1., .1 + e), on_(max(abs(o.x - .74) - .1, abs(o.y - 1.7) - 1.7), .03 + e)); vec2 p2 = o - vec2(2.3, .35), r2 = vec2(p2.x * .94 + p2.y * .34, p2.y * .94 - p2.x * .34);
         note = max(note, two * max(max(on_(length(r2 / vec2(.85, .62)) - 1., .1 + e), on_(max(abs(p2.x - .74) - .1, abs(p2.y - 1.7) - 1.7), .03 + e)), on_(max(abs(o.x - 1.89) - 1.25, abs(o.y - 3.35 - (o.x - .74) * .152) - .24), .04 + e))); note = max(note, (1. - two) * on_(max(abs(o.x - 1.2) - .55, abs(o.y - 3.2 + (o.x - .74) * .9) - .3), .04 + e));
         if (vRoad.x > 30. && vRoad.x < 60.) { note = draw_(15., vec2(l, (vRoad.x - 45.) / 2.1) / 8.5, vec2(px.y, px.x / 2.1) / 8.5, vec2(py.y, py.x / 2.1) / 8.5).r; some = 1.; }
-        k = mix(k, ink, note * some * .6);
+        float hue = mod(id, 3.); k = mix(k, hue < 1. ? vec3(.44, .06, .06) : hue < 2. ? vec3(.42, .19, .05) : vec3(.24, .07, .3), note * some * .82);
         k = mix(k, ink, on_(abs(fract(vRoad.x / 57.) * 57. - 28.5) - .14, .05 + es) * on_(off - 3.42, .03) * .6);
       }
     } else if (s < ${f(PART.map)}) {
@@ -174,7 +177,7 @@ export const inWave = (x: number, z: number): boolean => !software && x > 292 &&
 
 /** A pencil as long as a street: it leans over the road, and its point has just drawn what you drive over. `beam` of the kit that is printed as card. */
 export function pencil(y: Yard, page: number, s = 1622): void {
-  if (software) return; const { kit: k } = y, foot = y.at(s, -(y.wall(s, -1) + 4.2)), over = y.at(s, y.wall(s, 1) + 11), H = 38, from: V3 = [foot.x, page, foot.z], way = new THREE.Vector3(over.x - foot.x, H - page, over.z - foot.z), long = way.length(); way.normalize(); k.put(0, 0, 0);
+  if (software) return; const { kit: k } = y, foot = y.at(s, -(y.wall(s, -1) + 9.8)), over = y.at(s, y.wall(s, 1) + 11), H = 38, from: V3 = [foot.x, page, foot.z], way = new THREE.Vector3(over.x - foot.x, H - page, over.z - foot.z), long = way.length(); way.normalize(); k.put(0, 0, 0);
   const side = new THREE.Vector3(0, 1, 0).cross(way).normalize(), up = way.clone().cross(side), ring = (t: number, r: number): V3[] => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + 0.52, p = way.clone().multiplyScalar(t).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r); return [from[0] + p.x, from[1] + p.y, from[2] + p.z]; });
   // The point, the wood that was cut, the paint, a band of metal and the rubber.
   const parts: [number, number, string][] = [[0, 0.05, "#262c48"], [2.6, 0.75, "#262c48"], [2.6, 0.75, "#f0cf9a"], [9.5, 2.5, "#f0cf9a"], [9.5, 2.6, "#f2442e"], [long - 7, 2.6, "#f2442e"], [long - 7, 2.75, "#ffe189"], [long - 4, 2.75, "#ffe189"], [long - 4, 2.5, "#ff8f7d"], [long, 2.4, "#ff8f7d"]];

@@ -8,6 +8,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
+import { pick } from "../../../core/client/options.ts";
 import { padOn, stick } from "../../../core/client/pad.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -174,42 +175,25 @@ const help = new Help("breach");
 const PLAYS = ["Dig and carry it home", "Make better gear", "Break their core"], cards = [0, 1, 2].map(() => { const c = el("canvas", {}), b = el("b", {}); return { c, b, root: el("div", { className: "card" }, el("i", {}), c, b) }; });
 const helpBox = document.getElementById("help")!, plays = el("div", { className: "plays" }, ...cards.map((c) => c.root)), more = el("button", { className: "more", onclick: () => { const on = helpBox.classList.toggle("all"); more.textContent = on ? "Less" : "More"; } }, "More");
 let helped = false;
-/** The play in the menu, and the three in the explanation, with your own character. */
+/** The three plays in the explanation, with your own character. */
 function playStory(p: Player, now: number): void {
   if (!plays.isConnected) helpBox.prepend(plays, more);
-  const open = !helpBox.hidden; if (!open && !menu.visible) { helped = false; return; }
+  const open = !helpBox.hidden; if (!open) { helped = false; return; }
   const c = clothesOf(dressed as never, p), who = { coat: colorOf(p), own: COLORS[p.color % COLORS.length], hat: c.hat, accent: c.accent, foe: p.team === 1 ? 2 : 1, gem: dressed!.blocks.gem.blockColor };
-  const part = view.story(open ? cards.map((k) => k.c) : [portrait], who, now, open !== helped); helped = open;
+  const part = view.story(cards.map((k) => k.c), who, now, !helped); helped = true;
   cards.forEach((k, n) => { setText(k.b, say(PLAYS[n])); k.root.classList.toggle("on", n === part); });
-  setText(caption, `${part + 1}. ${say(PLAYS[part])}`);
 }
 /** Settings that change how a clan works together. Like all settings of the match, only the host can change them. */
-interface Choice { title: string; note: () => string; now: () => unknown; options: [string, unknown][]; set: (v: unknown) => void }
 const main = (key: string) => (value: unknown) => room.send("content", { op: "set", group: "world", id: "main", key, value });
-const CHOICES: Choice[] = [
-  { title: "Skin", note: () => "How everything looks, sounds and is called. The rules stay the same.", now: () => skinOf(dressed!), options: SKIN_CHOICES, set: main("skin") },
-  { title: "Materials", note: () => (dressed!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours."), now: () => dressed!.world.main.materials, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("materials") },
-  { title: "Gear", note: () => (dressed!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you."), now: () => dressed!.world.main.gear, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("gear") },
-  { title: "Surprises", note: () => ({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[dressed!.world.main.events], now: () => dressed!.world.main.events, options: [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], set: main("events") },
+const shared = [
+  pick(() => say("Skin"), SKIN_CHOICES, () => skinOf(dressed!), main("skin"), { note: "How everything looks, sounds and is called. The rules stay the same." }),
+  pick(() => say("Materials"), [["Shared", "shared"], ["Personal", "personal"]], () => dressed!.world.main.materials, main("materials"), { note: () => say(dressed!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours.") }),
+  pick(() => say("Gear"), [["Shared", "shared"], ["Personal", "personal"]], () => dressed!.world.main.gear, main("gear"), { note: () => say(dressed!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you.") }),
+  pick(() => say("Surprises"), [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], () => dressed!.world.main.events, main("events"), { note: () => say(({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[dressed!.world.main.events]) }),
 ];
-const choices = CHOICES.map((c) => ({ c, title: el("h2", {}, c.title), note: el("p", { className: "note" }), buttons: c.options.map(([label, v]) => el("button", { onclick: () => c.set(v) }, label)) }));
-function showChoices(may: boolean): void {
-  for (const { c, title, note, buttons } of choices) {
-    const now = c.now(), text = say(c.note());
-    setText(title, say(c.title));
-    if (note.textContent !== text) note.textContent = text;
-    buttons.forEach((b, i) => { b.disabled = !may; b.classList.toggle("on", c.options[i][1] === now); });
-  }
-}
 const hud = new BreachHud(() => { menu.open = true; }, choose);
-const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", minutes: (m: Content["modes"][string]) => (m.prepare + m.fight + m.collapse / 2) * (3 * m.winsNeeded - 1) / 120, classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note])], help: () => help.toggle(true) };
+const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", minutes: (m: Content["modes"][string]) => (m.prepare + m.fight + m.collapse / 2) * (3 * m.winsNeeded - 1) / 120, classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], shared, help: () => help.toggle(true) };
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, menuOptions);
-// In place of the character of the other games.
-const portrait = el("canvas", { className: "portrait" });
-const caption = el("b", {}), show3 = el("button", { className: "story", onclick: () => help.toggle(true) }, portrait, caption);
-// Upright it comes first, because the rest of that column is far down.
-const tall = matchMedia("(max-width: 1000px) and (min-height: 521px)"), putStory = (): void => { document.querySelector(tall.matches ? "#menu .mid, #menu .stage" : "#menu .you")!.prepend(show3); };
-tall.addEventListener("change", putStory); putStory();
 const admin = new Admin({ store, ...session.console, content: () => raw! });
 
 // ---------------------------------------------------------------- prediction
@@ -312,7 +296,6 @@ function frame(now: number): void {
   }
 
   help.set(rulesOf(content!, state, touch.active));
-  showChoices(real.host || match.openAdmin);
   menu.update(match as never, dressed as unknown as MenuContent, me);
   document.getElementById("plates")!.hidden = menu.visible;
   if (!known) return;
