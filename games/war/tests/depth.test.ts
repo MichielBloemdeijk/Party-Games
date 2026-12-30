@@ -50,7 +50,7 @@ describe("what the game of a turn means", () => {
   test("a day off needs something to rest on", () => { const c = start(); expect(c.setPlan(0, "dayoff")).toBe(false); c.state.planets[0].owner = 0; expect(c.setPlan(0, "dayoff")).toBe(true);
   });
   test("all in costs energy, and staying where nobody comes is no win", () => {
-    for (const order of [["ann", "bob", "cat", "dan"], ["bob", "cat", "dan", "ann"]]) expect(after("allin", order)).toEqual({ goods: -5, stars: 0, foe: 0 });
+    for (const order of [["ann", "bob", "cat", "dan"], ["bob", "cat", "dan", "ann"]]) expect(after("allin", order)).toEqual({ goods: -4, stars: 0, foe: 0 });
   });
   test("nobody plans against themselves, or when there is nothing to pay with", () => {
     const c = start(); expect(c.setPlan(0, "feud", 0)).toBe(false); expect(c.setPlan(0, "feud", 99)).toBe(false); rich(c, 0); expect(c.setPlan(0, "allin")).toBe(false); expect(c.setPlan(0, "constructor" as Plan)).toBe(false);

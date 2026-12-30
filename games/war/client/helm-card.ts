@@ -41,7 +41,8 @@ export function cardOf(o: Look): Card | null {
     if (here) text = `Your pick. ${text}`;
     if (can && !here && !p.dark) acts.push({ text: own ? work ? "Stay and work" : "Defend it" : p.owner >= 0 ? "Attack" : "Go here", icon: "target", order: { k: "choose", planet: at }, main: true });
     if (eco && (can || own) && !p.dark) {
-      if (idle) acts.push({ text: "Send a fleet", short: "Fleet", n: idle, icon: "fleet", order: { k: "escort", planet: at } });
+      // Fleets only go along with you, or guard what is yours.
+      if (idle && (own || (here && o.mine.plan !== "dayoff"))) acts.push({ text: "Send a fleet", short: "Fleet", n: idle, icon: "fleet", order: { k: "escort", planet: at } });
       const back = S.fleets.findIndex((from, i) => o.mine.orders[i] === at && from !== at);
       if (going) acts.push({ text: "Call one back", short: "Back", n: going, icon: "fleet", order: { k: "fly", fleet: back, to: S.fleets[back] }, on: true });
     }

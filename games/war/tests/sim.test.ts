@@ -4,6 +4,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "../client/recap.ts";
+import { Campaign } from "../campaign.ts";
 import { store } from "../library.ts";
 import { autoOrder } from "../port.ts";
 import type { Fx, Seen } from "../schema.ts";
@@ -677,4 +678,16 @@ test("tactics are secret in a quick war too, and open at the bell", () => {
   for (const id of ["ann", "bob"]) sim.order(id, { k: "go" });
   run(8, () => sim.stage === "bell", []); sim.tick(0.2);
   expect([seen().war.sides[a].plan, seen().war.sides[a].foe]).toEqual(["feud", b]);
+});
+
+test("a fleet you buy during a turn takes nothing away from the orders of the others, also on your own screen", () => {
+  const told: string[] = [], { sim, run } = start(["ann", "bob"], { bots: 2, mode: "evening" });
+  (sim as unknown as { tell: (id: string, k: string, m: { orders: number[] }) => void }).tell = (id, k, m) => { if (id === "ann" && k === "mine") told.push(JSON.stringify(m.orders)); };
+  sim.startMatch(); run(1, undefined, []);
+  const war = sim.war!, side = war.sideOf("ann"), x = war.state.sides[side], at = war.reach(side).find((i) => war.state.planets[i].owner !== side)!; x.goods.minerals = 50;
+  sim.order("ann", { k: "choose", planet: at }); sim.order("ann", { k: "escort", planet: at }); sim.order("ann", { k: "fleet" });
+  expect(x.orders).toEqual([at, -1, -1]); expect(told.at(-1)).toBe(JSON.stringify(x.orders));
+  // The news of the purchase can come before the news of the orders.
+  const c = new Campaign(() => 0, { ...structuredClone(war.state), sides: war.state.sides.map((q) => ({ ...q, orders: [at, -1] })) });
+  expect(c.state.sides[side].orders).toEqual([at, -1, -1]);
 });

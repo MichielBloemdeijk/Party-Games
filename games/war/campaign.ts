@@ -123,7 +123,7 @@ export class Campaign {
     if (!state.titles) this.upgrade();
     const old = !("spread" in state.rules);
     fill(state.rules as unknown as Numbers, defaultRules() as unknown as Numbers);
-    for (const x of state.sides) { if (!Array.isArray(x.fleets)) x.fleets = Array(Number(x.fleets) || 0).fill(-1); if (x.orders?.length !== x.fleets.length) x.orders = [...x.fleets]; }
+    for (const x of state.sides) { if (!Array.isArray(x.fleets)) x.fleets = Array(Number(x.fleets) || 0).fill(-1); if (x.orders?.length !== x.fleets.length) x.orders = x.fleets.map((at, i) => x.orders?.[i] ?? at); }
     if (old) this.modernize();
   }
   /** A war from before there was Power and Defence. The numbers of the old rule go, and fleets that were on their way alone go back to where they stood. */
@@ -397,6 +397,8 @@ export class Campaign {
     if (plan === "dayoff" && !this.owned(side).length) return false;
     if (plan === "allin" && s.rules.economy && x.goods.energy < s.rules.plans.allin) return false;
     x.plan = plan; x.foe = plan === "feud" ? foe : -1;
+    // Nobody attacks on a day off, so fleets that would go along stay where they are.
+    if (plan === "dayoff") this.recall(side);
     return true;
   }
   vote(side: number, yes: boolean): boolean {
@@ -632,15 +634,25 @@ export class Campaign {
   /** Sends a fleet home, to a planet of your own to guard it, or along to where somebody of the side goes. When nobody goes there it comes back at the bell. */
   fly(side: number, fleet: number, to: number): boolean {
     const x = this.state.sides[side];
-    if (this.state.phase !== "choose" || !x || x.away || !(fleet in x.fleets) || (to !== -1 && to !== x.fleets[fleet] && !this.reach(side).includes(to))) return false;
+    if (this.state.phase !== "choose" || !x || x.away || !(fleet in x.fleets) || (to !== -1 && to !== x.fleets[fleet] && (!this.reach(side).includes(to) || (x.plan === "dayoff" && this.state.planets[to].owner !== side)))) return false;
     x.orders[fleet] = to;
     return true;
   }
-  /** Sends one more fleet to a planet: one that is home or on its way there, or else one that stands guard somewhere. */
+  /** Sends one more fleet to a planet. */
   escort(side: number, planet: number): boolean {
-    const x = this.state.sides[side], idle = x && spare(x.fleets, x.orders, planet).sort((a, b) => x.orders[a] - x.orders[b]);
-    return !!idle?.length && this.fly(side, idle[0], planet);
+    const k = this.next(side, planet);
+    return k >= 0 && this.fly(side, k, planet);
   }
+  /** The fleet that goes when one more is sent to a planet, or -1: one that is home or on its way there, then a guard that does not count where it is, then one that nobody can attack, and only then any other. */
+  next(side: number, planet: number): number {
+    const x = this.state.sides[side], free = x ? spare(x.fleets, x.orders, planet) : [], use = new Map<number, number>();
+    for (const i of new Set(free.map((k) => x.orders[k]))) use.set(i, i < 0 ? 0 : this.idle(side, i) ? 1 : this.wanted(i) ? 3 : 2);
+    return free.sort((a, b) => use.get(x.orders[a])! - use.get(x.orders[b])! || a - b)[0] ?? -1;
+  }
+  /** How many fleets at a planet do not count, because there are more than the limit. */
+  idle(side: number, planet: number): number { const n = this.state.sides[side].orders.filter((to) => to === planet).length; return n - this.counting(side, planet, n); }
+  /** If somebody else can come for a planet in this turn. */
+  private wanted(planet: number): boolean { const { sides, planets, mood } = this.state, o = planets[planet].owner; return o >= 0 && mood !== "peace" && !this.cradled(planet) && sides.some((x, k) => k !== o && !x.away && this.reach(k).includes(planet)); }
   /** Every fleet that goes somewhere this turn. */
   flights(): Flight[] { return this.state.sides.flatMap((x, side) => x.fleets.flatMap((from, i) => (x.orders[i] !== from ? [{ side, from, to: x.orders[i] }] : []))); }
   /** The bell. The planet with the most different sides decides the game, and a tie is for the spinner. */
@@ -799,6 +811,12 @@ export class Campaign {
   private base(n: number): number { return Math.max(0, Math.floor(n / 2) - 1); }
   /** The most that fleets, forts and cards of a side add at one planet. */
   private most(side: number, n: number, raid = false): number { return Math.max(raid ? this.state.rules.help.raid : 0, this.limited(n)) + Number(this.knows(side, "cannons")); }
+  /** What counts of the help at a planet, with the fleets first. Fleets have their own limit, so a full fort or a good card never makes every fleet useless, and together they have one too. */
+  private aid(side: number, n: number, raid: boolean, [fleets, ...cards]: Force["parts"]): Force["parts"] {
+    if (!fleets) return [];
+    const { least, raid: along, more } = this.state.rules.help, limit = this.most(side, n, raid);
+    return trim([{ ...fleets, n: Math.min(fleets.n, limit) }, ...trim(cards, this.limited(n) + Number(this.knows(side, "cannons")))], Math.max(limit, (raid ? along : least) + more));
+  }
   private limited(n: number): number { const { least, most } = this.state.rules.help; return Math.min(most, Math.max(least, this.base(n))); }
   /** The fleets that go to a planet, and what the cards of an attacker do there. All of it, also what is above the limit. */
   private along(side: number, planet: number): Force["parts"] {
@@ -815,7 +833,7 @@ export class Campaign {
   /** What a side has at a planet it wants, before the game. With `beaten`, how many people it beat, it is what it has after it. */
   power(side: number, planet: number, beaten?: number): Force { return this.powerOf(side, planet, this.crowd(), beaten); }
   private powerOf(side: number, planet: number, n: number, beaten?: number): Force {
-    const s = this.state, p = s.planets[planet], help = trim(this.along(side, planet), this.most(side, n, true));
+    const s = this.state, p = s.planets[planet], help = this.aid(side, n, true, this.along(side, planet));
     // For Uncle Fang a monster is as strong as anybody else who lives somewhere. That is no help, so the limit does not count.
     const fang = p.owner < 0 && p.guest === "monster" && s.mood !== "wild" && this.led(side, "fang") ? s.rules.tough.monster : 0;
     if (beaten === undefined) return force([...help, { why: "leader", n: fang }]);
@@ -827,13 +845,20 @@ export class Campaign {
     const s = this.state, p = s.planets[planet], o = p.owner, base = this.base(n), wild = (f: Force): Force => (s.mood === "wild" && f.n ? force([...f.parts, { why: "rule", n: -f.n }]) : f);
     if (o < 0) return wild(force(p.guest ? [{ why: "guest", n: base + (p.guest === "monster" ? s.rules.tough.monster : 0) }] : []));
     const { free, each } = s.rules.spread, big = Math.max(0, this.owned(o).length - free) * each;
-    const f = force(trim([beaten > base ? { why: "beaten", n: beaten } : { why: "base", n: base }, ...trim(this.walls(planet), this.most(o, n)), { why: "big", n: -big }], Infinity, 0));
+    const f = force(trim([beaten > base ? { why: "beaten", n: beaten } : { why: "base", n: base }, ...this.aid(o, n, false, this.walls(planet)), { why: "big", n: -big }], Infinity, 0));
     // Nobody can have this much Power, not even with every fleet and card.
-    if (s.mood === "peace") return force([...f.parts, { why: "rule", n: n + Math.max(s.rules.help.raid, this.limited(n)) + 1 - f.n }]);
+    if (s.mood === "peace") return force([...f.parts, { why: "rule", n: n + Math.max(s.rules.help.raid + s.rules.help.more, this.limited(n)) + 1 - f.n }]);
     return wild(f);
   }
+  /** How many of `n` fleets of a side count at a planet. */
+  private counting(side: number, planet: number, n: number): number {
+    const own = this.state.planets[planet].owner === side, [fleets, ...cards] = own ? this.walls(planet) : this.along(side, planet), sum = (k: number) => this.aid(side, this.crowd(), !own, [{ ...fleets, n: k }, ...cards]).reduce((a, p) => a + p.n, 0);
+    let k = 0;
+    while (k < n && sum(k + 1) > sum(k)) k++;
+    return k;
+  }
   /** How many more fleets of a side still count at a planet. */
-  room(side: number, planet: number): number { const own = this.state.planets[planet].owner === side; return Math.max(0, this.most(side, this.crowd(), !own) - (own ? this.walls(planet) : this.along(side, planet)).reduce((a, p) => a + p.n, 0)); }
+  room(side: number, planet: number): number { const n = this.state.sides[side].orders.filter((to) => to === planet).length; return Math.max(0, this.counting(side, planet, this.state.rules.maxFleets) - n); }
   /**
    * The same rule in the words of a round sign, that only knows places. Everybody at a planet counts `ahead` places better, and with that somebody has to be among the first `top` to take it.
    * They also have to come before the owner, if they are there. Without a `top` any place is good enough.
@@ -849,7 +874,7 @@ export class Campaign {
     if (s.planets[planet].owner !== side) return this.power(side, planet).n;
     // When every Defence is nothing, being there does not help either.
     if (s.mood === "wild") return -n;
-    return trim(this.walls(planet), this.most(side, n)).reduce((a, p) => a + p.n, 0) - Math.max(0, this.owned(side).length - s.rules.spread.free) * s.rules.spread.each;
+    return this.aid(side, n, false, this.walls(planet)).reduce((a, p) => a + p.n, 0) - Math.max(0, this.owned(side).length - s.rules.spread.free) * s.rules.spread.each;
   }
   /** The place somebody has to reach in the game itself to win a planet, as long as nobody else there does better. 0 when that is impossible. */
   needs(side: number, planet: number, count: number): number { const p = this.state.planets[planet]; return p.owner < 0 && !p.guest ? count : Math.max(0, Math.min(count, this.topOf(planet, count) + this.powerOf(side, planet, count).n)); }

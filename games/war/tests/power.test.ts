@@ -109,10 +109,10 @@ describe("cards", () => {
   });
   test("together they never add more than the limit, and Silly Big Guns makes that one higher", () => {
     const c = start(), x = c.state.sides[0]; c.state.planets[0].owner = 1; c.state.planets[1].owner = 0;
-    expect(c.room(0, 0)).toBe(2); send(c, 0, 0, 3); x.ideas = ["ambush"]; expect(c.power(0, 0)).toEqual({ n: 2, parts: [{ why: "fleets", n: 2 }] }); expect(c.room(0, 0)).toBe(0);
+    expect(c.room(0, 0)).toBe(2); send(c, 0, 0, 3); x.ideas = ["ambush"]; expect(c.power(0, 0)).toEqual({ n: 3, parts: [{ why: "fleets", n: 2 }, { why: "tech", n: 1 }] }); expect(c.idle(0, 0)).toBe(1); expect(c.room(0, 0)).toBe(0);
     x.ideas = ["ambush", "cannons"]; expect(c.power(0, 0)).toEqual({ n: 3, parts: [{ why: "fleets", n: 3 }] });
     send(c, 0, 1, 2); expect(c.defence(1)).toEqual({ n: 3, parts: [{ why: "base", n: 1 }, { why: "guards", n: 2 }] }); x.ideas = []; expect(c.defence(1).n).toBe(2);
-    x.fleets = x.orders = []; expect(c.room(0, 1)).toBe(1); Object.assign(c.state.planets[1], { building: "fort", level: 3 }); expect([c.room(0, 1), c.defence(1).parts[1]]).toEqual([0, { why: "fort", n: 1 }]);
+    x.fleets = x.orders = []; expect(c.room(0, 1)).toBe(1); Object.assign(c.state.planets[1], { building: "fort", level: 3 }); expect([c.room(0, 1), c.defence(1).parts[1]]).toEqual([1, { why: "fort", n: 1 }]); send(c, 0, 1, 1); expect([c.room(0, 1), c.defence(1).n]).toEqual([0, 3]);
   });
   test("peace keeps every planet where it is, and the other vote takes away all defence", () => {
     for (const mood of ["peace", "wild"] as Mood[]) {
@@ -198,12 +198,13 @@ test("in any war at all: what was shown before, the round sign, the fights and t
     const ids = Object.keys(s.choices), count = ids.length, B = Math.max(0, Math.floor(count / 2) - 1), H = Math.min(3, Math.max(1, B)), late = chance(0.2) ? pick(ids) : "", order = ids.filter((id) => id !== late).map((id) => ({ id, luck: rng() })).sort((a, b) => a.luck - b.luck), tied = chance(0.3), places = Object.fromEntries(order.map((o, i) => [o.id, tied && i % 2 ? i : i + 1])), came = order.map((o) => ({ id: o.id, place: places[o.id] }));
     const beat = (id: string) => (id in places ? count - places[id] : 0), there = (i: number) => ids.filter((id) => s.choices[id] === i && s.sides[c.sideOf(id)].plan !== "dayoff"), knows = (o: number, i: Idea) => Number(c.knows(o, i)), sizes = s.sides.map((_, i) => c.owned(i).length), before = structuredClone(s);
     const fleets = (o: number, i: number) => before.sides[o].orders.filter((to) => to === i).length, led = (o: number, l: Leader) => Number(before.sides[o].leader === l), best = (o: number, i: number) => Math.max(...there(i).filter((id) => c.sideOf(id) === o).map(beat));
+    const help = (o: number, raid: boolean, n: number, cards: number) => { const big = knows(o, "cannons"), most = Math.max(raid ? 2 : 1, H) + big; return Math.min(Math.max(most, raid ? 3 : 2), Math.min(most, n) + Math.min(H + big, cards)); };
     const powers = new Map<number, Map<number, number>>(), walls = new Map<number, number>();
     for (const i of new Set(ids.map((id) => s.choices[id]))) {
       const p = P[i], o = p.owner, foes = [...new Set(there(i).map((id) => c.sideOf(id)))].filter((q) => q !== o); if (!foes.length) continue;
-      powers.set(i, new Map(foes.map((q) => [q, Math.max(0, best(q, i) + Math.min(Math.max(2, H) + knows(q, "cannons"), fleets(q, i) + (o < 0 ? knows(q, "raiders") : knows(q, "ambush") + led(q, "thunder") - led(q, "handshake"))) + (o < 0 && p.guest === "monster" && s.mood !== "wild" ? led(q, "fang") : 0))])));
+      powers.set(i, new Map(foes.map((q) => [q, Math.max(0, best(q, i) + help(q, true, fleets(q, i), (o < 0 ? knows(q, "raiders") : knows(q, "ambush") + led(q, "thunder") - led(q, "handshake"))) + (o < 0 && p.guest === "monster" && s.mood !== "wild" ? led(q, "fang") : 0))])));
       const own = o >= 0 && there(i).some((id) => c.sideOf(id) === o) ? best(o, i) : 0;
-      walls.set(i, s.mood === "wild" ? 0 : o < 0 ? (p.guest ? B + Number(p.guest === "monster") : 0) : s.mood === "peace" ? 99 : Math.max(0, Math.max(B, own) + Math.min(H + knows(o, "cannons"), fleets(o, i) + (p.building === "fort" ? p.level : 0) + Number(i === 0) + 2 * Number(P[0].great === "cheese" && P[0].owner === o) + knows(o, "guards") + led(o, "nap") - led(o, "soup") + Number(c.calm(o)) - Number(c.has("coalition") && c.leader() === o)) - Math.max(0, sizes[o] - 3)));
+      walls.set(i, s.mood === "wild" ? 0 : o < 0 ? (p.guest ? B + Number(p.guest === "monster") : 0) : s.mood === "peace" ? 99 : Math.max(0, Math.max(B, own) + help(o, false, fleets(o, i), (p.building === "fort" ? p.level : 0) + Number(i === 0) + 2 * Number(P[0].great === "cheese" && P[0].owner === o) + knows(o, "guards") + led(o, "nap") - led(o, "soup") + Number(c.calm(o)) - Number(c.has("coalition") && c.leader() === o)) - Math.max(0, sizes[o] - 3)));
     }
     const signs = new Map([...powers.keys()].map((i) => [i, c.sign(i)])), shown = new Map([...powers].map(([i, all]) => [i, new Map([...all.keys()].map((q) => [q, c.power(q, i, best(q, i)).n]))])), judged = JSON.stringify(c.judge(places)); expect(JSON.stringify(s)).toBe(JSON.stringify(before));
     c.settle(places); const fights = s.fights!; expect(JSON.stringify(fights)).toBe(judged); expect(new Set(fights.map((f) => f.planet))).toEqual(new Set(powers.keys()));

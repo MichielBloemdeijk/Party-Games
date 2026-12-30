@@ -5,7 +5,7 @@ import { PATIENT } from "../../../core/shared/long.ts";
 import { WHY } from "../../../core/shared/ship.ts";
 import { dangers, made, outlook, summary, takes, withOrders, type Outlook } from "./destinations.ts";
 import { fightWords } from "./aim.ts";
-import { type Campaign, type Side, spare } from "../campaign.ts";
+import type { Campaign, Side } from "../campaign.ts";
 import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, sectorName, type Plan, type Title } from "../deck.ts";
 import { hintsNow, padOn } from "../../../core/client/pad.ts";
 import { builds, cap, picks, tagged, tapWord } from "./commands.ts";
@@ -388,9 +388,9 @@ export class WarHud {
         if (from >= 0 && war.planets[from].owner !== side && S.people.length === 1) n.mine.orders.forEach((to, k) => { if (to === from) this.does.send({ k: "fly", fleet: k, to: own ? S.fleets[k] : i }); });
       }, `wide go-there${n.mine.planet < 0 ? " main" : ""}`));
       const sent = choosing ? n.mine.orders.map((to, k) => (to === i ? k : -1)).filter((k) => k >= 0) : [];
-      if (can && eco && S.fleets.length && (own ? !safe || sent.length : here)) {
-        const room = c.room(side, i), idle = spare(S.fleets, n.mine.orders, i).length, back = sent.findLast((k) => S.fleets[k] !== i) ?? sent.at(-1);
-        out.push(el("div", { className: "stepper" }, icon(own ? "shield" : "fleet"), el("span", {}, own ? "Guards here" : "Fleets with you", el("small", { className: room < 1 || !idle ? "stop" : "" }, room < 1 ? own ? "More guards don't help here" : "More fleets don't help here" : !idle ? sent.length ? "You have no more fleets" : "All your fleets are busy" : own ? "+1 Defence each" : `+1 Power each, ${Math.min(room, idle)} more can come`)),
+      if (can && eco && S.fleets.length && (own ? !safe || sent.length : here && n.mine.plan !== "dayoff")) {
+        const room = c.room(side, i), over = c.idle(side, i), next = c.next(side, i), idle = next >= 0, from = !idle ? "" : (n.mine.orders[next] ?? S.fleets[next]) < 0 ? "home" : planetName(n.mine.orders[next] ?? S.fleets[next]), back = sent.findLast((k) => S.fleets[k] !== i) ?? sent.at(-1);
+        out.push(el("div", { className: "stepper" }, icon(own ? "shield" : "fleet"), el("span", {}, own ? "Guards here" : "Fleets with you", el("small", { className: room < 1 || !idle ? "stop" : "" }, over ? `Only ${sent.length - over} of ${sent.length} counts here` : room < 1 ? own ? "More guards don't help here" : "More fleets don't help here" : !idle ? sent.length ? "You have no more fleets" : "All your fleets are busy" : `+1 ${own ? "Defence" : "Power"}, next one from ${from}`)),
           b("−", () => { if (back !== undefined) this.does.send({ k: "fly", fleet: back, to: S.fleets[back] === i ? -1 : S.fleets[back] }); tone("select", 0.3); }, "", !sent.length), el("b", {}, String(sent.length)), b("+", () => { this.does.send({ k: "escort", planet: i }); tone("send", 0.3); }, "", !idle || room < 1)));
       }
       if (here) out.push(el("div", { className: "links" }, b([icon("map"), "Other planet"], () => { this.panel = "destinations"; tone("card", 0.4); }), b([icon("target"), n.mine.plan ? PLANS[n.mine.plan].name : "Pick a tactic"], () => { this.panel = "plan"; tone("card", 0.5); }, n.mine.plan ? "on" : "")));
