@@ -57,7 +57,7 @@ const hud = new Hud(() => { menu.open = true; }, touch.buttons);
 /** Steering by yourself is for who wants it, and only counts for you. */
 let steers = saved("race-help") !== "0";
 const steering = onOff("Steering help", () => steers, (on) => { steers = on; save("race-help", on ? "1" : "0"); }, { note: "Keeps your car on the road a little. Without it you can be faster." });
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), personal: [steering], kit: carKit(() => content!), minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), facts: (m: Content["modes"][string]) => (m.races > 1 ? [`${m.races} tracks`, `about ${Math.round(m.races * 2.3)} minutes`] : []), pickerLabels: { get place() { return wholeCups(content, state.mode) ? "Cup" : "Track"; } } } as never);
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), personal: [steering], kit: carKit(() => content!), minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), pickerLabels: { get place() { return wholeCups(content, state.mode) ? "Cup" : "Track"; } } } as never);
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();

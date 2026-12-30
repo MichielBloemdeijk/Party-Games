@@ -110,16 +110,8 @@ const rules = (): HelpPart[] => [
     : touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
     : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right click", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
 ];
-/** A big battle needs its own field. After it, the one from before comes back. */
-let usual = "";
-function withField(m: { mode?: string; level?: string }): object {
-  if (!content || !m.mode || m.level) return m;
-  const own = content.modes[m.mode]?.level, now = content.modes[state.mode]?.level;
-  if (own && own !== state.level) { usual = state.level; return { ...m, level: own }; }
-  return !own && now && state.level === now && usual ? { ...m, level: usual } : m;
-}
 const menu = new Menu(saved("name"), {
-  ...session.actions, match: (m) => { session.actions.match(withField(m as { mode?: string; level?: string })); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
+  ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
 }, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), personal, shared });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");

@@ -1,6 +1,9 @@
 {
   "name": "Breach",
   "about": "Rival dwarf clans dig, forge and build in secret. Then the wall between them comes down.",
+  "families": [
+    {"name": "Clan War", "long": {"quick": "Short", "clans": "Long"}}
+  ],
   "rounds": {
     "quick": {"name": "Breach", "about": "Dig and build, until the wall comes down", "laws": ["rink", "coffee", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "big": 330, "sides": 4, "set": {"prepare": 100, "fight": 60, "collapse": 60, "winsNeeded": 1}, "levels": ["mountain", "lava", "cavern", "honeycomb"], "icon": "<path d=\"M3 8.5C8 2.5 16 2.5 21 8.5 17 6.8 14.7 6.4 13.4 6.5V21a1.4 1.4 0 0 1-2.8 0V6.5C9.300 6.400 7 6.800 3 8.500Z\"/>",
       "tournament": {

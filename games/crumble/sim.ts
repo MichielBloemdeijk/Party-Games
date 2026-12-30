@@ -825,7 +825,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   // ---------------------------------------------------------------- the level
 
   /** Does a mode suit a level? Without health, nobody would ever be knocked out between four walls. */
-  private fits(mode: string, level: string): boolean {
+  protected override fits(mode: string, level: string): boolean {
     const on = this.content.modes[mode]?.playedOn;
     return on === "any" || on === this.content.levels[level]?.grid;
   }
