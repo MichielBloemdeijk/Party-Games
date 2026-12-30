@@ -4,7 +4,7 @@ import { LOOKS } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { spot, type Track } from "../../track.ts";
-import { GLITTER, Mountains, Pines, Puffs, Soft } from "./frost.ts";
+import { GLITTER, Mountains, Pines, Puffs, Soft, tunnel } from "./frost.ts";
 import { floorOf, roadsOf } from "./green.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
@@ -269,11 +269,11 @@ function frozen(y: Yard, high: (x: number, z: number) => number): void {
 
 /** The cave: walls of ice that glow, icicles, and things that froze long ago. */
 function* cave(y: Yard): Steps {
-  const { kit: k, rnd, main: p } = y, M = S(), half = (s: number) => y.wall(s, 1) + 0.5, wob = (n: number) => Math.sin(n * 12.9898) * 0.5, TINT = ["#2f8fe0", "#4ab4f0", "#2478cc", "#6fd0fa", "#3aa0ea"], DEEP = ["#0a2a78", "#0d3f9c", "#1260c0", "#1c86da", "#35b4ee"];
+  const { kit: k, rnd, main: p } = y, M = S(), half = (s: number) => y.wall(s, 1) + 0.5, wob = (n: number) => Math.sin(n * 12.9898) * 0.5, TINT = ["#2f8fe0", "#4ab4f0", "#2478cc", "#6fd0fa", "#3aa0ea"];
   const line = (s: number) => bow(half(s) + 0.6, 10, 10, -0.6, 0.72).map(([a, b], i): [number, number] => [a * (1 + (i % 10 ? 0.08 * wob(i * 5 + Math.round(s)) : 0)), b + (i % 10 ? 0.7 * wob(i * 3 + Math.round(s) * 2) : 0)]);
   if (software) sweep(k, p, CAVE.from - 0.2, CAVE.to + 0.2, 4.6, (s) => line(s), (i, j) => ({ color: TINT[(i * 3 + j * 7) % 5], glow: 0.16 + ((i * 5 + j * 3) % 7 === 0 ? 0.5 : 0) + 0.1 * Math.sin(i * 0.7) }));
-  // Deep ice with light far inside it: slow waves of glow that run slanting up the walls.
-  else sweep(k, p, CAVE.from - 0.2, CAVE.to + 0.2, 2.3, (s) => line(s), (i, j) => { const w = Math.sin(i * 0.42 + j * 0.85) + Math.sin(i * 0.19 - j * 0.5 + 2), vein = Math.max(0, 1 - Math.abs(w - 0.6) * 2.6), n = (i * 7 + j * 13) % 5; return { color: vein > 0.45 ? (n < 2 ? "#63e8ff" : "#2fb8f4") : DEEP[Math.max(0, Math.min(4, Math.round(1.7 + w * 1.1 + (n - 2) * 0.3)))], glow: 0.06 + vein * 0.85 + (n === 0 ? 0.08 : 0) }; });
+  // Deep ice with light far inside it, rounder than on Low.
+  else { const n = Math.ceil((CAVE.to - CAVE.from + 0.4) / 2.3), step = (CAVE.to - CAVE.from + 0.4) / n; y.extra.push(tunnel(Array.from({ length: n + 1 }, (_, i) => { const s = CAVE.from - 0.2 + i * step, q = y.at(s, 0); return bow(half(s) + 0.6, 10, 20, -0.6, 0.72).map(([lat, up], j): V3 => { const rough = j % 20 ? 0.45 * wob(j * 5 + i * 3) + 0.3 * wob(j * 2 + i * 11) : 0; return [q.x - Math.sin(q.turn) * lat * (1 + rough * 0.09), q.y + up + rough * 0.5, q.z + Math.cos(q.turn) * lat * (1 + rough * 0.09)]; }); }), step)); }
   for (let s = CAVE.from + 4, i = 0; s < CAVE.to; s += 5, i++) {
     if (!(i & 3)) yield; const q = y.at(s, 0), r = half(s); k.put(q.x, q.y, q.z, q.turn); for (let n = 0; n < 3; n++) { const z = (rnd() - 0.5) * r * 1.3, l = 0.8 + rnd() * 1.5; k.round(rnd() * 4, 9.4 - Math.abs(z) * 0.16, z, [[0, -l], [0.28, 0.5]], 5, { color: "#c8f2ff", glow: 0.7, foot: 1 }); }
     const e = i % 2 ? 1 : -1, col = i % 3 === 0 ? "#b48aff" : "#7ff0ff"; for (let n = 0; n < 4; n++) { const h = 1 + rnd() * 2.4; k.round(rnd() * 4, -0.2, e * (r + 0.1 - rnd() * 0.5), [[0.34, 0], [0.42, h * 0.65], [0, h]], 5, { color: col, glow: 1 }, { smooth: false }); }
