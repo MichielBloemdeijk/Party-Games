@@ -13,7 +13,7 @@ export function lines(from: number, to: number, step: number, out: number): numb
 }
 export interface LandOptions {
   xs: number[]; zs: number[]; high: (x: number, z: number) => number; /** No land here. */ hole?: (x: number, z: number) => boolean; color: (x: number, y: number, z: number, steep: number) => RGB;
-  /** 0 slabs in the city, 1 sand and rock, 2 planks. */ style: 0 | 1 | 2; /** Side where the land stops: how deep, and its colour. */ edge?: { deep: number; color: string; cap?: string }; light: Light;
+  /** 0 slabs in the city, 1 sand and rock, 2 planks, 3 grass in many greens, and rock with moss. */ style: 0 | 1 | 2 | 3; /** Side where the land stops: how deep, and its colour. */ edge?: { deep: number; color: string; cap?: string }; light: Light;
 }
 const SHADES = [
   // Slabs, with a seam around each, spots of oil, and a street here and there.
@@ -25,9 +25,14 @@ const SHADES = [
     diffuseColor.rgb = mix(sand_, rock, steep); landR = 0.;`,
   // Planks of a pier.
   `vec2 q = vAt.xz; vec4 n = nz(q * .023), m = nz(q * .4); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.08, .5, e), b = q.x / .55, id = floor(b), f = fract(b), row = floor(q.y / 4.4 + mod(id, 2.) * .5); vec3 c = diffuseColor.rgb * (.78 + .36 * n.r) * mix(1., .78 + .4 * rnd(vec2(id, row)), fade) * (.92 + .16 * m.g); c *= mix(1., .5, max(smoothstep(.08, .03, min(f, 1. - f)), smoothstep(.02, .008, abs(fract(q.y / 4.4 + mod(id, 2.) * .5) - .5) * .5 * 0. + min(fract(q.y / 4.4 + mod(id, 2.) * .5), 1. - fract(q.y / 4.4 + mod(id, 2.) * .5)))) * fade); diffuseColor.rgb = c; landR = -.2 * n.g;`,
+  // Grass: large spots of sun and shade, small ones of clover and dry blades, and rock with soft bands and moss on it.
+  `vec2 q = vAt.xz; vec4 n = nz(q * .011), m = nz(q * .06), g = nz(q * .45), s = nz(q * 1.9); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.15, 1.4, e), steep = smoothstep(.84, .62, normalize(vUp).y + (m.r - .5) * .25);
+    vec3 green = diffuseColor.rgb * mix(vec3(.6, .84, .7), vec3(1.3, 1.14, .7), smoothstep(.28, .72, n.r * .5 + m.g * .5)); green *= mix(1., (.72 + .56 * g.b) * (.8 + .4 * s.r), fade); green = mix(green, green * vec3(.62, .86, .74), smoothstep(.56, .64, g.r * .6 + m.b * .4) * fade * .7);
+    float y = vAt.y + (m.g - .5) * 5. + (g.r - .5) * .9, b = nz(vec2(y * .043, .3)).r, b2 = nz(vec2(y * .16, .7)).g; vec3 rock = diffuseColor.rgb * mix(vec3(.66, .6, .62), vec3(1.2, 1.1, .96), smoothstep(.3, .7, b)) * (.8 + .4 * b2) * (.76 + .48 * nz(vec2(q.x + q.y, vAt.y) * .13).b); rock = mix(rock, vec3(.13, .26, .06), smoothstep(.5, .7, m.b * .6 + nz(vec2(q.x - q.y, vAt.y * .6) * .05).r * .4) * .75);
+    diffuseColor.rgb = mix(green, rock, steep); landR = 0.;`,
 ];
 const mats: (THREE.Material | undefined)[] = [];
-function landMaterial(style: 0 | 1 | 2): THREE.Material {
+function landMaterial(style: 0 | 1 | 2 | 3): THREE.Material {
   return (mats[style] ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.92 }), { key: `raceland${style}`, uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; float landR; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
     vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;", color: SHADES[style], rough: "roughnessFactor = clamp(roughnessFactor + landR, .1, 1.);" })));
 }
