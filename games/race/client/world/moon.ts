@@ -289,6 +289,11 @@ function paintings(y: Yard, glow: Glow): void {
   for (let z = z0 + 10; z + 46 < SKY - 12; z += 52) hang(x1 - 0.8, z, x1 - 0.8, z + 46, -1, 0);
   for (let z = -160; z + 46 < SKY - 12; z += 52) hang(x0 + 0.8, z + 46, x0 + 0.8, z, 1, 0);
   y.extra.push(all.mesh());
+  // Spots from the beams of the roof: on the man in the lizard suit, and in colours over his city.
+  for (const [x, z, tx, tz, color, power] of [[-118, -170, -131, -186, "#fff0c8", 0.16], [-70, -150, -96, -170, "#ff6fb4", 0.12], [-190, -200, -170, -222, "#5fd8ff", 0.12], [-150, -110, -178, -138, "#ffd23d", 0.11], [-40, -205, -62, -232, "#8dff9a", 0.1], [-205, -120, -214, -92, "#ff8a5a", 0.11]] as const) { glow.beam([x, SHED.high - 6, z], [tx, floor + 1, tz], 13, color, power, 90); k.put(x, SHED.high - 6, z, Math.atan2(tz - z, tx - x)); k.box(0, 0, 0, 2, 1.6, 1.6, { color: "#23263a" }, { under: true }); k.ball(0.6, 0.2, 0, 0.7, { color, glow: 3 }, 1, 0); }
+  // The back of the stars: what the crew has painted on it in large letters, with lamps that stand on the floor.
+  const B = S(), boards: [number, Cell][] = [[-196, B.stars], [-128, B.space], [-62, B.stars], [8, B.up], [178, B.stars], [232, B.space]];
+  for (const [i, [x, cell]] of boards.entries()) { const z = SKY - 1.1, h = floor + 12 + (i % 2) * 6; k.put(x, h, z); k.quad([12, 0, 0], [-12, 0, 0], [-12, 6, 0], [12, 6, 0], { color: "#ffffff", cell, glow: 0.55 }); if (y.free(x, SKY - 12) > 2) { glow.beam([x, floor + 0.6, SKY - 11], [x, h + 4, z - 0.6], 11, "#ffc47a", 0.11, 30); glow.pool(x, floor + 0.12, SKY - 10, 8, "#ffc47a", 0.35); k.put(x, floor, SKY - 11); k.box(0, 0, 0, 1.4, 0.8, 1, { color: "#23263a" }); k.ball(0, 0.9, 0.3, 0.45, { color: WARM, glow: 3.4 }, 1, 0); } }
 }
 
 /** A thick cable that somebody let lie, from a lamp away over the floor, as far as there is room. */
