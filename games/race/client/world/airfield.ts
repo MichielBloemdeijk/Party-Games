@@ -2,19 +2,16 @@ import * as THREE from "three";
 import { software } from "../../../../core/client/device.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
+import { MIRROR, SKY } from "./dawnwet.ts";
 import { lamplit, type V3 } from "./kit.ts";
 
 // What makes the airport more than boxes, all for graphics on Max only: round planes that mirror the sunrise, the glass of the terminal, concrete and
 // grass, mountains and a town behind them, and birds. Each of these is one draw call, however many there are of it.
 
-/** Colours of the sky as a shader sees it, for everything that mirrors it. The sun comes up towards +x. */
-const SKY = `const vec3 SUN = vec3(.954, .286, -.095);
-vec3 skyAt(vec3 r) { vec3 c = mix(vec3(1., .74, .46), vec3(.86, .43, .47), smoothstep(.0, .22, r.y)); c = mix(c, vec3(.13, .3, .68), smoothstep(.2, .85, r.y)); c = mix(c, vec3(.19, .17, .2), smoothstep(.0, -.12, r.y)); float s = max(dot(r, SUN), 0.); return c + vec3(1., .66, .3) * (pow(s, 90.) * 3. + pow(s, 8.) * .25); }`;
-
 // ---------------------------------------------------------------- planes
 
-/** 0 and 1 are shiny paint (1 is the body, with windows and stripes), 2 is matte, 3 gives light itself. */
-type Kind = 0 | 1 | 2 | 3;
+/** 0 and 1 are shiny paint (1 is the body, with windows and stripes), 2 is matte, 3 gives light itself, 4 is the fan of an engine, 5 the underside of a bridge. Of the jumbo: 6 is the body, 7 the belly between its wings, 8 a wing. */
+type Kind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 /** Round shapes with smooth sides, all in one mesh. */
 export class Fleet {
   private at: number[] = []; private up: number[] = []; private col: number[] = []; private trim: number[] = []; private on: number[] = []; private index: number[] = [];
@@ -35,46 +32,56 @@ export class Fleet {
     for (let i = 0; i + 1 < line.length; i++) for (let j = 0; j < sides; j++) { const a = first + i * S + j, b = a + S; this.index.push(a, b, b + 1, a, b + 1, a + 1); }
   }
   /** A flat piece with some thickness. Its corners go round; the order does not matter. */
-  slab(p: readonly [V3, V3, V3, V3], thick: number, color: string, kind: Kind = 0): void {
+  slab(p: readonly [V3, V3, V3, V3], thick: number, color: string, kind: Kind = 0): void { // For a wing, `on` is where along the plane and how far out.
     const [a, b, , d] = p, u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = u.cross(new THREE.Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2])).normalize(), h = thick / 2;
     const f = p.map((w): V3 => [w[0] + n.x * h, w[1] + n.y * h, w[2] + n.z * h]), g = p.map((w): V3 => [w[0] - n.x * h, w[1] - n.y * h, w[2] - n.z * h]);
-    const face = (q: V3[], normal: V3) => { const i = q.map((w) => this.point(w, normal, color, kind)); this.index.push(i[0], i[1], i[2], i[0], i[2], i[3]); };
+    const face = (q: V3[], normal: V3) => { const i = q.map((w) => this.point(w, normal, color, kind, color, w[0], w[2])); this.index.push(i[0], i[1], i[2], i[0], i[2], i[3]); };
     face(f, [n.x, n.y, n.z]); face([g[1], g[0], g[3], g[2]], [-n.x, -n.y, -n.z]);
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, e = new THREE.Vector3(p[j][0] - p[i][0], p[j][1] - p[i][1], p[j][2] - p[i][2]).cross(n).normalize(); face([g[i], g[j], f[j], f[i]], [e.x, e.y, e.z]); }
+  }
+  /** The underside of something flat over the road, in metres of the world: girders, lamps, and the light that the wet road throws up. */
+  under(a: V3, b: V3, c: V3, d: V3, along = Math.hypot(b[0] - a[0], b[2] - a[2]), wide = Math.hypot(d[0] - a[0], d[2] - a[2]), start = 0): void {
+    this.m.identity(); this.n.identity(); const i = ([[a, start, 0], [b, start + along, 0], [c, start + along, wide], [d, start, wide]] as const).map(([p, u, v]) => this.point(p, [0, -1, 0], "#5d6488", 5, "#5d6488", u, v - wide / 2)); this.index.push(i[0], i[1], i[2], i[0], i[2], i[3]);
   }
   /** An engine, looking along x: a lip of bare metal, a dark mouth with a fan, and a pipe at the back. */
   private engine(x: number, y: number, z: number, color: string): void {
     this.lathe([[x + 1.5, y, 0.16], [x + 2.05, y, 0.02]], z, 12, "#e8e9f0", 0);
-    this.lathe([[x + 1.45, y, 0.98], [x + 1.5, y, 0.16]], z, 12, "#20243a", 2);
+    const mid = this.point([x + 1.46, y, z], [1, 0, 0], "#aeb6cc", 4), first = mid + 1; for (let i = 0; i <= 12; i++) { const a = (i / 12) * 6.2832; this.point([x + 1.46, y + Math.cos(a) * 0.98, z + Math.sin(a) * 0.98], [1, 0, 0], "#aeb6cc", 4, "#aeb6cc", Math.cos(a), Math.sin(a)); if (i) this.index.push(mid, first + i - 1, first + i); }
     this.lathe([[x + 2, y, 0.98], [x + 1.45, y, 0.96]], z, 14, "#383d55", 2);
     this.lathe([[x + 2, y, 0.98], [x + 2.22, y, 1.1], [x + 2.02, y, 1.27]], z, 14, "#e4e6f0");
     this.lathe([[x + 2.02, y, 1.27], [x + 1, y, 1.36], [x - 0.6, y, 1.2], [x - 1.5, y, 0.95]], z, 14, color);
     this.lathe([[x - 1.5, y, 0.95], [x - 1.5, y, 0.66], [x - 2.5, y, 0.42], [x - 2.5, y, 0]], z, 12, "#9a9fb4");
   }
   /** A chubby plane of 36 m that looks along x: the same shape as the plane of boxes that Low still has. */
-  plane(o: { body?: string; tail: string; engines?: boolean; wheels?: boolean; size?: number; span?: number }): void {
-    const R = 2.7, Y = 4.4, body = o.body ?? "#f4f1ea", tail = o.tail, A = o.span ?? 17, B = o.span ? 1 : 1.5;
+  plane(o: { body?: string; tail: string; engines?: boolean; wheels?: boolean; size?: number; span?: number; tall?: number }): void {
+    const big = (o.size ?? 1) > 2, R = 2.7, Y = 4.4 + (o.tall ?? 0), body = o.body ?? "#f4f1ea", tail = o.tail, A = o.span ?? 17, B = o.span ? 1 : 1.5;
     const line: [number, number, number][] = [];
     for (const t of [0, 0.004, 0.014, 0.03, 0.055, 0.085, 0.12, 0.16, 0.24, 0.34, 0.44, 0.54, 0.62, 0.68, 0.74, 0.8, 0.86, 0.92, 0.97, 1]) {
       const r = t < 0.16 ? R * Math.sqrt(Math.max(0, 1 - (1 - t / 0.16) ** 2)) : t > 0.62 ? R * (1 - 0.88 * ((t - 0.62) / 0.38) ** 1.4) : R, lift = t > 0.62 ? ((t - 0.62) / 0.38) ** 2 * 1.7 : 0;
       line.push([18 - t * 36, Y + lift, r]);
     }
-    line.push([-18.3, Y + 1.72, 0]); this.lathe(line, 0, 24, body, 1, tail);
+    line.push([-18.3, Y + 1.72, 0]); this.lathe(line, 0, big ? 40 : 24, body, big ? 6 : 1, tail);
     // A round belly where the wings meet.
-    this.lathe([[7, Y - 1.3, 0], [5.6, Y - 1.5, 1.3], [2.5, Y - 1.6, 1.7], [-2.5, Y - 1.6, 1.7], [-6, Y - 1.4, 1.2], [-8, Y - 1.1, 0]], 0, 14, "#c4c8da", 0, "#c4c8da", 0.85);
+    this.lathe([[7, Y - 1.3, 0], [5.6, Y - 1.5, 1.3], [2.5, Y - 1.6, 1.7], [-2.5, Y - 1.6, 1.7], [-6, Y - 1.4, 1.2], [-8, Y - 1.1, 0]], 0, big ? 24 : 14, "#c4c8da", big ? 7 : 0, tail, 0.85);
     for (const e of [-1, 1]) {
-      this.slab([[4.6, Y - 1, e * 2], [-4.6, Y - 1, e * 2], [-7, Y + B, e * A], [-4.4, Y + B, e * A]], 0.42, "#d3d7e6");
+      this.slab([[4.6, Y - 1, e * 2], [-4.6, Y - 1, e * 2], [-7, Y + B, e * A], [-4.4, Y + B, e * A]], 0.42, "#d3d7e6", big ? 8 : 0);
       this.slab([[-4.4, Y + B, e * A], [-7, Y + B, e * A], [-7.6, Y + B + 2.3, e * (A + 0.7)], [-6.2, Y + B + 2.3, e * (A + 0.7)]], 0.2, tail);
       this.slab([[-13.4, Y + 1.9, e * 0.6], [-17.4, Y + 1.9, e * 0.4], [-18.8, Y + 2.7, e * 6.6], [-16.8, Y + 2.7, e * 6.6]], 0.26, tail);
       if (o.engines !== false) for (const [x, z] of (o.size ?? 1) > 2 ? [[2.4, 5.4], [-1.4, 10]] : [[1.8, 6.2]]) {
         const y = Y - 1.9 + z * 0.13; this.engine(x, y, e * z, tail); this.slab([[x + 0.6, y + 1.2, e * z], [x - 1.6, y + 1, e * z], [x - 2.4, y + 2.1, e * z], [x - 0.6, y + 2.2, e * z]], 0.22, "#c4c8da");
       }
-      if (o.wheels !== false) { this.lathe([[-2.45, 2.6, 0.2], [-2.75, 2.6, 0.2]], e * 2, 6, "#9a9fb4"); this.slab([[-2.4, Y - 2, e * 1.9], [-2.8, Y - 2, e * 1.9], [-2.8, 1, e * 2.2], [-2.4, 1, e * 2.2]], 0.3, "#9a9fb4"); for (const x of [-1.9, -3.3]) this.wheel(x, 0.65, e * 2.2, 0.65); }
+      if (o.wheels !== false && big) for (const [x, z] of [[-3.4, 1.5], [-4.6, 3.2]] as const) {
+        // Two legs on each side with six wheels, a strut, and the doors that they came out of.
+        this.slab([[x + 0.2, Y - 1.6, e * z], [x - 0.2, Y - 1.6, e * z], [x - 0.2, 0.7, e * z], [x + 0.2, 0.7, e * z]], 0.4, "#aab0c4"); this.slab([[x + 0.1, 0.9, e * z], [x - 0.1, 0.9, e * z], [x - 1.9, Y - 1.7, e * z], [x - 1.6, Y - 1.7, e * z]], 0.16, "#ffd23d");
+        this.slab([[x + 0.9, Y - 1.8, e * (z + 0.75)], [x - 0.9, Y - 1.8, e * (z + 0.75)], [x - 0.7, Y - 2.9, e * (z + 0.95)], [x + 0.7, Y - 2.9, e * (z + 0.95)]], 0.08, "#8088a6"); this.slab([[x + 1.1, 0.62, e * z - 0.1], [x + 1.1, 0.62, e * z + 0.1], [x - 1.1, 0.62, e * z + 0.1], [x - 1.1, 0.62, e * z - 0.1]], 0.2, "#aab0c4");
+        for (const a of [-1, 0, 1]) for (const f of [-0.38, 0.38]) this.wheel(x + a, 0.48, e * z + f, 0.48);
+      } else if (o.wheels !== false) { this.lathe([[-2.45, 2.6, 0.2], [-2.75, 2.6, 0.2]], e * 2, 6, "#9a9fb4"); this.slab([[-2.4, Y - 2, e * 1.9], [-2.8, Y - 2, e * 1.9], [-2.8, 1, e * 2.2], [-2.4, 1, e * 2.2]], 0.3, "#9a9fb4"); for (const x of [-1.9, -3.3]) this.wheel(x, 0.65, e * 2.2, 0.65); }
     }
     this.slab([[-11.6, Y + 2, 0], [-18.4, Y + 1.9, 0], [-19.8, Y + 9.7, 0], [-16.6, Y + 9.7, 0]], 0.36, tail);
     this.slab([[-14.6, Y + 6, 0], [-18.7, Y + 6, 0], [-19.1, Y + 8, 0], [-15.8, Y + 8, 0]], 0.42, "#ffd23d");
     // The lamps at the ends of the wings and on the fin.
     for (const [x, y, z, c] of [[-5.6, Y + B, A + 0.1, "#7dffa0"], [-5.6, Y + B, -A - 0.1, "#ff5060"], [-18.2, Y + 9.85, 0, "#ff5060"]] as const) this.lathe([[x + 0.3, y, 0], [x, y, 0.22], [x - 0.3, y, 0]], z, 6, c, 3);
+    if (big) { for (const [x, h] of [[10.6, Y - 2.72], [7.4, Y - 2.74], [-9.4, Y - 2.62]] as const) this.lathe([[x + 0.2, h, 0], [x, h, 0.17], [x - 0.2, h, 0]], 0, 8, "#ff4030", 3); this.slab([[13.5, 0.55, 0.62], [12.3, 0.55, 0.62], [12.3, 0.55, -0.62], [13.5, 0.55, -0.62]], 0.12, "#ffd23d"); this.lathe([[13.05, 1.7, 0.3], [13, 1.7, 0.3], [12.95, 1.7, 0]], 0, 10, "#fff1c8", 3); }
     if (o.wheels !== false) { this.slab([[12.6, Y - 2, 0], [12.2, Y - 2, 0], [12.2, 0.9, 0], [12.6, 0.9, 0]], 0.3, "#9a9fb4"); for (const e of [-0.45, 0.45]) this.wheel(12.4, 0.55, e, 0.55); }
   }
   /** A round tyre with a bright hub, its axle across. */
@@ -93,27 +100,68 @@ export class Fleet {
 let coat: THREE.Material | undefined;
 /** Glossy paint of a plane. Windows, stripes and the belly are painted here, so they stay sharp on a round body. */
 const paintwork = (): THREE.Material => (coat ??= patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), {
-  key: "airpaint", attributes: "attribute vec3 trim; attribute vec3 on;", head: `varying vec3 vTrim, vOn; float gloss; vec3 own; ${SKY}`, vertex: "vTrim = trim; vOn = on;",
-  color: `gloss = vOn.z < 1.5 ? 1. : 0.; own = vec3(0.);
-    if (vOn.z > 2.5) own = diffuseColor.rgb * 2.2;
-    else if (vOn.z > .5 && vOn.z < 1.5) {
-      float x = vOn.x, h = vOn.y, fx = fwidth(x) + 1e-4, fh = fwidth(h) + 1e-4;
-      vec3 c = diffuseColor.rgb;
+  key: "airpaint", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec3 trim; attribute vec3 on;", head: `varying vec3 vTrim, vOn, vAt; uniform sampler2D noise; uniform float time; float gloss; vec3 own; ${SKY}
+    float box2(vec2 p, vec2 b, float r) { return length(max(abs(p) - b, 0.)) - r; } float rnd1(float a) { return fract(sin(a * 91.7) * 4375.5); }`, vertex: "vTrim = trim; vOn = on; vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
+  color: `int kind = int(vOn.z + .5); gloss = kind < 2 || kind > 5 ? 1. : 0.; own = vec3(0.); vec3 c = diffuseColor.rgb;
+    float x = vOn.x, h = vOn.y, fx = fwidth(x) + 1e-4, fh = fwidth(h) + 1e-4;
+    if (kind == 3) own = c * 2.2;
+    else if (kind == 1) {
       c = mix(c, vec3(.42, .45, .57), smoothstep(-.42 + fh, -.42 - fh, h));
       c = mix(c, vTrim, smoothstep(-.3 - fh, -.3 + fh, h) * smoothstep(-.04 + fh, -.04 - fh, h));
       c = mix(c, vec3(.96, .6, .1), smoothstep(-.4 - fh, -.4 + fh, h) * smoothstep(-.33 + fh, -.33 - fh, h));
       c = mix(c, vTrim, smoothstep(-12.6 + fx, -12.6 - fx, x + h * 2.6));
       vec2 w = vec2(fract(x / 1.25) - .5, (h - .3) * 2.7 / 1.25); float d = length(max(abs(w) - vec2(.08, .14), 0.)) - .17, win = smoothstep(fx * .8, -fx * .8, d) * step(-10.4, x) * step(x, 11.6) * (1. - smoothstep(.5, 1.6, fx));
-      float lit = step(.45, fract(sin(floor(x / 1.25) * 91.7) * 4375.5));
+      float lit = step(.45, rnd1(floor(x / 1.25)));
       c = mix(c, mix(vec3(.02, .04, .1), vec3(.9, .55, .2), lit), win); own += vec3(1., .62, .25) * win * lit * .7;
       float cock = smoothstep(13.6 - fx, 13.6 + fx, x) * smoothstep(16.1 + fx, 16.1 - fx, x) * smoothstep(.3 - fh, .3 + fh, h) * smoothstep(.74 + fh, .74 - fh, h);
       c = mix(c, vec3(.015, .025, .07), cock); gloss += cock * 1.5;
       float door = max(smoothstep(.09 + fx, .09 - fx, abs(abs(x - 12.4) - .65)), smoothstep(.09 + fx, .09 - fx, abs(abs(x + 11.6) - .65))) * step(-.28, h) * step(h, .55);
-      diffuseColor.rgb = c * (1. - .35 * door * (1. - smoothstep(.2, .8, fx)));
-    }`,
+      c *= 1. - .35 * door * (1. - smoothstep(.2, .8, fx));
+    } else if (kind == 6 || kind == 7) {
+      // The jumbo, in metres round its body: a above the middle, two rows of windows, and a belly that you drive below.
+      float a = asin(clamp(h, -1., 1.)) * 2.7, fa = fwidth(a) + 1e-4, e = max(fx, fa), near = 1. - smoothstep(.05, .22, e); bool body = kind == 6;
+      float belly = body ? smoothstep(-1.5 + fa, -1.5 - fa, a) : 1.;
+      if (body) {
+        float wave = -.75 + .28 * sin(x * .22 + 1.); c = mix(c, vec3(.95, .42, .1), smoothstep(wave + .34 + fa, wave + .34 - fa, a) * (1. - belly)); c = mix(c, vTrim, smoothstep(wave + .2 + fa, wave + .2 - fa, a) * (1. - belly));
+        c = mix(c, vTrim, smoothstep(-11.4 + fx, -11.4 - fx, x + a * .9)); c = mix(c, vec3(.95, .42, .1), smoothstep(.22 + fx, .22 - fx, abs(x + a * .9 + 11.)));
+        for (int i = 0; i < 2; i++) { float at = i == 0 ? .42 : 1.62, from = i == 0 ? -9.8 : 4.4; vec2 w = vec2((fract(x / .62) - .5) * .62, a - at); float win = smoothstep(e * .7, -e * .7, box2(w, vec2(.05, .1), .1)) * step(from, x) * step(x, 12.6), lit = step(.3, rnd1(floor(x / .62) + float(i) * 31.)); win = mix(win, .3 * step(from, x) * step(x, 12.6) * smoothstep(.22, .1, abs(w.y)), smoothstep(.2, .6, e));
+          c = mix(c, mix(vec3(.03, .05, .12), vec3(1., .6, .22), lit), win); own += vec3(1., .6, .24) * win * lit * 1.15; }
+        float cock = smoothstep(14.4 - fx, 14.4 + fx, x) * smoothstep(16.6 + fx, 16.6 - fx, x) * smoothstep(1.15 - fa, 1.15 + fa, a) * smoothstep(2.1 + fa, 2.1 - fa, a); c = mix(c, vec3(.02, .03, .09), cock); gloss += cock * 1.5;
+        float door = min(abs(x - 13.), min(abs(x - 1.4), abs(x + 10.6))), rim = smoothstep(.03 + e, .03 - e, abs(box2(vec2(door, a - .35), vec2(.28, .55), .08))); c *= 1. - .5 * rim * near;
+      }
+      // The belly: plates of metal in slightly other tones, seams with rivets, hatches, and a stripe of lamps on both sides of the keel.
+      float side = a + 4.24, tone = rnd1(floor(x / 1.5) * 7. + floor(side / .85) * 3.1); vec3 metal = mix(vec3(.17, .22, .42), vec3(.4, .46, .68), tone);
+      metal = mix(metal, vTrim * .75, smoothstep(.34 + fa, .34 - fa, side)); metal = mix(metal, vec3(.85, .36, .1), smoothstep(.07 + fa, .07 - fa, abs(side - .42)));
+      vec2 seam = abs(fract(vec2(x / 1.5, side / .85)) - .5) * vec2(1.5, .85); float line = max(smoothstep(.73 - e, .74, seam.x), smoothstep(.405 - e, .415, seam.y)); metal *= 1. - .55 * line * near;
+      float rivet = smoothstep(.028 + e, .02, length(vec2(seam.x - .68, (fract(side / .17) - .5) * .17))); metal *= 1. + .5 * rivet * (1. - smoothstep(.02, .06, e));
+      float hatch = box2(vec2(abs(x - 3.) - 6.1, side - .95), vec2(.42, .3), .06); metal = mix(metal, vec3(.86, .87, .9), smoothstep(.09 + e, .09 - e, abs(hatch - .04)) * near); metal = mix(metal, vec3(.95, .72, .12), smoothstep(e, -e, hatch) * step(.5, fract((x + side) * 2.6)) * near);
+      float bulb = length(vec2((fract(x / 1.5 + .5) - .5) * 1.5, side - .68)); metal = mix(metal, vec3(1., .86, .6), smoothstep(.13 + e, .13 - e, bulb)); vec3 shine = vec3(1.9, 1.35, .75) * smoothstep(.13 + e, .13 - e, bulb) + vec3(.7, .4, .16) * exp(-bulb * bulb * 5.);
+      if (body) { float bay = box2(vec2(x - 9.6, side), vec2(.75, .5), .05), in_ = smoothstep(e, -e, bay); metal = mix(metal, vec3(.95, .6, .28), in_); shine += vec3(1.2, .72, .3) * in_ * (.7 + .5 * step(.5, fract(x * 1.6))) + vec3(.5, .28, .1) * exp(-max(bay, 0.) * 3.); }
+      c = mix(c, metal, belly); own += shine * belly; gloss = mix(gloss, .7, belly);
+    } else if (kind == 8) {
+      // A wing: x is along the plane, h how far out. Plates, flaps that are out, and a broad band at its end.
+      float z = abs(h), fz = fwidth(z) + 1e-4, u = z / 25., front = mix(4.6, -4.4, u), back = mix(-4.6, -7., u), v = (x - back) / max(front - back, .1), fv = fwidth(v) + 1e-4, near = 1. - smoothstep(.06, .3, fz);
+      float tone = rnd1(floor(z / 1.9) * 3. + floor(v * 4.) * 7.7); c = mix(vec3(.4, .42, .56), vec3(.55, .56, .68), tone); c = mix(c, vec3(.72, .74, .82), smoothstep(.27 + fv, .27 - fv, v));
+      c *= 1. - .5 * near * max(smoothstep(.92 - fz, .94, abs(fract(z / 1.9) - .5) * 1.9), max(smoothstep(.012 + fv, .008, abs(v - .27)), smoothstep(.012 + fv, .008, abs(fract(v * 4.) - .5) * -.25 + .125)));
+      c = mix(c, vec3(.08, .5, .46), smoothstep(20.4 - fz, 20.4 + fz, z)); c = mix(c, vec3(.95, .42, .1), smoothstep(.4 + fz, .4 - fz, abs(z - 19.8))); c = mix(c, vec3(.95, .96, 1.), smoothstep(.92 - fv, .92 + fv, v));
+      float bulb = length(vec2((fract(z / 2.6) - .5) * 2.6, (v - .33) * (front - back))); own += vec3(1.7, 1.15, .6) * smoothstep(.09 + fz, .07, bulb) + vec3(.45, .25, .1) * exp(-bulb * bulb * 9.);
+    } else if (kind == 4) {
+      // The fan turns, with a white curl on its nose that says so.
+      float r = length(vOn.xy), a = atan(h, x) + time * 4.5, blade = fract(a / 6.2832 * 16. + r * 1.1); vec3 metal = mix(vec3(.05, .06, .13), vec3(.62, .66, .82), smoothstep(0., .8, blade)) * (.45 + .7 * smoothstep(1., .5, r)); metal += vec3(.55, .28, .1) * smoothstep(.75, 1., blade) * r;
+      c = mix(metal, mix(vec3(.05, .06, .12), vec3(.95), smoothstep(.0, .06, .22 - abs(fract((a + r * 14.) / 6.2832) - .5))), smoothstep(.3, .28, r)); own = c * .25 + vec3(1., .5, .16) * smoothstep(.9, 1., r) * .8;
+    } else if (kind == 5) {
+      // The underside of a bridge: girders both ways, a bay between them, and a lamp in every other bay.
+      vec2 q = vec2(x, h), cell = vec2(4., 3.6), i = floor(q / cell), p = (fract(q / cell) - .5) * cell; float e = max(fx, fh);
+      c = mix(vec3(.13, .15, .27), vec3(.2, .2, .34), rnd1(i.x * 3. + i.y * 11.)); vec2 g = cell * .5 - abs(p); c *= .55 + .45 * smoothstep(.3, 1.3, min(g.x, g.y));
+      c = mix(c, vec3(.42, .36, .46), smoothstep(.34 + e, .34 - e, g.x)); c = mix(c, vec3(.78, .34, .16), smoothstep(.3 + e, .3 - e, g.y)); c *= 1. - .4 * smoothstep(.05 + e, .03, abs(g.y - .3));
+      float on_ = step(.5, fract((i.x + i.y) * .5 + .1)), d = box2(p, vec2(.7, .1), .06); own = on_ * (vec3(2.1, 1.5, .8) * smoothstep(e, -e, d) + vec3(.55, .3, .12) * exp(-max(d, 0.) * 1.7));
+    }
+    // What the wet runway throws back at everything above it: gold that moves.
+    diffuseColor.rgb = c;`,
   end: `{ vec3 wn = inverseTransformDirection(normal, viewMatrix), wv = inverseTransformDirection(normalize(vViewPosition), viewMatrix), r = reflect(-wv, wn); r.y = abs(r.y) * sign(r.y + .12);
     float fres = .07 + .6 * pow(1. - saturate(dot(wn, wv)), 3.); vec3 sk = skyAt(r); outgoingLight = mix(outgoingLight, sk, saturate(fres * gloss)) + vec3(1., .7, .4) * pow(max(dot(r, SUN), 0.), 60.) * 1.6 * gloss;
-    outgoingLight += vec3(1., .5, .28) * pow(1. - saturate(dot(wn, wv)), 2.5) * saturate(dot(wn, SUN) + .35) * .55 * gloss + own; }`,
+    outgoingLight += vec3(1., .5, .28) * pow(1. - saturate(dot(wn, wv)), 2.5) * saturate(dot(wn, SUN) + .35) * .55 * gloss + own;
+    float down = saturate(-wn.y + .1); if (down > 0. && (vOn.z > 3.5 || vOn.z < .5)) { vec2 q = vAt.xz * .07 + vAt.y * .03; float a = texture2D(noise, q + time * vec2(.011, .006)).g, b = texture2D(noise, q * 1.27 - time * vec2(.008, .01)).g, net = smoothstep(.2, .0, abs(a - b)); outgoingLight += (diffuseColor.rgb * .8 + .06) * vec3(1.3, .6, .24) * down * down * (.14 + .85 * net * net); } }`,
 }));
 
 // ---------------------------------------------------------------- glass
@@ -160,9 +208,9 @@ const NOISE = "varying vec3 vAt; uniform sampler2D noise; vec4 nz(vec2 p) { retu
 let concrete: THREE.Material | undefined, meadow: THREE.Material | undefined;
 /** Concrete of an airport: large slabs with joints, rubber of many wheels, oil, and puddles that hold the sky. */
 export const concreteMaterial = (): THREE.Material => (concrete ??= lamplit(patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), {
-  key: "airslabs", uniforms: { noise: noiseUniform }, head: `${NOISE} ${SKY} float wet;`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
+  key: "airslabs", uniforms: { noise: noiseUniform }, head: `${NOISE} ${MIRROR} float wet;`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
   color: `vec2 q = vAt.xz; vec4 n = nz(q * .019), m = nz(q * .11), g = nz(q * .7); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.2, 2., e);
-    vec3 c = diffuseColor.rgb * vec3(.66, .59, .57) * (.82 + .3 * n.r) * mix(1., .86 + .28 * g.g, fade);
+    vec3 c = diffuseColor.rgb * vec3(.5, .44, .5) * (.82 + .3 * n.r) * mix(1., .86 + .28 * g.g, fade);
     vec2 slab = q / 7.5, f = abs(fract(slab) - .5) * 7.5; float tone = rnd(floor(slab));
     c *= mix(1., .92 + .16 * tone, fade); c = mix(c, c * vec3(1.12, 1.02, .9), step(.9, rnd(floor(slab) + 7.)) * fade);
     float joint = smoothstep(3.62 - e * .5, 3.68 + e * .5, max(f.x, f.y)); c = mix(c, c * .42, joint * (1. - smoothstep(.3, 1.6, e)));
@@ -170,11 +218,11 @@ export const concreteMaterial = (): THREE.Material => (concrete ??= lamplit(patc
     for (int i = 0; i < 2; i++) { vec2 p = i == 0 ? q : q.yx; float way = p.y + sin(p.x * .045 + float(i) * 2.) * 7. + nz(p * .006).g * 14., lane = floor(way / 23.), d = abs(abs((fract(way / 23.) - .5) * 23.) - 1.6);
       float run = smoothstep(.42, .62, nz(vec2(p.x * .006, lane * .137 + float(i) * .4)).r); c *= 1. - .42 * run * smoothstep(.75, .1, d) * (.55 + .6 * m.b) * (1. - smoothstep(.5, 2.5, e)); }
     c = mix(c, c * vec3(.5, .46, .45), smoothstep(.66, .78, m.g * .6 + n.b * .4) * .8);
-    wet = smoothstep(.6, .65, nz(q * .0145 + .37).g * .75 + m.r * .25);
-    c = mix(c, c * vec3(.45, .47, .56), max(wet, smoothstep(.55, .6, nz(q * .0145 + .37).g * .75 + m.r * .25) * .4));
+    wet = smoothstep(.49, .56, texture2D(noise, q * .0145 + .37, 2.5).g * .75 + texture2D(noise, q * .08, 2.).r * .25);
+    c = mix(c, c * vec3(.45, .47, .56), max(wet, smoothstep(.4, .5, texture2D(noise, q * .0145 + .37, 2.5).g * .75 + m.r * .25) * .4));
     diffuseColor.rgb = c;`,
   rough: "roughnessFactor = mix(roughnessFactor, .25, wet);",
-  end: "if (wet > 0.) { vec3 wv = inverseTransformDirection(normalize(vViewPosition), viewMatrix), r = vec3(-wv.x, abs(wv.y) + .02, -wv.z); outgoingLight = mix(outgoingLight, skyAt(r) * .95, wet * (.28 + .55 * pow(1. - saturate(wv.y), 3.))); }",
+  end: "{ vec3 wv = inverseTransformDirection(normalize(vViewPosition), viewMatrix); vec2 b = (texture2D(noise, vAt.xz * .5).rg - .5) * mix(.2, .012, wet); vec3 r = normalize(vec3(-wv.x + b.x, abs(wv.y) + .02, -wv.z + b.y)); float fl = pow(1. - saturate(wv.y), 4.); outgoingLight = mix(outgoingLight, min(mirrorAt(vAt, r, 1. - wet), vec3(1.7, 1.2, .9)), mix(.05 + .3 * fl, .32 + .55 * fl, wet)); }",
 })));
 /** Grass of an airport: mown in stripes, with clover, daisies, and the mist of the morning lying in it far away. */
 export const meadowMaterial = (): THREE.Material => (meadow ??= lamplit(patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), {

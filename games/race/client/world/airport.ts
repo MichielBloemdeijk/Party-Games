@@ -4,6 +4,7 @@ import { LOOKS } from "../../../../core/client/light.ts";
 import { clock } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { spot, type Track } from "../../track.ts";
+import { Beads, JUMBO, wetFilm } from "./dawnwet.ts";
 import { birds, concreteMaterial, Fleet, Glass, horizon, meadowMaterial } from "./airfield.ts";
 import { floorOf, Leaves, verge } from "./green.ts";
 import { Kit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
@@ -48,10 +49,10 @@ function plate(k: Kit, p: readonly [V3, V3, V3, V3], thick: number, q: Paint): v
   const [a, b, , d] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = (Math.hypot(...n) || 1) * 2 / thick, off = (e: number) => p.map((w): V3 => [w[0] + (n[0] / l) * e, w[1] + (n[1] / l) * e, w[2] + (n[2] / l) * e]), f = off(1), g = off(-1);
   k.quad(f[0], f[1], f[2], f[3], q); k.quad(g[1], g[0], g[3], g[2], { ...q, foot: 0.75 }); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; k.quad(g[i], g[j], f[j], f[i], q); }
 }
-interface Livery { body?: string; tail: string; engines?: boolean; /** Wheels down. */ wheels?: boolean; size?: number; /** From the middle to the end of a wing. */ span?: number }
+interface Livery { body?: string; tail: string; engines?: boolean; /** Wheels down. */ wheels?: boolean; size?: number; /** From the middle to the end of a wing. */ span?: number; /** How much longer its legs are. */ tall?: number }
 /** A chubby plane of 36 m that looks along x, with its middle where `put` was called last. */
 function plane(k: Kit, o: Livery): void {
-  const R = 2.7, Y = 4.4, body = o.body ?? WHITE, tail: Paint = { color: o.tail }, A = o.span ?? 17, B = o.span ? 1 : 1.5, n = software ? 9 : 14, thick = (t: number) => (t < 0.16 ? R * Math.sqrt(Math.max(0.0004, 1 - (1 - t / 0.16) ** 2)) : t > 0.62 ? R * (1 - 0.86 * ((t - 0.62) / 0.38) ** 1.4) : R), at = (t: number) => (t < 0.16 ? (t / 0.16) ** 1.7 * 0.16 : t), lift = (t: number) => (t > 0.62 ? ((t - 0.62) / 0.38) ** 2 * 1.7 : 0);
+  const R = 2.7, Y = 4.4 + (o.tall ?? 0), body = o.body ?? WHITE, tail: Paint = { color: o.tail }, A = o.span ?? 17, B = o.span ? 1 : 1.5, n = software ? 9 : 14, thick = (t: number) => (t < 0.16 ? R * Math.sqrt(Math.max(0.0004, 1 - (1 - t / 0.16) ** 2)) : t > 0.62 ? R * (1 - 0.86 * ((t - 0.62) / 0.38) ** 1.4) : R), at = (t: number) => (t < 0.16 ? (t / 0.16) ** 1.7 * 0.16 : t), lift = (t: number) => (t > 0.62 ? ((t - 0.62) / 0.38) ** 2 * 1.7 : 0);
   const line = Array.from({ length: n + 1 }, (_, i): V3 => { const t = at(i / n); return [18 - t * 36, Y + lift(t), 0]; });
   tube(k, line, (i) => thick(at(i)), 10, (i, j) => ({ color: i > n * 0.74 ? o.tail : j === 0 || j === 1 || j === 9 ? "#b9bdd0" : j === 3 || j === 7 ? o.tail : body }));
   // The front window, and a row of small ones.
@@ -68,8 +69,8 @@ function plane(k: Kit, o: Livery): void {
   if (o.wheels !== false) { k.beam([12.4, Y - 2, 0], [12.4, 1, 0], 0.36, { color: STEEL }); k.box(12.4, 0, 0, 1.2, 1.1, 0.9, { color: RUBBER }); }
 }
 /** Everything round of one build: on Max all planes that stand still are one mesh, and all walls of glass another. */
-const fleets = new WeakMap<Yard, { fleet: Fleet; glass: Glass }>();
-const own = (y: Yard) => { let v = fleets.get(y); if (!v) fleets.set(y, (v = { fleet: new Fleet(), glass: new Glass() })); return v; };
+const fleets = new WeakMap<Yard, { fleet: Fleet; glass: Glass; beads: Beads }>();
+const own = (y: Yard) => { let v = fleets.get(y); if (!v) fleets.set(y, (v = { fleet: new Fleet(), glass: new Glass(), beads: new Beads() })); return v; };
 /** A plane that stands: round and shiny on Max, and of boxes on Low. */
 function park(y: Yard, x: number, h: number, z: number, turn: number, size: number, o: Livery): void {
   if (software) { y.kit.put(x, h, z, turn, size); plane(y.kit, o); return; }
@@ -113,8 +114,9 @@ function* build(y: Yard, t: Track): Steps {
 
   // Lamps, and the lights along both runways.
   yield; for (let at = 300, n = 0; at < L - 130; at += 44, n++) { if ((at > 640 && at < 900) || (at > 1555 && at < 1650) || Math.abs(at - 1802) < 20) continue; y.post(at, n % 2 ? 1 : -1, "#ffe2b0", { pole: "#5a6080", power: 0.9, reach: 17 }); }
-  yield; for (let at = -210; at < 252; at += 22) for (const e of [-1, 1]) { const q = y.at(at, e * (y.wall(at, e) - 7.2)); k.put(q.x, q.y, q.z); k.box(0, 0, 0, 0.34, 0.2, 0.34, { color: at < -150 ? "#6dffb0" : "#fff0c8", glow: 3 }); y.glows.push({ x: q.x, y: q.y + 0.3, z: q.z, color: at < -150 ? "#6dffb0" : "#ffe2a8", size: 0.8, power: 0.5, floor: q.y }); }
-  for (let at = 640; at < 975; at += 16) for (const e of [-1, 1]) { const q = y.at(at, e * (y.wall(at, e) + 0.17), 1.05); if (main.hole[Math.round(at / main.step)]) continue; k.put(q.x, q.y, q.z); k.box(0, 0, 0, 0.3, 0.26, 0.3, { color: "#7fd4ff", glow: 3 }); y.glows.push({ x: q.x, y: q.y + 0.2, z: q.z, color: "#7fd4ff", size: 0.9, power: 0.5, floor: q.y - 1 }); }
+  if (!software) dawnLights(y);
+  yield; for (let at = -210; software && at < 252; at += 22) for (const e of [-1, 1]) { const q = y.at(at, e * (y.wall(at, e) - 7.2)); k.put(q.x, q.y, q.z); k.box(0, 0, 0, 0.34, 0.2, 0.34, { color: at < -150 ? "#6dffb0" : "#fff0c8", glow: 3 }); y.glows.push({ x: q.x, y: q.y + 0.3, z: q.z, color: at < -150 ? "#6dffb0" : "#ffe2a8", size: 0.8, power: 0.5, floor: q.y }); }
+  for (let at = 640; software && at < 975; at += 16) for (const e of [-1, 1]) { const q = y.at(at, e * (y.wall(at, e) + 0.17), 1.05); if (main.hole[Math.round(at / main.step)]) continue; k.put(q.x, q.y, q.z); k.box(0, 0, 0, 0.3, 0.26, 0.3, { color: "#7fd4ff", glow: 3 }); y.glows.push({ x: q.x, y: q.y + 0.2, z: q.z, color: "#7fd4ff", size: 0.9, power: 0.5, floor: q.y - 1 }); }
   // Stripes, numbers and yellow lines.
   yield; for (let i = -6; i <= 6; i++) if (i) { marks.road(y, L - 178, L - 154, i * 2 - Math.sign(i), i * 2 - Math.sign(i), 1.1, "#f4f2ea"); marks.road(y, 652, 668, i * 1.5 - Math.sign(i) * 0.7, i * 1.5 - Math.sign(i) * 0.7, 0.8, "#f4f2ea"); }
   marks.road(y, L - 146, L - 134, 0, 0, 1.3, "#f4f2ea"); marks.road(y, L - 146, L - 145, -2, 2, 1.1, "#f4f2ea"); marks.road(y, L - 134.6, L - 137, 0, -2, 0.9, "#f4f2ea"); // 1
@@ -128,8 +130,10 @@ function* build(y: Yard, t: Track): Steps {
 
   // Planes that wait: a row of tail fins south of the start, and two in front of the terminal.
   const FINS = [ORANGE, TEAL, YELLOW, "#e0447c", "#5f6fd0", "#e8503a"];
-  yield; for (let i = 0; i < 6; i++) { const x = -210 + i * 48; if (y.taken.some((q) => Math.hypot(q.x - x, q.z - 62) < q.r + 17)) continue; park(y, x, ground(x, 64), 64, Math.PI / 2 + (i % 2 ? 0.06 : -0.05), 0.94, { tail: FINS[i] }); }
+  yield; for (let i = 0; i < 6; i++) { const x = -210 + i * 48; if (y.taken.some((q) => Math.hypot(q.x - x, q.z - 62) < q.r + 17)) continue; park(y, x, ground(x, 60), 60, Math.PI / 2 + (i % 2 ? 0.05 : -0.04), 1.28, { tail: FINS[i] }); }
   for (const [x, tail] of [[8, "#e0447c"], [52, ORANGE]] as const) { yield; park(y, x, ground(x, -72), -72, -Math.PI / 2, 0.92, { tail }); }
+  // One more beside the back straight, that looks at who comes round the corner and has a wing over the road. Only on Max.
+  if (!software) park(y, 158, ground(158, 126), 126, 0, 2, { tail: "#e0447c", body: "#ffe3a8" });
   // Fences with people who should be on one of them, their trolleys, and heaps of what stayed behind.
   yield; for (const [from, to, side] of [[176, 236, 1], [466, 580, 1], [985, 1040, 1], [1340, 1400, 1], [1700, 1760, -1], [1880, 1900, 1], [1990, 2060, 1]] as const) for (let at = from, n = 0; at < to; at += 1 + rnd() * 1.1, n++) { const q = y.at(at, side * (y.wall(at, side) + 1.5 + rnd() * 1.8)), h = ground(q.x, q.z); if (q.y - h > 2.4) continue; y.people.add(q.x, h, q.z, 1 + rnd() * 0.15); if (n % 7 === 3) { const w = y.at(at, side * (y.wall(at, side) + 4.6)); k.put(w.x, ground(w.x, w.z), w.z, w.turn); k.box(0, 0.35, 0, 1.7, 0.14, 1, { color: STEEL }); k.beam([-0.9, 0.4, 0], [-1.2, 1.5, 0], 0.1, { color: STEEL }); case_(k, 0, 0.5, 0.2, 1.1, CASES[n % 8]); case_(k, 0.1, 1.4, 0, 0.9, CASES[(n * 3) % 8]); } }
   yield; for (const [at, side] of [[288, -1], [352, 1], [604, -1], [960, 1], [1128, -1], [1452, -1], [1720, 1], [1780, -1], [1880, -1], [2050, -1]] as const) { const q = y.at(at, side * (y.wall(at, side) + 3)); if (y.free(q.x, q.z) > 1) pile(y, q.x, q.z, 9); }
@@ -144,13 +148,30 @@ function* build(y: Yard, t: Track): Steps {
   yield; for (let i = 0; i < (software ? 260 : 620); i++) { if (!(i & 15)) yield; const at = rnd() * L, side = rnd() < 0.5 ? -1 : 1, q = y.at(at, side * (y.wall(at, side) + 2.5 + rnd() ** 2 * 60)); if (inApron(q.x, q.z) || y.free(q.x, q.z) < 1.8 || y.taken.some((r) => Math.hypot(r.x - q.x, r.z - q.z) < r.r + 2)) continue; k.put(q.x, ground(q.x, q.z), q.z, rnd() * 6); const big = rnd() < 0.2, col = ["#6f9a45", "#88ad50", "#a9a94e"][i % 3]; for (let n = 0; n < (big ? 3 : 2); n++) k.ball((rnd() - 0.5) * (big ? 3 : 1.2), 0.15, (rnd() - 0.5) * (big ? 3 : 1.2), (big ? 0.9 : 0.35) + rnd() * 0.4, { color: col }, 0.8, 0, 0.5); if (!big && i % 3 === 0) for (let n = 0; n < 4; n++) k.ball((rnd() - 0.5) * 2, 0.45, (rnd() - 0.5) * 2, 0.13, { color: n % 2 ? "#fff3c4" : "#ff8ab4" }, 1, 0); }
 
   yield* around(y, green2); yield; crew(y); sky(y, s.student);
+  y.taken.push({ x: JUMBO.x, z: -36, r: 14 });
   if (!software) { yield* roadTrees(y, green2); yield* green2.bake(y, 99, [105, 190]); }
   // Long grass and flowers beside every road, where no concrete lies.
   const bare = y.taken.slice(); yield* verge(y, { floor: floorOf(xs, zs, ground), ok: (x, _h, z) => !inApron(x, z) && !inApron(x + 1.5, z + 1.5) && !inApron(x - 1.5, z - 1.5) && bare.every((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > o.r * o.r),
     look: { color: "#5f9438", tip: "#d8dc70" }, colors: ["#fff6e0", "#ffd23d", "#ff8ab4", "#b58cf0"], grass: 11, flowers: 4, size: 5, wide: 16, far: 80 });
   yield; life(y);
-  if (!software) { const { fleet, glass } = own(y); y.extra.push(fleet.mesh(), glass.mesh(), birds(-190, 40, -110, 80)); }
+  if (!software) { undersides(y); const { fleet, glass, beads } = own(y); y.extra.push(wetFilm(y, { ...HANGAR, high: 18.2 }, (s_, p) => p !== main && s_ > HALL.from && s_ < HALL.to), beads.mesh(), fleet.mesh(), glass.mesh(), birds(-190, 40, -110, 80)); }
   const look = { ...LOOKS.day, ...LOOK }; yield; y.extra.push(software ? skyline("hills", look, { near: 640, far: 980, high: 95, foot: -20, layers: 3, color: "#a58fb4", seed: 11 }) : horizon());
+}
+
+/** Rows of small lamps along the whole lap, that show where it goes: green where Runway One begins, gold along it and red where it ends, and blue beside every other road. */
+function dawnLights(y: Yard): void {
+  const { kit: k, main } = y, { beads } = own(y), L = main.length;
+  const put = (at: number, lat: number, up: number, color: string, size: number, stripe: number) => { if (main.hole[Math.round(((at + L) % L) / main.step) % main.n]) return; const q = y.at(at, lat), a = y.at(at + 1, lat), b = y.at(at, lat + 1), v = new THREE.Vector3(b.x - q.x, b.y - q.y, b.z - q.z).cross(new THREE.Vector3(a.x - q.x, a.y - q.y, a.z - q.z)).normalize(); if (v.y < 0) v.negate(); k.put(q.x, q.y + up, q.z, q.turn); k.box(0, 0, 0, 0.34, 0.2, 0.34, { color: "#3a4060", foot: 1 }); beads.add(q.x, q.y + up + 0.3, q.z, q.y, color, size, stripe, [v.x, v.y, v.z]); };
+  for (let at = -210; at < 262; at += 11) for (const e of [-1, 1]) put(at, e * (y.wall(at, e) - 7.2 + (at < -140 || at > 246 ? 1.6 : 0)), 0, at < -176 ? "#4dff8a" : at > 205 ? "#ff4a30" : "#ffb84a", 0.52, 1);
+  for (let at = 640; at < 975; at += 12) for (const e of [-1, 1]) put(at, e * (y.wall(at, e) + 0.17), 1.05, "#4aa0ff", 0.5, 0);
+  for (let at = 276; at < L - 216; at += 12) if (at < 640 || at > 975) for (const e of [-1, 1]) put(at, e * (y.wall(at, e) - 0.55), 0, "#3f8cff", 0.5, 1);
+}
+
+/** What hangs over your head: the two ends of Runway Two, and the air bridges at the gates. */
+function undersides(y: Yard): void {
+  const { fleet } = own(y), { main } = y; let a = 0; while (!main.hole[Math.round(a / main.step)]) a += main.step; let b = a; while (main.hole[Math.round(b / main.step)]) b += main.step;
+  for (const [from, to] of [[a - 34, a - 1], [b, b + 34]]) for (let s = from; s < to - 1; s += 3) { const n = Math.min(to, s + 3), f = (at: number, e: number): V3 => { const q = y.at(at, e * (y.wall(at, e) + 0.3)); return [q.x, q.y - 1.24, q.z]; }; const A = f(s, -1), B = f(n, -1), C = f(n, 1), D = f(s, 1); fleet.under(A, B, C, D, n - s, 26.8, s); }
+  for (const at of [1062, 1116, 1168, 1218]) { const w = y.wall(at, 1) + 5, f = (d: number, e: number): V3 => { const q = y.at(at, 0); return [q.x + Math.cos(q.turn) * d - Math.sin(q.turn) * e, 6.86, q.z + Math.sin(q.turn) * d + Math.cos(q.turn) * e]; }; fleet.under(f(-2.2, -w), f(2.2, -w), f(2.2, w), f(-2.2, w)); }
 }
 
 /** A few trees close enough to see them rush past, on the grass outside the corners. Only on Max. */
@@ -190,13 +211,13 @@ function crossing(y: Yard, low: readonly [number, number, number, number]): void
   for (const at of [a - 1, b + 1]) for (const e of [-1, 1]) { const q = y.at(at, e * (y.wall(at, e) + 0.2)); k.put(q.x, q.y, q.z, q.turn); k.box(0, 0, 0, 0.6, 4, 0.6, { color: WHITE }); for (let i = 0; i < 4; i++) k.box(0, 0.4 + i * 0.95, 0, 0.66, 0.48, 0.66, { color: ORANGE, glow: 1.4, foot: 1 }); y.lamp(q.x, q.y + 4.1, q.z, "#ff7a3d", { size: 1.8, power: 1.2, reach: 14, bright: 0.6, floor: q.y }); }
 }
 
-/** As long as a street. The first corner goes round it, and both of its wings hang over the road. */
+/** As long as a street, and parked across Runway One: you drive below its belly, between its wheels, and one of its wings hangs over Runway Two as well. */
 function jumbo(y: Yard): void {
-  const { kit: k } = y, x = 157, z = 88; park(y, x, y.ground(x, z), z, 0, 3.3, { tail: TEAL, size: 3, span: 25 }); k.put(x, y.ground(x, z), z, 0, 3.3);
-  for (const e of [-1, 1]) { const w: V3 = [-5.6, 5.1, e * 24.8]; k.ball(...w, 0.16, { color: e > 0 ? "#6dff9a" : "#ff4a5a", glow: 4 }, 1, 0); const [a, b, c] = k.world(...w); y.glows.push({ x: a, y: b, z: c, color: e > 0 ? "#6dff9a" : "#ff4a5a", size: 3, power: 0.8, floor: 0 }); }
-  // Steps to its door, a tanker, and carts that were forgotten.
-  k.put(x + 34, FLOOR, z + 17, 0); for (let i = 0; i < 9; i++) k.box(0, 0, 6 - i * 1.3, 4, 1.3 + i * 1.5, 1.35, { color: i % 2 ? WHITE : "#d9dbe6" }); for (const e of [-1, 1]) k.beam([e * 2, 2.6, 6.4], [e * 2, 14.6, -4.4], 0.22, { color: ORANGE });
-  k.put(x - 24, FLOOR, z + 23, 0.3); k.box(0, 1, 0, 9, 0.5, 3, { color: DARK }); tube(k, [[-4.4, 2.9, 0], [-4.2, 2.9, 0], [2, 2.9, 0], [2.2, 2.9, 0]], (t) => (t < 0.1 || t > 0.9 ? 0.1 : 1.5), 9, () => ({ color: YELLOW })); k.box(3.7, 1.4, 0, 2, 2.6, 2.8, { color: ORANGE }); for (const a of [-3, -1, 3.4]) k.box(a, 0, 0, 1.4, 1.2, 3.2, { color: RUBBER }); for (let i = 0; i < 5; i++) pile(y, x - 30 + i * 19, z + (i % 2 ? 30 : -30), 7);
+  const { kit: k } = y, { x, turn, size, tall, span } = JUMBO, h = y.ground(x, JUMBO.z), z = 88; park(y, x, h, JUMBO.z, turn, size, { tail: TEAL, size: 3, span, tall }); k.put(x, h, JUMBO.z, turn, size);
+  for (const e of [-1, 1]) { const w: V3 = [-5.6, 5.1 + tall, e * 24.8]; k.ball(...w, 0.16, { color: e > 0 ? "#6dff9a" : "#ff4a5a", glow: 4 }, 1, 0); const [a, b, c] = k.world(...w); y.glows.push({ x: a, y: b, z: c, color: e > 0 ? "#6dff9a" : "#ff4a5a", size: 3, power: 0.8, floor: 0 }); }
+  // Steps to its back door, a tanker, and carts that were forgotten.
+  k.put(142, FLOOR, 60, Math.PI / 2, 1.2); for (let i = 0; i < 9; i++) k.box(0, 0, 6 - i * 1.3, 4, 1.3 + i * 1.5, 1.35, { color: i % 2 ? WHITE : "#d9dbe6" }); for (const e of [-1, 1]) k.beam([e * 2, 2.6, 6.4], [e * 2, 14.6, -4.4], 0.22, { color: ORANGE });
+  k.put(x - 32, FLOOR, z - 6, 0.3); k.box(0, 1, 0, 9, 0.5, 3, { color: DARK }); tube(k, [[-4.4, 2.9, 0], [-4.2, 2.9, 0], [2, 2.9, 0], [2.2, 2.9, 0]], (t) => (t < 0.1 || t > 0.9 ? 0.1 : 1.5), 9, () => ({ color: YELLOW })); k.box(3.7, 1.4, 0, 2, 2.6, 2.8, { color: ORANGE }); for (const a of [-3, -1, 3.4]) k.box(a, 0, 0, 1.4, 1.2, 3.2, { color: RUBBER }); for (let i = 0; i < 5; i++) pile(y, x - 30 + i * 19, z + (i % 2 ? 30 : -30), 7);
 }
 
 /** It stands where the sun comes up, at the end of the first straight. */
@@ -231,7 +252,7 @@ function* terminal(y: Yard, s: Own): Steps {
   // The belts beside the road, and the carousel outside, with suitcases that go round for ever.
   yield; for (const e of [-1, 1]) sweep(k, p, from + 2, to - 2, 5, () => (e > 0 ? [[7.6, 0.9], [5.4, 0.9], [5.4, -0.4]] : [[-5.4, -0.4], [-5.4, 0.9], [-7.6, 0.9]]), (_, j) => ({ color: (e > 0 ? j === 0 : j === 1) ? RUBBER : STEEL }), true);
   const O = { x: -84, z: -219, r: 7.4 }, oh = y.ground(O.x, O.z); k.put(O.x, oh, O.z); k.round(0, 0, 0, [[9, 0], [9, 0.9], [5.6, 1.5], [5.4, 2.6], [0, 3.6]], 16, (i, j) => ({ color: i === 1 ? (j % 2 ? "#30334a" : "#3b3f58") : i === 0 ? STEEL : ORANGE })); k.box(0, 3, 0, 0.4, 3, 0.4, { color: STEEL }); for (const a of [0, Math.PI]) { k.put(O.x, oh, O.z, a); k.box(0, 5.6, 0.1, 9, 2.3, 0.2, { color: "#15182f" }); k.board(0, 5.75, 0.25, 8.6, 2, s.lost, 0.8); }
-  const long = to - from - 8, MANY = software ? 16 : 34, ROUND = software ? 8 : 14, bag = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 1.05, 0.7).translate(0, 0.52, 0), new THREE.MeshLambertMaterial(), MANY + ROUND), o = new THREE.Object3D(), tint = new THREE.Color(); bag.frustumCulled = false; for (let i = 0; i < MANY + ROUND; i++) bag.setColorAt(i, tint.set(CASES[(i * 5 + (i >> 3)) % 8]));
+  const long = to - from - 8, MANY = software ? 16 : 34, ROUND = software ? 8 : 14, bag = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 1.05, 0.7).translate(0, 0.52, 0), new THREE.MeshLambertMaterial(), MANY + ROUND), o = new THREE.Object3D(), tint = new THREE.Color(); bag.frustumCulled = false; y.looking.push((cam) => { bag.visible = cam.position.x > -190 && cam.position.z < -75; }); for (let i = 0; i < MANY + ROUND; i++) bag.setColorAt(i, tint.set(CASES[(i * 5 + (i >> 3)) % 8]));
   y.extra.push(bag); y.moving.push((time) => { for (let i = 0; i < MANY + ROUND; i++) { if (i < MANY) { const e = i % 2 ? 1 : -1, at = from + 4 + ((i * long) / MANY + time * 3) % long, w = spot(p, at), h = y.at(at, 0, 0.9, p).y; o.position.set(w.x - Math.sin(w.a) * 6.5 * e, h, w.y + Math.cos(w.a) * 6.5 * e); o.rotation.y = -w.a + (i % 5) * 0.2; } else { const a = ((i - MANY) / ROUND) * 6.283 + time * 0.35; o.position.set(O.x + Math.cos(a) * O.r, oh + 1.1, O.z + Math.sin(a) * O.r); o.rotation.y = -a + 1.57; } o.updateMatrix(); bag.setMatrixAt(i, o.matrix); } bag.instanceMatrix.needsUpdate = true; });
   // The building itself: glass towards both runways, a roof like a wing, and the only honest board of the airport.
   yield; const B = { x0: -12, x1: 78, z0: -148, z1: -112, h: 12 }, X = (B.x0 + B.x1) / 2, Z = (B.z0 + B.z1) / 2; k.put(X, FLOOR, Z); k.box(0, 0, 0, B.x1 - B.x0, B.h, B.z1 - B.z0, { color: "#c3c6d6" });
@@ -331,10 +352,10 @@ function sky(y: Yard, student: readonly [number, number, number, number]): void 
   const m = p.whole(!!software); m.frustumCulled = false; y.extra.push(m); m.rotation.order = "YZX"; y.moving.push((time) => { const u = ((time + 9) % 30) / 30, x = -700 + u * 1500, d = Math.max(0, 1 - Math.abs(x - 20) / 420), dip = d * d * (3 - 2 * d); m.position.set(x, 112 - dip * 90 + Math.sin(time * 1.7) * 1.2, 128); m.rotation.set(Math.sin(time * 1.3) * 0.16, 0, x < 20 ? -0.12 * dip : 0.24 * dip); });
 }
 
-const LOOK = { from: [1, 0.3, -0.1] as [number, number, number], key: "#ffd29a", power: 4.2, sky: "#d6e0ff", ground: "#b8a08c", fill: 1.75, haze: "#ffcfae", hazeFrom: 150, hazeTo: 950, top: "#4a90e2", mid: "#f8b0b4", horizon: "#ffe2a6", low: "#f0c8a8", clouds: 0.8, edge: "#ffd2a4", edgePower: 1 };
+const LOOK = { from: [1, 0.3, -0.1] as [number, number, number], key: "#ffc684", power: 4.2, sky: "#d6e0ff", ground: "#b8a08c", fill: 1.75, haze: "#ffcfae", hazeFrom: 150, hazeTo: 950, top: "#3f80dc", mid: "#fb9d9c", horizon: "#ffd98c", low: "#f0c8a8", clouds: 0.8, edge: "#ffd2a4", edgePower: 1 };
 
 export const airport: Site = {
   look: () => ({ mood: "day", grain: 0.3, light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: "#4a5270", lamp: "#ffe2b0" }, fence: "#6a7398", tyres: ["#ffffff", ORANGE],
-    road: { style: 0, road: "#5f6877", kerb: [ORANGE, "#fff6e8"], line: "#fff6e0", ground: { tarmac: "#80849a", grass: "#86b654", sand: "#d8b888", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#e2e3ec", cap: ORANGE, back: "#7a82a4", boards: 0.4 }, deck: { color: "#8d93ad", leg: "#a5a9bd", every: 24 }, sign: paper().cells.turn } }),
+    road: { style: 0, road: software ? "#5f6877" : "#434a66", kerb: [ORANGE, "#fff6e8"], line: "#fff6e0", ground: { tarmac: "#80849a", grass: "#86b654", sand: "#d8b888", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#e2e3ec", cap: ORANGE, back: "#7a82a4", boards: 0.4 }, deck: { color: "#8d93ad", leg: "#a5a9bd", every: 24 }, sign: paper().cells.turn } }),
   plan: (t) => { const ground = groundOf(t); return { ground, build: (y) => build(y, t), sides: { low: (path) => path === 1 } }; },
 };
