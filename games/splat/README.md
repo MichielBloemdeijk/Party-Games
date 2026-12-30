@@ -18,6 +18,8 @@ WASD move, Space jump, Ctrl or C crouch (hold or press to switch, or only C: see
 
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
 
+**Last One Standing, Team Elimination and One Hit, You're Out.** The last player or team still standing wins. If time runs out, the survivor or surviving team with the most splats wins. A team keeps the splats of teammates who are out. A tie at the top is a draw.
+
 **Other modes.** Besides racing for splats and staying in the longest, there are modes with rules of their own. Bots play all of them.
 
 | Mode | What it is about |
@@ -34,7 +36,7 @@ WASD move, Space jump, Ctrl or C crouch (hold or press to switch, or only C: see
 
 The rules are in `goals.ts`. Their numbers are under Goals in the console, and what everybody holds is under Kits. In Big Battle, bots join until there are fifty players, and they are gone again in the lobby. On a smaller field there are fewer. For a slower host PC, lower "Fill" of that mode. Picking Big Battle picks its field too.
 
-**Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter): the bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. If they still need three minutes, whoever has the most splats wins. Rounds in Party and War can't be skipped.
+**Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter). The bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. After three minutes of skipped play in a one-life round, the same rules apply as when time runs out. Rounds in Party and War can't be skipped.
 
 **Windows and crates.** Shoot through a window and the glass flies out the other side. A grenade can break it on the way through or when it bursts nearby. Aim at the slanted board on an outdoor crate to knock it off, or blast it off with a grenade. The crate itself still stops paint. Everybody sees the same pieces missing until the next round.
 

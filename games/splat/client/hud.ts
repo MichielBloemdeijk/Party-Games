@@ -299,7 +299,12 @@ export class PaintHud {
     const tip = !practising() && TIP[mode?.goal ?? ""] || (mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting.");
     if (aim) return { ...look, name, goal: aim[0].replace("#", String(mode!.koTarget)), about: `${level?.name ?? ""}. ${aim[1]}`, tip };
     if (mode?.goal === "sticks") return { ...look, name, goal: `First to ${mode.koTarget} points!`, about: `${level?.name ?? ""}. A bow, and a can to throw. The can takes all of somebody's points.`, tip };
-    const goal = mode?.winBy === "kos" ? `First to ${mode.koTarget} splats!` : mode?.winBy === "last" ? (mode.oneHit ? "One hit and you're out!" : "Be the last one standing!") : "Paint everything!";
+    if (mode?.winBy === "last" && !mode.respawn) {
+      const goal = mode.oneHit ? "One hit knocks you out!" : team ? "Be the last team standing!" : "Be the last one standing!";
+      const tie = team ? "Surviving team with most splats wins at timeout." : "Survivor with most splats wins at timeout.";
+      return { ...look, name, goal, about: level?.name ?? "", tip: !practising() && mode.timeLimit ? tie : tip };
+    }
+    const goal = mode?.winBy === "kos" ? `First to ${mode.koTarget} splats!` : "Paint everything!";
     const about = mode?.oneHit && mode.winBy === "kos" ? "One ball is enough. Aim well, and don't stand still." : mode?.streaks ? "Splat them in a row without being hit, and you get something big." : "Paint hurts. Hide behind something, and shoot from where they don't look.";
     return { ...look, name, goal: team ? `${goal.slice(0, -1)}, as a team!` : goal, about: `${level?.name ?? ""}. ${about}`, tip };
   }

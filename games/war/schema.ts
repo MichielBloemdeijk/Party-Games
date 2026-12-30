@@ -64,6 +64,8 @@ export interface Seen {
 export interface Mine { planet: number; /** Where each fleet of your side goes. */ orders: number[]; goal: Goal | "";
   /** What the next game means for your side, against whom, and the planet whose natives you paid. */
   plan: Plan | ""; foe: number; charm: number;
+  /** Both players see whether their shared tactic can work, without publishing any destinations. */
+  allInBlocked?: boolean;
   /** Who lives on planets where nobody has been, if your side can see that. */
   secrets?: Record<number, Guest | ""> }
 /** The finale in short, to send it often: per planet the owner, building, what it makes, if it is gone or doomed, and per side the units. */

@@ -25,6 +25,7 @@ export const Player = schema({
   shield: t.float32().default(0), // seconds of protection left after coming back
   giant: t.float32().default(0), // seconds left as a giant
   slam: t.float32().default(0), // seconds until the raised fists of a giant come down
+  finalPlace: t.uint8().optional(), // the result of a single elimination round, including survival time
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
