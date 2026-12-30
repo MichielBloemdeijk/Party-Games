@@ -7,7 +7,7 @@ const KEYS: Record<string, string> = {
   Space: "a", KeyJ: "a", KeyE: "a", Enter: "a", ShiftLeft: "b", ShiftRight: "b", KeyK: "b", KeyQ: "c", KeyL: "c",
 };
 /** A controller, with the buttons counted by place: 0 is the lowest of the four. */
-padKeys("heist", [["Grab, get in, switch", "Space", 0, 7], ["Dash, throw, guard", "ShiftLeft", 1, 6], ["Whistle, exit, open", "KeyQ", 2], ["Floor plan", "KeyM", 3], ["Car contents", "KeyI", 4]]);
+padKeys("heist", [["Grab, get in", "Space", 0, 7], ["Dash, throw", "ShiftLeft", 1, 6], ["Whistle, get out", "KeyQ", 2], ["Floor plan", "KeyM", 3], ["Car contents", "KeyI", 4]]);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const ACTS = ["a", "b", "c"] as const, BUTTONS = ["a", "c", "b"] as const;
 type Act = (typeof ACTS)[number];
