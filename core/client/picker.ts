@@ -23,11 +23,11 @@ export class Picker {
   readonly root = el("div", { className: "picker" });
   private content?: object; private step: Step = "round"; private now!: Selection & Lists; private fresh = true; private came = false; private want?: Step; private key = "";
   private tabs = el("div", { className: "steps pad-tabs" }); private buttons: Partial<Record<Step, HTMLButtonElement>> = {}; private wall = el("div", { className: "wall" });
-  private name = el("h2"); private about = el("p"); private long = el("div", { className: "long" }); private bar: HTMLElement;
+  private name = el("h2"); private about = el("p"); private long = el("div", { className: "long" }); private bar: HTMLElement; /** Which of several matches this is about. The menu fills it. */ readonly plan = el("div", { className: "plan" });
   /** Whoever may not choose looks at this one. */ private looked = "";
 
   constructor(private act: Act, private labels: Partial<Record<Step, string>> = {}) {
-    this.bar = el("div", { className: "tell" }, el("div", {}, this.name, this.about), this.long, el("button", { className: "candy gold", onclick: () => { menuSounds.press(); this.act.done(); } }, "Done"));
+    this.bar = el("div", { className: "tell" }, el("div", {}, this.name, this.about), this.long, this.plan, el("button", { className: "candy gold", onclick: () => { menuSounds.press(); this.act.done(); } }, "Done"));
     this.root.append(this.tabs, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall);
   }
   /** Starts at the first thing that there is to choose. Whoever just came to this game has chosen that already. */

@@ -166,7 +166,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.sim.onResult = (result) => {
         this.decided = this.sim.matchId;
         const plan = readPlan(this.state.plan);
-        if (plan[this.state.turn]) { plan[this.state.turn].won = this.state.winner.replace(/ wins? .*/, "").slice(0, 40) || "Nobody"; this.state.plan = JSON.stringify(plan); this.goingOn = true; }
+        if (plan[this.state.turn]) { plan[this.state.turn].won = this.state.winner.replace(/^Draw$| wins? .*/, "").slice(0, 40) || "Nobody"; this.state.plan = JSON.stringify(plan); this.goingOn = true; }
         outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
         this.watcher.result(result, this.sim);
       };
