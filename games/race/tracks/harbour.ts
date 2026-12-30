@@ -36,6 +36,6 @@ export const harbour: TrackDef = {
   boxes: [{ at: 0.5, count: 4 }, { at: 3.5, count: 5 }, { at: 7.35, count: 5 }, { at: 10.5, count: 4 }],
   surges: [{ at: 1.72, side: -1.7, long: 26 }],
   cuts: [
-    { from: 9.22, to: 11.6, name: "Fish market", width: 7, ground: "tarmac", verge: { wide: 0.8, ground: "tarmac" }, corners: [[-152, 150, 24], [-152, 72, 28]] },
+    { from: 9.22, to: 11.6, name: "Fish market", often: 0.6, width: 7, ground: "tarmac", verge: { wide: 0.8, ground: "tarmac" }, corners: [[-152, 150, 24], [-152, 72, 28]] },
   ],
 };
