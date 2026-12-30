@@ -31,7 +31,7 @@ interface Sing { in: string; by: Sound; /** Of the tune, or a line of its own. *
  * Something that goes on underneath, in bars of sixteen sixteenths (twelve for a waltz). For drums and strums a digit says how loud. For a bass it is the step above the root of the chord (7 is
  * the octave), and for picking the tone of the chord. Several bars take turns.
  */
-interface Layer { in: string; by: Sound | Drum; as?: "strum" | "pick" | "bass" | "hold"; play?: string; /** Only for the last bar of a part. */ last?: string; /** The lowest note that it may play. */ low?: number; loud?: number }
+interface Layer { in: string; by: Sound | Drum; as?: "strum" | "pick" | "bass" | "hold"; play?: string; /** Only for the last bar of a part. */ last?: string; /** The lowest note that it may play. */ low?: number; loud?: number; /** Only when it gets fast: in the last lap and the sprint. */ late?: true }
 export interface Band {
   key: number; scale: keyof typeof SCALES; swing: number; /** 1 is as fast as the old tune. */ tempo: number;
   /** Makes all tracks equally loud: away from the race, and in it. */ level: [calm: number, race: number];
@@ -72,7 +72,7 @@ export function arrange(tune: Tune, band: Band, mood: Mood, bpm: number): Piece 
   const play = (part: Part, from: number, roots: number[]) => roots.forEach((root, b) => {
     const at = from + b * bar;
     for (const l of band.layers) {
-      if (!l.in.includes(part)) continue; const loud = l.loud ?? 1, bars = l.play?.split(" ") ?? [];
+      if (!l.in.includes(part) || (l.late && !fast)) continue; const loud = l.loud ?? 1, bars = l.play?.split(" ") ?? [];
       const steps = line(l.last !== undefined && b === roots.length - 1 ? l.last : bars[b % bars.length] ?? "");
       if (typeof l.by === "string") { for (const [e, n] of steps) add(l.by, undefined, at + e / 2, 50, 0.5, (loud * n) / 9); continue; }
       const low = l.low ?? 57, by = l.by, tones = [0, 2, 4].map((n) => near(pitch(root + n), low)).sort((a, b) => a - b);

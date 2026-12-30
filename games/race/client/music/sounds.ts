@@ -32,7 +32,11 @@ export const PIANO: Sound = { tones: [1, 0.6, 0.35, 0.22, 0.1], gain: 0.075, att
 export const BOX: Sound = { tones: [1, 0.03, 0.1, 0, 0.12], gain: 0.07, attack: 0.003, ring: 0.9 };
 export const ORGAN: Sound = { tones: [1, 0.55, 0.2, 0.35, 0, 0.1], gain: 0.05, attack: 0.012, hold: true, wide: 6 };
 export const PIZZ: Sound = { tones: [1, 0.45, 0.22, 0.08], gain: 0.08, attack: 0.004, ring: 0.2, bite: [2200, 500] };
-export const TOY: Sound = { tones: [1, 0.15, 0.3, 0, 0.1], gain: 0.07, attack: 0.002, ring: 0.4 };
+export const TOY: Sound = { tones: [1, 0.15, 0.3, 0, 0.1], gain: 0.07, attack: 0.002, ring: 0.3 };
 export const CLARINET: Sound = { tones: [1, 0.05, 0.5, 0.05, 0.22, 0, 0.08], gain: 0.055, attack: 0.025, hold: true, vibrato: 7 };
 export const BASSOON: Sound = { tones: [0.7, 1, 0.75, 0.35, 0.2, 0.12], gain: 0.085, attack: 0.02, hold: true, slide: -50 };
 export const GHOST: Sound = { tones: [1, 0.2, 0.06], gain: 0.075, attack: 0.05, hold: true, vibrato: 32, glide: true };
+export const RAVE: Sound = { tones: [1, 0.7, 0.5, 0.36, 0.26, 0.18, 0.1], gain: 0.042, attack: 0.006, hold: true, wide: 10 };
+/** A chord that ducks away for every kick. */
+export const PUMP: Sound = { tones: [1, 0.5, 0.25, 0.12], gain: 0.028, attack: 0.05, hold: true, wide: 9 };
+export const BOSSA: Sound = { ...NYLON, ring: 0.26 };

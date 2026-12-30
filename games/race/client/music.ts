@@ -4,6 +4,7 @@ import type { RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { lapsOf } from "./hud/times.ts";
 import { DAY, DAY_BANDS } from "./music/day.ts";
+import { SHRUNK, SHRUNK_BANDS, SPECIALS } from "./music/shrunk.ts";
 import { WILD, WILD_BANDS } from "./music/wild.ts";
 import { arrange, clock, line, SCALES, type Band, type Drum, type Note, type Piece, type Sound, type Tune, type Voice } from "./music/writer.ts";
 
@@ -42,7 +43,7 @@ const BPM: Record<Mood, number> = { calm: 100, lights: 100, race: 132, last: 150
 
 /** What every track plays: the tune of its cup, or one of its own. */
 const all = (tune: Tune, bands: Record<string, Band>): Record<string, [Tune, Band]> => Object.fromEntries(Object.entries(bands).map(([track, band]) => [track, [tune, band]]));
-export const SONGS: Record<string, [Tune, Band]> = { ...all(DAY, DAY_BANDS), ...all(WILD, WILD_BANDS) };
+export const SONGS: Record<string, [Tune, Band]> = { ...all(DAY, DAY_BANDS), ...all(WILD, WILD_BANDS), ...all(SHRUNK, SHRUNK_BANDS), ...SPECIALS };
 
 /** Writes out one piece. */
 export function write(track: string, mood: Mood): Piece {
