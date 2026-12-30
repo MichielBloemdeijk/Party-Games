@@ -177,6 +177,8 @@ function life(y: Yard): void {
   const cart = m.whole(false); cart.matrixAutoUpdate = true; y.extra.push(cart);
   // To and fro on the taxi line before the gates of the terminal, far from the road.
   y.moving.push((time) => { const u = (time * 7) % 180, back = u > 90; cart.position.set(back ? 80 - (u - 90) : -10 + u, FLOOR, back ? -47 : -41); cart.rotation.y = back ? Math.PI : 0; });
+  // From further away it is a dot, so it is not drawn.
+  y.looking.push((cam) => { cart.visible = cam.position.distanceTo(cart.position) < 170; });
 }
 
 /** Runway Two, high over Runway One: pillars, stripes on its edges, and a warning for whoever drives below. */
@@ -216,7 +218,7 @@ function* terminal(y: Yard, s: Own): Steps {
   sweep(k, p, from, to, 5, () => [[half, -0.7], [half, 1.2], [half, 4.6], [half, 5], [half - 1, high], [2, high], [-2, high], [1 - half, high], [-half, 5], [-half, 4.6], [-half, 1.2], [-half, -0.7]], (i, j) => (j === 5 ? { color: "#fff2d8", glow: i % 2 ? 1.7 : 0.7 } : j === 2 || j === 8 ? { color: "#59d6ff", glow: 1.8 } : j === 0 || j === 10 ? { color: "#5b6488" } : !software && (j === 1 || j === 9) ? { color: i % 2 ? "#2f6f96" : "#38809f" } : !software && (j === 3 || j === 7) ? { color: ORANGE } : !software && (j === 4 || j === 6) ? { color: i % 2 ? "#b8a3bd" : "#c7b2c6" } : { color: i % 2 ? "#eceef6" : "#dfe2ee" }));
   if (!software) for (let at = from + 7, n = 0; at < to - 6; at += 7, n++) for (const e of [-1, 1]) { if ([22, 36, 50].some((w) => Math.abs(at - from - w) < 8) || Math.abs(at - (from + to) / 2 - 6) < 8) continue; const q = y.at(at, e * (half - 0.45), 2, p); k.put(q.x, q.y, q.z, q.turn); k.box(0, 0, 0, 5.6, 0.16, 0.8, { color: "#2c3150" }, { under: true }); for (let i = 0; i < 4; i++) case_(k, -2 + i * 1.35, 0.16, 0, 0.9 + ((n + i) % 3) * 0.22, CASES[(n * 5 + i * 3 + (e > 0 ? 1 : 0)) % 8]); }
   yield; sweep(k, p, from, to, 5, () => [[half + 2.4, -1], [half + 2.4, 6.2], [half + 2.4, 9.4], [0, 11.6], [-half - 2.4, 9.4], [-half - 2.4, 6.2], [-half - 2.4, -1]], (i, j) => (j === 1 || j === 4 ? { color: i % 2 ? "#ffd9a0" : GLASS, glow: i % 2 ? 0.7 : 0.25 } : j === 2 || j === 3 ? { color: i % 2 ? "#e9ebf4" : "#d8dbe8" } : { color: "#c3c6d6" }), false);
-  if (!software) { const g = own(y).glass, n = Math.round((to - from) / 5), out = half + 2.46; for (let i = 0; i < n; i++) for (const e of [-1, 1]) for (const [h0, h1] of [[1.2, 5.4], [6.3, 9.3]]) { const a = y.at(from + ((to - from) * (e > 0 ? i + 1 : i)) / n, e * out, h0, p), b = y.at(from + ((to - from) * (e > 0 ? i : i + 1)) / n, e * out, h0, p); g.quad([a.x, a.y, a.z], [b.x, b.y, b.z], [b.x, b.y + h1 - h0, b.z], [a.x, a.y + h1 - h0, a.z]); } }
+  if (!software) { const g = own(y).glass, n = Math.round((to - from) / 5), out = half + 2.46; for (let i = 0; i < n; i++) for (const e of [-1, 1]) for (const [h0, h1] of [[1.2, 5.4], [6.3, 9.3]]) { const a = y.at(from + ((to - from) * (e > 0 ? i : i + 1)) / n, e * out, h0, p), b = y.at(from + ((to - from) * (e > 0 ? i + 1 : i)) / n, e * out, h0, p); g.quad([a.x, a.y, a.z], [b.x, b.y, b.z], [b.x, b.y + h1 - h0, b.z], [a.x, a.y + h1 - h0, a.z]); } }
   for (let at = from + 6; at < to; at += 11) { const q = y.at(at, 0, 5.6, p); y.light.add(q.x, q.y, q.z, "#fff0d0", 1.5, 13); }
   for (const [at, way] of [[from, 1], [to, -1]] as const) {
     // The way in and out: a front of steel, and rubber flaps that hang just above your head.
@@ -333,6 +335,6 @@ const LOOK = { from: [1, 0.3, -0.1] as [number, number, number], key: "#ffd29a",
 
 export const airport: Site = {
   look: () => ({ mood: "day", grain: 0.3, light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: "#4a5270", lamp: "#ffe2b0" }, fence: "#6a7398", tyres: ["#ffffff", ORANGE],
-    road: { style: 0, road: "#5f6877", kerb: [ORANGE, "#fff6e8"], line: "#fff6e0", ground: { tarmac: "#9499a8", grass: "#86b654", sand: "#d8b888", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#e2e3ec", cap: ORANGE, back: "#7a82a4", boards: 0.4 }, deck: { color: "#8d93ad", leg: "#a5a9bd", every: 24 }, sign: paper().cells.turn } }),
+    road: { style: 0, road: "#5f6877", kerb: [ORANGE, "#fff6e8"], line: "#fff6e0", ground: { tarmac: "#80849a", grass: "#86b654", sand: "#d8b888", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#e2e3ec", cap: ORANGE, back: "#7a82a4", boards: 0.4 }, deck: { color: "#8d93ad", leg: "#a5a9bd", every: 24 }, sign: paper().cells.turn } }),
   plan: (t) => { const ground = groundOf(t); return { ground, build: (y) => build(y, t), sides: { low: (path) => path === 1 } }; },
 };

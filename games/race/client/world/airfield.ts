@@ -162,16 +162,16 @@ let concrete: THREE.Material | undefined, meadow: THREE.Material | undefined;
 export const concreteMaterial = (): THREE.Material => (concrete ??= lamplit(patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), {
   key: "airslabs", uniforms: { noise: noiseUniform }, head: `${NOISE} ${SKY} float wet;`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
   color: `vec2 q = vAt.xz; vec4 n = nz(q * .019), m = nz(q * .11), g = nz(q * .7); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.2, 2., e);
-    vec3 c = diffuseColor.rgb * vec3(.62, .58, .6) * (.74 + .46 * n.r) * mix(1., .86 + .28 * g.g, fade);
+    vec3 c = diffuseColor.rgb * vec3(.66, .59, .57) * (.82 + .3 * n.r) * mix(1., .86 + .28 * g.g, fade);
     vec2 slab = q / 7.5, f = abs(fract(slab) - .5) * 7.5; float tone = rnd(floor(slab));
-    c *= mix(1., .86 + .26 * tone, fade); c = mix(c, c * vec3(1.12, 1.02, .9), step(.9, rnd(floor(slab) + 7.)) * fade);
+    c *= mix(1., .92 + .16 * tone, fade); c = mix(c, c * vec3(1.12, 1.02, .9), step(.9, rnd(floor(slab) + 7.)) * fade);
     float joint = smoothstep(3.62 - e * .5, 3.68 + e * .5, max(f.x, f.y)); c = mix(c, c * .42, joint * (1. - smoothstep(.3, 1.6, e)));
     // Tyres: pairs of dark tracks that wander, along both ways.
     for (int i = 0; i < 2; i++) { vec2 p = i == 0 ? q : q.yx; float way = p.y + sin(p.x * .045 + float(i) * 2.) * 7. + nz(p * .006).g * 14., lane = floor(way / 23.), d = abs(abs((fract(way / 23.) - .5) * 23.) - 1.6);
       float run = smoothstep(.42, .62, nz(vec2(p.x * .006, lane * .137 + float(i) * .4)).r); c *= 1. - .42 * run * smoothstep(.75, .1, d) * (.55 + .6 * m.b) * (1. - smoothstep(.5, 2.5, e)); }
     c = mix(c, c * vec3(.5, .46, .45), smoothstep(.66, .78, m.g * .6 + n.b * .4) * .8);
-    wet = smoothstep(.57, .62, nz(q * .0145 + .37).g * .75 + m.r * .25);
-    c = mix(c, c * vec3(.45, .47, .56), max(wet, smoothstep(.51, .57, nz(q * .0145 + .37).g * .75 + m.r * .25) * .45));
+    wet = smoothstep(.6, .65, nz(q * .0145 + .37).g * .75 + m.r * .25);
+    c = mix(c, c * vec3(.45, .47, .56), max(wet, smoothstep(.55, .6, nz(q * .0145 + .37).g * .75 + m.r * .25) * .4));
     diffuseColor.rgb = c;`,
   rough: "roughnessFactor = mix(roughnessFactor, .25, wet);",
   end: "if (wet > 0.) { vec3 wv = inverseTransformDirection(normalize(vViewPosition), viewMatrix), r = vec3(-wv.x, abs(wv.y) + .02, -wv.z); outgoingLight = mix(outgoingLight, skyAt(r) * .95, wet * (.28 + .55 * pow(1. - saturate(wv.y), 3.))); }",
@@ -187,7 +187,7 @@ export const meadowMaterial = (): THREE.Material => (meadow ??= lamplit(patch(ne
     c = mix(c, vec3(.82, .7, .52), step(.8, s.g) * step(.56, m.r) * fade);
     c = mix(c, vec3(.95, .42, .5), step(.82, nz(q * 1.3 + .5).b) * step(.62, n.g) * fade);
     diffuseColor.rgb = c;`,
-  end: "{ float far = distance(vAt, cameraPosition), low = nz(q * .0038 + time * vec2(.0022, .0008)).r * .7 + nz(q * .013 - time * .001).g * .3; outgoingLight = mix(outgoingLight, vec3(1., .72, .66), smoothstep(.56, .78, low) * smoothstep(60., 200., far) * (1. - smoothstep(280., 440., far)) * .6); }",
+  end: "{ float far = distance(vAt, cameraPosition), low = nz(vAt.xz * .0038 + time * vec2(.0022, .0008)).r * .7 + nz(vAt.xz * .013 - time * .001).g * .3; outgoingLight = mix(outgoingLight, vec3(1., .72, .66), smoothstep(.56, .78, low) * smoothstep(60., 200., far) * (1. - smoothstep(280., 440., far)) * .6); }",
 })));
 
 // ---------------------------------------------------------------- far away
