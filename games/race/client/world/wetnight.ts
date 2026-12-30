@@ -21,7 +21,7 @@ const built = (lists: Record<string, [number, number[]]>, index: number[], mater
  * which it stands mirrored, sharp in a puddle and smeared where the road is only damp. It is worked out for each point from where you look.
  */
 export function wetRoad(y: Yard): THREE.Mesh {
-  const at: number[] = [], lamp: number[] = [], tint: number[] = [], index: number[] = [];
+  const at: number[] = [], lamp: number[] = [], tint: number[] = [], over: number[] = [], index: number[] = [];
   const strip = (p: Path, from: number, to: number, l: number[], c: number[], W: number, step: number) => {
     const n = Math.max(1, Math.ceil((to - from) / step));
     for (let i = 0, was = -1; i <= n; i++) {
@@ -29,7 +29,7 @@ export function wetRoad(y: Yard): THREE.Mesh {
       // Not where the bridge is open.
       if (p.hole[Math.max(0, Math.min(p.n - 1, Math.round((p.closed ? (s + p.length) % p.length : s) / p.step) % p.n))]) { was = -1; continue; }
       const first = at.length / 3, left = -y.wall(s, -1, p) + 0.15, right = y.wall(s, 1, p) - 0.15;
-      for (let j = 0; j <= W; j++) { const q = y.at(s, left + ((right - left) * j) / W, 0.03, p); at.push(q.x, q.y, q.z); lamp.push(...l); tint.push(...c); }
+      for (let j = 0; j <= W; j++) { const q = y.at(s, left + ((right - left) * j) / W, 0.03, p), o = y.at(s, j ? left : right, 0.03, p); at.push(q.x, q.y, q.z); lamp.push(...l); tint.push(...c); over.push(o.x, o.y, o.z, j ? 1 : -1); }
       if (was >= 0) for (let j = 0; j < W; j++) index.push(was + j, was + j + 1, first + j, first + j, was + j + 1, first + j + 1);
       was = first;
     }
@@ -44,25 +44,38 @@ export function wetRoad(y: Yard): THREE.Mesh {
     if (!best) continue;
     const high = l.y - y.at(s, 0, 0, best).y; if (high < 0.8 || high > 16) continue;
     const most = Math.max(...l.c, 0.001), k = Math.min(1.25, 0.45 + most * 0.4) / most;
-    strip(best, best.closed ? s - 58 : Math.max(0, s - 58), best.closed ? s + 6 : Math.min(best.length, s + 6), [l.x, l.y, l.z, 1], l.c.map((v) => v * k), 2, 5.5);
+    strip(best, best.closed ? s - 58 : Math.max(0, s - 58), best.closed ? s + 6 : Math.min(best.length, s + 6), [l.x, l.y, l.z, 1], l.c.map((v) => v * k), 1, 5.5);
   }
-  return built({ position: [3, at], lamp: [4, lamp], tint: [3, tint] }, index, new THREE.ShaderMaterial({
-    uniforms: { noise: noiseUniform, time: clock }, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
+  return built({ position: [3, at], lamp: [4, lamp], tint: [3, tint], over: [4, over] }, index, new THREE.ShaderMaterial({
+    uniforms: { noise: noiseUniform }, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
     // Colour is added, and in a puddle the road below gets darker.
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: "attribute vec4 lamp; attribute vec3 tint; varying vec3 vAt, c; flat varying vec4 vLamp; void main() { vAt = position; vLamp = lamp; c = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }",
-    fragmentShader: `uniform sampler2D noise; uniform float time; varying vec3 vAt, c; flat varying vec4 vLamp; void main() {
-      vec3 eye = vAt - cameraPosition; float far = length(eye); eye /= far; float fade = 1. - smoothstep(140., 330., far);
-      vec4 n = texture2D(noise, vAt.xz * .021), m = texture2D(noise, vAt.xz * .11), g = texture2D(noise, vAt.xz * .63);
-      float pool = smoothstep(.54, .66, n.r * .68 + m.g * .34), flat_ = pow(1. - clamp(-eye.y, 0., 1.), 4.);
+    // `over` is the other end of the same line across the road. A lamp needs only the part of it around the line from you to the lamp, so both ends move there.
+    vertexShader: `attribute vec4 lamp, over; attribute vec3 tint; varying vec3 vAt, c; flat varying vec4 vLamp; float cross_(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; } void main() {
+      vAt = position; vLamp = lamp; c = tint;
+      if (lamp.w > .5) {
+        vec3 L = over.w < 0. ? position : over.xyz, R = over.w < 0. ? over.xyz : position; vec2 u = R.xz - L.xz, v = lamp.xz - cameraPosition.xz; float turn = cross_(u, v), slant = abs(turn) / (length(u) * length(v) + 1e-4);
+        if (slant > .15) {
+          float k = -cross_(L.xz - cameraPosition.xz, v) / turn; vec3 P = mix(L, R, k); float near_ = distance(P.xz, cameraPosition.xz), d = distance(P.xz, lamp.xz), wide = (.12 + .53 / distance(P, lamp.xyz)) * near_ * d / (near_ + d + .01) + .7;
+          vAt = mix(L, R, clamp(k + over.w * wide / (slant * length(u)), 0., 1.));
+        }
+      }
+      gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`,
+    fragmentShader: `uniform sampler2D noise; varying vec3 vAt, c; flat varying vec4 vLamp; void main() {
+      vec3 eye = vAt - cameraPosition; float far = length(eye); eye /= far; float fade = 1. - smoothstep(140., 330., far), flat_ = pow(1. - clamp(-eye.y, 0., 1.), 4.);
+      vec2 q = vAt.xz, gx = dFdx(q), gy = dFdy(q);
       if (vLamp.w < .5) {
+        vec4 n = textureGrad(noise, q * .021, gx * .021, gy * .021), m = textureGrad(noise, q * .11, gx * .11, gy * .11); float pool = smoothstep(.54, .66, n.r * .68 + m.g * .34);
         vec3 sky = mix(vec3(.04, .09, .33), vec3(.11, .1, .36), smoothstep(.4, .65, m.b));
         gl_FragColor = vec4(sky * pool * (.08 + .92 * flat_) * fade, pool * .24 * fade); return;
       }
-      vec3 v = vec3(eye.x, -eye.y, eye.z); v.xz += (g.rg - .5) * mix(.05, .008, pool);
-      vec3 to = vLamp.xyz - vAt; float d = length(to); to /= d;
-      vec2 a = normalize(v.xz), b = normalize(to.xz); if (dot(a, b) < 0.) discard;
-      float side = a.x * b.y - a.y * b.x, up = v.y - to.y, wide = mix(.028, .011, pool) + .22 / d, tall = mix(.2, .06, pool) + .4 / d;
+      // Many lamps lie over each other here, and each lights only a narrow strip. So first, without the noise: can this one be seen here at all?
+      vec3 to = vLamp.xyz - vAt; float d = length(to); to /= d; if (d > 60. || far > 330.) discard;
+      vec2 b = normalize(to.xz), e = eye.xz; float along = dot(e, b), up = -eye.y - to.y, off = abs(e.x * b.y - e.y * b.x) - .036, w = 2.4 * (.028 + .22 / d), t = 2.4 * (.2 + .4 / d);
+      if (along < -.036 || off > w * length(e) || abs(up) > t) discard;
+      vec4 n = textureGrad(noise, q * .021, gx * .021, gy * .021), m = textureGrad(noise, q * .11, gx * .11, gy * .11), g = textureGrad(noise, q * .63, gx * .63, gy * .63); float pool = smoothstep(.54, .66, n.r * .68 + m.g * .34);
+      vec2 a = e + (g.rg - .5) * mix(.05, .008, pool); a = normalize(a); if (dot(a, b) < 0.) discard;
+      float side = a.x * b.y - a.y * b.x, wide = mix(.028, .011, pool) + .22 / d, tall = mix(.2, .06, pool) + .4 / d;
       float k = exp(-side * side / (wide * wide) - up * up / (tall * tall));
       // Broken into short strokes, as stones and ripples do.
       k *= mix(.45 + 1.1 * smoothstep(.3, .7, g.b), 1.15, pool) * (.3 + .95 * flat_) * mix(.6, 1.5, pool) * fade * (1. - smoothstep(35., 60., d));

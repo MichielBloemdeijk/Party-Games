@@ -20,6 +20,7 @@ export interface RoadLook {
   /** What holds the road up where there is nothing below it. */
   deck: { color: string; leg: string; every: number };
   sign: Cell;
+  /** GLSL that says where the place paints the road itself, with a `patch` on `rough`: there the tarmac below it is not worked out. */ own?: string;
 }
 const GROUNDS = ["road", "kerb", "tarmac", "grass", "sand", "snow", "drop"] as const;
 const other = { s: 0, lat: 0 };
@@ -41,7 +42,7 @@ export function crossed(t: Track, number: number, x: number, y: number, z: numbe
   return false;
 }
 
-const SHADE = (style: number, slabs = false) => `
+const SHADE = (style: number, slabs = false, own = "") => `${own ? `if (${own}) { float off = vRoad.y - vMore.x, wide = exp(-off * off / 9.) * vMore.y; roadR = -.06 - wide * .3; roadG = vRoad.w < .5 ? .55 + wide * .9 : .4; } else {` : ""}
   float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w; vec2 q = vec2(s, l); float es = fwidth(s) + .004, el = fwidth(l) + .004, fade = 1. - smoothstep(.03, .3, es), near_ = 1. - smoothstep(.012, .11, es);
   vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(mat2(.8, .6, -.6, .8) * q * .71), g2 = nz(mat2(.6, -.8, .8, .6) * q * 1.13), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.; roadG = .4;
   // Large spots, warm where it is light and cool where it is dark, and grain that is only there close by.
@@ -99,16 +100,16 @@ const SHADE = (style: number, slabs = false) => `
     float over = abs(l) - half_; if (vMore.y > 1.5) { float d = fract((s - abs(l) * 1.1) / 2.4), a2 = (es + el) / 2.4; c = mix(vec3(.05, .045, .08), vec3(1., .62, .08), smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) + smoothstep(a2, -a2, d)) * (.8 + .3 * m.g); } // an open edge: you fall off here
     else if (vMore.y > .5) { float d = fract((s + abs(l) * 1.1) / 5.), a2 = (es + el) / 5.; c = mix(c, vMore.x > .5 ? kerbA * .8 : kerbB * .85, smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) * smoothstep(1.7, 2., over) * .72 * smoothstep(.12, .4, m.g + .1)); }
   }
-  diffuseColor.rgb = c;`;
+  diffuseColor.rgb = c;${own ? "}" : ""}`;
 
 const made = new Map<string, THREE.Material>();
 function roadMaterial(look: RoadLook): THREE.Material {
   const key = JSON.stringify(look); let m = made.get(key); if (m) return m;
   const v = (c: string) => ({ value: new THREE.Color(c) });
   m = lamplit(patch(solid({ vertexColors: true, roughness: 0.84 }), {
-    key: `road${look.style}${look.slabs ? "slabs" : ""}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand), roadC: v(look.road) }, attributes: "attribute vec4 road; attribute vec2 more;",
+    key: `road${look.style}${look.slabs ? "slabs" : ""}${look.own ?? ""}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand), roadC: v(look.road) }, attributes: "attribute vec4 road; attribute vec2 more;",
     head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand, roadC; float roadR, roadG; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
-    move: "vRoad = road; vMore = more;", color: SHADE(look.style, look.slabs), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .46, 1.);",
+    move: "vRoad = road; vMore = more;", color: SHADE(look.style, look.slabs, look.own), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .46, 1.);",
     // A sheen in the colour of the air where you look along the road, and in that of the sun where it stands ahead. The smooth line that everybody drives has the most.
     light: `vec3 eye_ = normalize(vViewPosition); float flat_ = pow(1. - max(dot(eye_, normal), 0.), 4.) * roadG;
     #ifdef USE_FOG
