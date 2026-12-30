@@ -130,7 +130,8 @@ const tubeMaterial = () => (pipeWall ??= patch(new THREE.MeshBasicMaterial({ sid
     c += vec3(.32, .045, .006) * heat * (.3 + .7 * lip) * (.4 + big.r);
     // A gutter with a slow river in it, and a few faint seams above it.
     float river = smoothstep(.074, .056, foot + warp * .35), flow = nz(vec2(s * .045 - time * .12, a * 6.)).r;
-    c = mix(c, mix(vec3(.45, .035, .005), vec3(1.5, .5, .04), smoothstep(.38, .66, flow)), river);
+    float crust = smoothstep(.5, .66, nz(vec2(s * .13 - time * .14, foot * 26.)).g);
+    c = mix(c, mix(mix(vec3(.3, .02, .006), vec3(1.35, .4, .025), smoothstep(.4, .68, flow)), vec3(.06, .008, .016), crust * .9), river);
     float seam = smoothstep(.03, .0, abs(nz(vec2(s * .031, a * 1.9) + 11.).r - .5)) * smoothstep(.3, .1, foot) * smoothstep(.45, .65, big.a);
     c += vec3(.55, .11, .01) * seam;
     float rim = pow(1. - abs(dot(normalize(vUp), eye)), 3.); c += vec3(.1, .025, .05) * rim;
