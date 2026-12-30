@@ -86,5 +86,9 @@ test.skipIf(!browser).each([[780, 390], [1280, 720]])("the achievements, the set
   await expect.poll(async () => { if (!await menu.isVisible()) await press(page, PLUS); return menu.isVisible(); }, { timeout: 30_000, interval: 600 }).toBe(true);
   await choose("#menu .pause [data-to=settings]"); await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".you"))).toBe(true);
   await press(page, B); await expect.poll(() => chosen(page)).toBe("Settings"); await press(page, UP); expect(await chosen(page)).not.toBe("Settings");
+  // Closed at the end of the list, it opens at the top again.
+  await page.locator("#menu .pause button").last().evaluate((e: HTMLElement) => e.focus()); await press(page, B); await menu.waitFor({ state: "hidden" });
+  await press(page, PLUS); await expect.poll(() => chosen(page)).toBe("Resume");
+  expect(await page.locator("#menu .pause").evaluate((e) => e.querySelector(".big")!.getBoundingClientRect().top - e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
   expect(errors).toEqual([]);
 });

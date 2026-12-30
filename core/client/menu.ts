@@ -147,7 +147,12 @@ export class Menu {
 
   /** The pause menu, opened with Escape during a match. */
   get open(): boolean { return this.shown; }
-  set open(on: boolean) { if (on !== this.shown) { this.shown = on; menuSounds[on ? "press" : "back"](); this.turn(""); } }
+  set open(on: boolean) {
+    if (on === this.shown) return;
+    this.shown = on; menuSounds[on ? "press" : "back"](); this.turn("");
+    // A browser remembers how far a hidden list was scrolled, and then "Resume" is out of sight the next time.
+    if (!on) this.parts.pause.box.scrollTop = 0;
+  }
 
   constructor(name: string, act: MenuActions, opts: MenuOptions) {
     this.act = act;
