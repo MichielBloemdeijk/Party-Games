@@ -182,6 +182,14 @@ describe.concurrent.each(all)("%s", (id) => {
     await page.locator("#practice.in h2", { hasText: "Magnets" }).waitFor();
     await match({ level: "small" });
     await expect.poll(() => page.evaluate(() => (window as any).minigames.lesson()?.sim.state.level)).toBe("small");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('#practice[data-shape="tall"]').waitFor();
+    await expect.poll(() => page.evaluate(() => {
+      const timer = document.querySelector("#practice .tag")!.getBoundingClientRect();
+      const ready = document.querySelector("#practice .ready")!.getBoundingClientRect();
+      return timer.left > 0 && ready.right < 320 && Math.abs(ready.top - timer.top) < 1 && ready.left - timer.right > 5;
+    })).toBe(true);
+    await page.screenshot({ path: "test-results/practice-narrow.png" });
     await page.locator("#practice.in button").tap();
     await page.locator("#practice").waitFor({ state: "hidden", timeout: 20_000 });
     expect(errors).toEqual([]);
