@@ -4,7 +4,7 @@ import { clock, patch } from "../../../../core/client/shade.ts";
 import { Bag, lamplit, rgb, type Kit, type Light, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
 
-// What the supermarket needs on top of a kit, for good graphics only: goods with round sides and a shine, a floor that mirrors the lamps,
+// What the supermarket needs on top of a kit, for good graphics only: goods with round sides and a shine,
 // signs that sway, mist from the freezer and moths around the lamps.
 
 // ---------------------------------------------------------------- goods
@@ -78,16 +78,6 @@ export class Goods {
     }
     return out;
   }
-}
-
-// ---------------------------------------------------------------- the floor
-
-/** Polished tiles with the lamps of the ceiling in them, or water with the same lamps and rings on it. `lamps` says where those hang: the first one, the steps between them, and how high. */
-export function floorMaterial(lamps: { x: number; z: number; dx: number; dz: number; high: number }, water = false): THREE.Material {
-  const f = (v: number) => v.toFixed(1);
-  return lamplit(patch(solid({ vertexColors: true, roughness: 0.55 }), { key: water ? "puddle" : "shopfloor", uniforms: { time: clock }, head: "varying vec3 vAt; uniform float time;", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
-    color: water ? "float ring_ = sin(length(vAt.xz - vec2(-6., 3.)) * 1.3 - time * 2.2) * sin(length(vAt.xz + vec2(11., -8.)) * 1.7 - time * 2.9); diffuseColor.rgb *= .86 + .2 * ring_;" : "vec2 q_ = vAt.xz / 5.3, i_ = floor(q_), f_ = abs(fract(q_) - .5); float w_ = fwidth(q_.x) + fwidth(q_.y), near_ = 1. - smoothstep(.12, .5, w_); diffuseColor.rgb *= 1. + (fract(sin(dot(i_, vec2(12.99, 78.23))) * 43758.5) - .5) * .16 * near_; diffuseColor.rgb *= 1. - .34 * smoothstep(.478 - w_, .497, max(f_.x, f_.y)) * near_;",
-    light: `vec3 d_ = vAt - cameraPosition; float far_ = length(d_); d_ /= far_; if (d_.y < -.01) { float t_ = (${f(lamps.high)} - vAt.y) / -d_.y; vec2 hit = vAt.xz + d_.xz * t_${water ? " + vec2(sin(vAt.x * .9 + time * 1.7) + sin(vAt.z * 1.4 - time * 1.1), sin(vAt.z * .8 + time * 1.3) + sin(vAt.x * 1.2 - time * 1.9)) * 1.5" : ""}, p = vec2(mod(hit.x - ${f(lamps.x)} + ${f(lamps.dx / 2)}, ${f(lamps.dx)}) - ${f(lamps.dx / 2)}, mod(hit.y - ${f(lamps.z)} + ${f(lamps.dz / 2)}, ${f(lamps.dz)}) - ${f(lamps.dz / 2)}); float soft = 1. + t_ * .011; float m_ = (1. - smoothstep(18. - soft, 18. + soft, abs(p.x))) * (1. - smoothstep(1.2, 1.2 + soft * 1.8, abs(p.y))), halo_ = exp(-dot(p * vec2(.07, .16), p * vec2(.07, .16))); float warm_ = step(.5, fract((hit.y - ${f(lamps.z)} + ${f(lamps.dz / 2)}) / ${f(lamps.dz * 2)})); float fres = .2 + .8 * pow(1. + d_.y, 3.); totalEmissiveRadiance += mix(vec3(.55, .8, 1.), vec3(1., .74, .42), warm_) * (m_ * ${water ? ".32" : "1.3"} + halo_ * ${water ? ".16" : ".3"}) * fres * smoothstep(900., 200., far_); }` }));
 }
 
 // ---------------------------------------------------------------- signs that hang
