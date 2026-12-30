@@ -391,13 +391,19 @@ export class Campaign {
     if (leader === "oops" && x.fleets.length) { x.fleets.pop(); x.orders.pop(); x.crew.pop(); this.deal(side); }
     return true;
   }
+  /** Either partner can win All In. Free planets have no rival owner, and nobody can attack a protected home. */
+  allInBlocked(side: number): boolean {
+    const { sides, choices, planets } = this.state;
+    const picks = sides[side].people.filter((id) => id in choices).map((id) => choices[id]);
+    return picks.length > 0 && picks.every((i) => planets[i].owner < 0 || this.cradled(i));
+  }
   /** What the game of this turn means for this side. "" takes it back. */
   setPlan(side: number, plan: Plan | "", foe = -1): boolean {
     const s = this.state, x = s.sides[side];
     if (!x || x.away || s.phase !== "choose" || (plan && !Object.hasOwn(PLANS, plan))) return false;
     if (plan === "feud" ? !s.sides[foe] || foe === side || s.sides[foe].away : false) return false;
     if (plan === "dayoff" && !this.owned(side).length) return false;
-    if (plan === "allin" && s.rules.economy && x.goods.energy < s.rules.plans.allin) return false;
+    if (plan === "allin" && (this.allInBlocked(side) || (s.rules.economy && x.goods.energy < s.rules.plans.allin))) return false;
     x.plan = plan; x.foe = plan === "feud" ? foe : -1;
     // Nobody attacks on a day off, so fleets that would go along stay where they are.
     if (plan === "dayoff") this.recall(side);
@@ -639,6 +645,8 @@ export class Campaign {
     if (this.state.phase !== "choose" || side < 0 || this.state.sides[side].away || !this.reach(side).includes(planet)) return false;
     const was = this.state.choices[id];
     this.state.choices[id] = planet;
+    const x = this.state.sides[side];
+    if (x.plan === "allin" && this.allInBlocked(side)) x.plan = "";
     // Fleets that went along to the other planet stay where they were.
     if (was !== undefined && was !== planet) this.recall(side, was);
     return true;
@@ -687,7 +695,8 @@ export class Campaign {
     s.sides.forEach((x, i) => {
       if (x.event) this.answer(i, EVENTS[x.event].choices.length - 1);
       if (s.rules.economy && !x.leader && x.leaders.length) this.pickLeader(i, x.leaders[0]);
-      if (x.plan === "allin" && s.rules.economy && !this.pay(i, "energy", s.rules.plans.allin)) x.plan = "";
+      // An older saved turn can still have All In on a protected home.
+      if (x.plan === "allin" && s.rules.economy && (this.allInBlocked(i) || !this.pay(i, "energy", s.rules.plans.allin))) x.plan = "";
     });
     if (s.motion) s.doubleVote = this.behind();
     this.recall();
