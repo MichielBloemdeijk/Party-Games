@@ -333,6 +333,8 @@ function mist(y: Yard, list: Wisp[]): void {
   const rnd = dice(41), puff = (s: number, lat: number, up: number, out: number, down: number, size: number, alpha: number) => { const q = y.at(s, lat, up), side = Math.sign(lat); list.push({ x: q.x, y: q.y, z: q.z, go: [-Math.sin(q.turn) * out * side + (rnd() - 0.5) * 3, -down, Math.cos(q.turn) * out * side + (rnd() - 0.5) * 3], life: 5 + rnd() * 4, size: size * (0.7 + rnd() * 0.6), color: "#f0fbff", alpha }); };
   // Out of the door and both mouths, and along the open side.
   for (let i = 0; i < 90; i++) { const s = i % 3 === 0 ? 1300 + rnd() * 30 : 1150 + rnd() * 30, side = i % 2 ? 1 : -1; puff(s, side * (y.wall(s, side) + 0.6 + rnd() * 2), 0.8 + rnd() * 2.8, 4 + rnd() * 6, 0.6, 4.6, 0.55); }
+  // Over the edge of the open side, low, all through the bend.
+  for (let s = 1180; s < 1310; s += 2.6) puff(s, y.wall(s, 1) + 1.6 + rnd() * 2, 1 + rnd() * 2, 5 + rnd() * 5, 1.5, 4.2, 0.5);
   for (let s = 1170; s < 1325; s += 3.2) puff(s, y.wall(s, 1) + 1.4 + rnd(), 11 + rnd() * 4, 2, 8 + rnd() * 4, 3.4, 0.4);
 }
 function moths(y: Yard, list: Wisp[]): void {
