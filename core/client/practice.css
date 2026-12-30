@@ -113,6 +113,11 @@ html.growing body { position: relative; z-index: 1; } html.growing { background:
 #practice:is([data-shape="tall"], [data-shape="flat"]) .got b { font-size: 44px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .got .burst { width: 140px; height: 140px; }
 #practice[data-shape="tall"] { padding-bottom: env(safe-area-inset-bottom); --top: calc(7px + env(safe-area-inset-top)); }
 #practice[data-shape="tall"] .tag { left: 10px; top: var(--top); } #practice[data-shape="tall"] .ready { left: auto; right: 10px; top: var(--top); bottom: auto; width: 168px; }
+/* Leave a clear gap between the timer and Ready on a narrow phone. */
+@media (max-width: 368px) {
+  #practice[data-shape="tall"] .tag { font-size: 17px; gap: 5px; padding: 0 8px; }
+  #practice[data-shape="tall"] .ready { width: min(168px, calc(50vw - 9px)); font-size: 17px; }
+}
 #practice[data-shape="tall"] .card { left: 7px; right: 7px; top: calc(var(--top) + var(--tag) + 7px); width: auto; gap: 0; } #practice[data-shape="tall"]:not(.many) .say { padding-right: calc(22px + var(--n, 1) * 41px); } #practice[data-shape="tall"] .say { min-height: 64px; align-content: center; }
 #practice[data-shape="tall"] .folk { left: auto; right: 20px; bottom: auto; top: calc(var(--top) + var(--tag) + 21px); } #practice[data-shape="tall"].many .folk { left: 12px; right: 12px; justify-content: center; top: calc(var(--fy) - 41px); font-size: min(25px, calc((100vw - 24px) / var(--n) / 1.78)); gap: .22em; }
 #practice .card .why { width: 100%; flex-direction: column; gap: 5px; } #practice .card .why > div { padding: 4px 14px 7px; gap: 10px; font-size: 26px; } #practice .card .why b { font-size: 17px; } #practice .card .why small { font-size: 13px; }
