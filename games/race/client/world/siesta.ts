@@ -48,7 +48,7 @@ function shapeOf(t: Track): (x: number, z: number) => number {
   return (x, z) => {
     let sum = 0, w = 0, top = Infinity; for (const [a, b, h, wide] of at) { const d = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)), e = d > 3 ? d : 3, k = 1 / (e * e * e), f = d - wide; sum += h * k; w += k; if (f < 24) top = Math.min(top, h - 0.6 + Math.max(0, f - 12) * 0.9); }
     // Behind the village the hill goes on, with more of it: that is what you see from the start.
-    const line = -310 - 150 * ease(290, 350, -x), y = Math.min(top, sum / w - 0.8 + ease(0, 240, line - z) * 62 + ease(0, 120, -640 - x) * 16); return LOW - 5 + (y - LOW + 5) * ease(0, 8, shore(x, z));
+    const line = -310 - 150 * ease(210, 480, -x), y = Math.min(top, sum / w - 0.8 + ease(-10, 300, line - z) * 52 + ease(0, 120, -640 - x) * 16); return LOW - 5 + (y - LOW + 5) * ease(0, 8, shore(x, z));
   };
 }
 
@@ -93,7 +93,7 @@ function house(k: Kit, rnd: () => number, x: number, y: number, z: number, turn:
   const Z = d / 2 + 0.04, shut: Paint = { color: SHUT[Math.floor(rnd() * 5)], foot: 0.86 }, hole = (a: number, b: number, p: number, q: number, c: Paint, out = 0) => k.quad([a - p / 2, b, Z + out], [a + p / 2, b, Z + out], [a + p / 2, b + q, Z + out], [a - p / 2, b + q, Z + out], c), n = Math.max(2, Math.round(w / 3)), door = Math.floor(rnd() * n);
   for (let f = 0; f * 3.2 + 3 < h; f++) for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n - 0.5) * w * 0.92; if (!f && i === door) { hole(a, 0, 1.6, 2.5, { color: "#d8c4a4" }); hole(a, 0, 1.25, 2.3, { color: DOOR, foot: 0.75 }, 0.03); continue; } if (rnd() < 0.15) continue; const b = f * 3.2 + 1.1; hole(a, b - 0.12, 1.55, 1.64, { color: "#e2d0b2" }); hole(a - 0.34, b, 0.62, 1.4, shut, 0.03); hole(a + 0.34, b, 0.62, 1.4, shut, 0.03); if (rnd() < 0.22) k.box(a, b - 0.4, Z + 0.25, 1.5, 0.3, 0.4, { color: CLAY }, { top: { color: PINK } }); }
   // Pink flowers that climb up a corner and hang over the edge.
-  if (rnd() < 0.34) { const e = rnd() < 0.5 ? -1 : 1; for (let i = 0; i < 6; i++) k.ball(e * (w / 2 - 0.3 - rnd() * 1.6), h * (0.35 + i * 0.13), Z, 0.5 + rnd() * 0.5, { color: i % 3 ? PINK : "#ff7ab8" }, 0.85, 0, 0.7); }
+  if (rnd() < 0.34) { const e = rnd() < 0.5 ? -1 : 1; for (let i = 0; i < 15; i++) { const up = (i + rnd()) / 15; k.ball(e * (w / 2 + 0.1 - rnd() * (0.5 + up * up * 3.4)), h * (0.1 + up * 0.92), Z - 0.1 + rnd() * 0.2, 0.26 + rnd() * 0.32, { color: i % 5 === 1 ? "#5a9a48" : i % 3 ? PINK : "#ff7ab8" }, 0.9, 0, 0.78); } }
 }
 function lemonTree(k: Kit, rnd: () => number, x: number, y: number, z: number, size = 0.9 + rnd() * 0.4): void {
   k.put(x, y - 0.3, z, rnd() * 6.3, size); k.pole(0, 0, 0, 0.2, 2.1, { color: "#7a5a3c" }, 5, 0.14); k.ball(0, 3, 0, 1.55, { color: "#4f9a3f" }, 0.9, software ? 0 : 1, 0.55); k.ball(0.8, 2.6, 0.5, 0.95, { color: "#66b04a" }, 0.9, 0, 0.6);
@@ -104,7 +104,7 @@ function sleeper(k: Kit, x: number, y: number, z: number, turn: number, color: s
 /** Rows of sleepers in a stand: heads on shoulders. They sit where the stand has its seats. */
 function dozing(y: Yard, s: number, side: number, long: number, rows: number, off = 2.4): void {
   const { kit: k, rnd } = y, w = y.at(s, side * (y.wall(s, side) + off)), turn = w.turn + (side > 0 ? 0 : Math.PI);
-  for (let r = 0; r < rows; r++) for (let x = -long / 2 + 1.6; x < long / 2 - 1.4; x += 1.02) if (rnd() < 0.7) { k.put(w.x, w.y, w.z, turn); const [a, b, c] = k.world(x, 1.15 + r * 0.62 - 0.1, r * 0.95 + 0.72), lean = (rnd() - 0.5) * 0.5, q: Paint = { color: CLOTHES[Math.floor(rnd() * 8)] }; k.put(a, b, c, turn); k.round(0, 0, 0, [[0.3, 0], [0.33, 0.4], [0.12, 0.78]], 6, q); k.ball(lean, 0.98, -0.06, 0.31, q, 1, software ? 0 : 1); k.box(lean, 0.92, -0.32, 0.4, 0.1, 0.1, { color: "#17131f" }); if (rnd() < 0.3) k.round(lean, 1.16, -0.05, [[0.5, 0], [0.26, 0.06], [0.22, 0.24], [0, 0.28]], 7, { color: "#ffe2a0" }); }
+  for (let r = 0; r < rows; r++) for (let x = -long / 2 + 1.6; x < long / 2 - 1.4; x += 1.02) if (rnd() < 0.7) { k.put(w.x, w.y, w.z, turn); const [a, b, c] = k.world(x, 1.15 + r * 0.62 - 0.1, r * 0.95 + 0.72), lean = (rnd() - 0.5) * 0.5, q: Paint = { color: CLOTHES[Math.floor(rnd() * 8)] }; k.put(a, b, c, turn); k.round(0, 0, 0, [[0.3, 0], [0.33, 0.4], [0.12, 0.78]], 6, q); k.ball(lean, 0.98, -0.06, 0.31, q, 1, software || r > 1 ? 0 : 1); k.box(lean, 0.92, -0.32, 0.4, 0.1, 0.1, { color: "#17131f" }); if (rnd() < 0.3) k.round(lean, 1.16, -0.05, [[0.5, 0], [0.26, 0.06], [0.22, 0.24], [0, 0.28]], 7, { color: "#ffe2a0" }); }
 }
 /** A donkey that looks along x. */
 function donkey(k: Kit, x: number, y: number, z: number, turn: number, size: number): void {
@@ -125,10 +125,10 @@ function cat(y: Yard, x: number, up: number, z: number, turn: number, size: numb
 
 function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, rnd, main, t } = y, c = paper().cells, P = paper().sponsors, B = S(), way = t.paths[1]; k.thinShadow = true;
-  const look = { ...LOOKS.day, ...LOOK }, clay = rgb("#ead7b4"), grass = rgb("#a9b36a"), rock = rgb("#d3b78e"), beach = rgb("#f6e3b6");
-  const color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 2.4), g = ease(-0.2, 0.7, Math.sin(x * 0.031 + 1) * Math.sin(z * 0.027) + 0.25) * 0.85, b = 1 - ease(4, 18, shore(x, z)); return [0, 1, 2].map((i) => { const v = clay[i] + (grass[i] - clay[i]) * g, w = v + (rock[i] - v) * a; return w + (beach[i] - w) * b; }) as unknown as RGB; };
+  const look = { ...LOOKS.day, ...LOOK }, clay = rgb("#ead7b4"), grass = rgb("#8fae58"), rock = rgb("#e6cfa2"), beach = rgb("#f6e3b6");
+  const color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, Math.max(0, steep - 0.08) * 2.4), g = ease(-0.2, 0.7, Math.sin(x * 0.031 + 1) * Math.sin(z * 0.027) + 0.25) * 0.85, b = 1 - ease(4, 18, shore(x, z)); return [0, 1, 2].map((i) => { const v = clay[i] + (grass[i] - clay[i]) * g, w = v + (rock[i] - v) * a; return w + (beach[i] - w) * b; }) as unknown as RGB; };
   yield; y.extra.push(...yield* landOf({ xs: lines(-666, 45, 9, 420), zs: lines(-486, 297, 9, 380), high, color, style: 1, light: y.light }));
-  yield; y.extra.push(water(-1150, -900, 850, 900, LOW, look, (x, z) => 5 - 5.6 * ease(0, 8, shore(x, z)), { shallow: "#4fdccb", deep: "#1c84c6", foam: "#ffffff", depth: 4.5, waves: 0.7, parts: software ? 56 : 100 }), skyline("hills", look, { near: 900, far: 1150, high: 70, foot: -20, layers: 2, color: "#7fb0d0", seed: 9 }));
+  yield; y.extra.push(water(-1150, -900, 850, 900, LOW, look, (x, z) => 5 - 5.6 * ease(0, 8, shore(x, z)), { shallow: "#4fdccb", deep: "#1c84c6", foam: "#ffffff", depth: 4.5, waves: 0.7, parts: software ? 40 : 72 }), skyline("hills", look, { near: 900, far: 1150, high: 70, foot: -20, layers: 2, color: "#7fb0d0", seed: 9 }));
 
   // Houses: nothing stands on a road or in another house.
   const all: [number, number, number][] = []; const fits = (x: number, z: number, turn: number, w: number, d: number, room = 0.9) => {
@@ -144,22 +144,22 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   for (const [s, side, long, rows, board] of [[-46, -1, 48, 6, B.siesta], [40, -1, 36, 6, B.shh], [905, 1, 36, 6, B.bed]] as const) { yield; y.stand(s, side, long, { rows, roof: "#fff8ec", seats: [BLUE, "#fff8ec", LEMON], color: "#e9dcc4", full: 0, board }); dozing(y, s, side, long, rows); for (let e = -1; e <= 1; e++) { const w = by(s + e * long * 0.33, side, 5.5); keep(w.x, w.z, 8); } }
 
   // The cat has a roof of its own, right outside the corner on the second roof.
-  yield; { const w = by(1352, 1, 5.4); k.put(w.x, w.y - 0.5, w.z, w.turn); k.box(0, -12, 0, 13, 12, 9.4, { color: WHITE[1] }, { top: { color: "#efdcc0" } }); k.box(0, 0, 0.4, 7.4, 0.35, 6.6, { color: CLAY }); cat(y, w.x, w.y - 0.15, w.z, w.turn - 1.9, 1.22); keep(w.x, w.z, 7.5); y.sign(1300, 1, B.cat, { w: 5, up: 1.7, off: 1, pole: BLUE }); }
+  yield; { const w = by(1366, 1, 6.6); w.y += 1.5; k.put(w.x, w.y - 0.5, w.z, w.turn); k.box(0, -12, 0, 14, 12, 12, { color: WHITE[1] }, { top: { color: "#efdcc0" } }); k.box(0, 0, 0.4, 11.4, 0.35, 11, { color: CLAY }); cat(y, w.x, w.y - 0.15, w.z, w.turn - 2.2, 2.3); keep(w.x, w.z, 8.5); y.sign(1300, 1, B.cat, { w: 5, up: 1.7, off: 1, pole: BLUE }); }
 
   // Rows along the road. Beside the roofs they are not higher than the road, so that you look over all of them.
   for (let s = 0, row = 0; s < main.length; s += 6, row++) for (const side of [-1, 1]) {
-    if (!(row & 3)) yield; const roof = s > 1048 && s < 1530, steps = s > 255 && s < 700, w = 7 + rnd() * 4, d = 6.5 + rnd() * 3, quay = s > 2090 || s < 130; if (s > 740 && s < 1040 && side < 0) continue; if (steps && rnd() < 0.72) continue;
+    if (!(row & 3)) yield; const roof = s > 1048 && s < 1530, steps = s > 255 && s < 700, w = 7 + rnd() * 4, d = 6.5 + rnd() * 3, quay = s > 2090 || s < 130; if (s > 740 && s < 1040 && side < 0) continue; if (s > 1420 && s < 1532 && side > 0) continue; // the open side: you look at the bay, and whoever falls does not end up in a house if (steps && rnd() < 0.72) continue;
     const q = by(s, side, d / 2 + (quay ? 11 : roof ? 1.6 : s > 1540 && s < 1900 ? 1.3 : 3)); if (!fits(q.x, q.z, q.face, w, d)) continue; const base = high(q.x, q.z), h = roof ? Math.max(3.5, q.y - base - 0.6 - rnd() * 2.6) : 6.2 + rnd() * 4; house(k, rnd, q.x, base, q.z, q.face, { w, d, h, near: !roof || rnd() < 0.3 });
     // Second and third row: only blocks.
     for (let n = 1; n < 3; n++) { const D = 7 + rnd() * 3, W = 7 + rnd() * 4, e = by(s + rnd() * 4, side, d + 6 + n * 10 + (quay ? 11 : 0)); if (fits(e.x, e.z, e.face, W, D, 3)) { const g = high(e.x, e.z); house(k, rnd, e.x, g, e.z, e.face, { w: W, d: D, h: roof ? Math.max(3.5, Math.min(q.y - g - 1, 6 + rnd() * 3)) : 5.5 + rnd() * 4.5, near: false }); } }
   }
   // And the rest of the hill, thinner towards its top.
-  for (let i = 0, n = software ? 420 : 900; i < n; i++) { if (!(i & 15)) yield; const x = -690 + rnd() * 700, z = -640 + rnd() * 660, w = 7 + rnd() * 5, d = 7 + rnd() * 4; if (Math.sin(x * 0.02) * Math.sin(z * 0.023 + 1) < -0.45 || !fits(x, z, 0, w, d, 9)) continue; const g = high(x, z); house(k, rnd, x, g, z, (rnd() - 0.5) * 0.5, { w, d, h: 5 + rnd() * 5, near: false, sink: 6 }); }
+  for (let i = 0, n = software ? 420 : 900; i < n; i++) { if (!(i & 15)) yield; const x = -690 + rnd() * 700, z = -640 + rnd() * 660, w = 7 + rnd() * 5, d = 7 + rnd() * 4; if (Math.sin(x * 0.02) * Math.sin(z * 0.023 + 1) < -0.45 || (z > -46 && x > -345 && x < -205) || !fits(x, z, 0, w, d, 9)) continue; const g = high(x, z); house(k, rnd, x, g, z, (rnd() - 0.5) * 0.5, { w, d, h: 5 + rnd() * 5, near: false, sink: 6 }); }
 
   yield; roofs(y); yield; quay(y, high); yield; street(y, high);
 
   // Lemon trees up the steps, with somebody in a hammock here and there.
-  const trees: [number, number, number][] = []; for (let i = 0; i < (software ? 150 : 300); i++) { if (!(i & 15)) yield; const s = 230 + rnd() * 480, side = rnd() < 0.5 ? -1 : 1, q = by(s, side, 2.4 + rnd() ** 1.6 * 30); if (y.free(q.x, q.z) < 2.2 || shore(q.x, q.z) < 6 || all.some(([a, b, r]) => (a - q.x) ** 2 + (b - q.z) ** 2 < (r + 1.6) ** 2)) continue; keep(q.x, q.z, 1.5); const h = high(q.x, q.z); lemonTree(k, rnd, q.x, h, q.z); trees.push([q.x, h, q.z]); }
+  const trees: [number, number, number][] = []; for (let i = 0; i < (software ? 130 : 230); i++) { if (!(i & 15)) yield; const s = 230 + rnd() * 480, side = rnd() < 0.5 ? -1 : 1, q = by(s, side, 2.4 + rnd() ** 1.6 * 30); if (y.free(q.x, q.z) < 2.2 || shore(q.x, q.z) < 6 || all.some(([a, b, r]) => (a - q.x) ** 2 + (b - q.z) ** 2 < (r + 1.6) ** 2)) continue; keep(q.x, q.z, 1.5); const h = high(q.x, q.z); lemonTree(k, rnd, q.x, h, q.z); trees.push([q.x, h, q.z]); }
   yield; for (let i = 0, n = 0; i < trees.length && n < 9; i++) for (let j = i + 1; j < trees.length; j++) { const [a, h, b] = trees[i], [d, g, e] = trees[j], l = Math.hypot(a - d, b - e); if (l < 4 || l > 6.5 || Math.abs(h - g) > 1 || y.free((a + d) / 2, (b + e) / 2) > 12) continue; n++; const turn = Math.atan2(e - b, d - a); k.put((a + d) / 2, (h + g) / 2, (b + e) / 2, turn); k.beam([-l / 2, 1.9, 0], [-1.2, 1.05, 0], 0.07, { color: "#fff8ec" }); k.beam([l / 2, 1.9, 0], [1.2, 1.05, 0], 0.07, { color: "#fff8ec" }); k.box(0, 0.85, 0, 2.6, 0.2, 0.9, { color: n % 2 ? CLAY : "#19b9c4" }, { under: true }); sleeper(k, (a + d) / 2, (h + g) / 2 + 0.95, (b + e) / 2, turn, CLOTHES[n % 8]); break; }
 
   // Signs, and the arches that say what comes.
@@ -205,7 +205,6 @@ function roofs(y: Yard): void {
   y.sign(1046, -1, S().donkey, { w: 5, up: 1.6, off: 1, pole: BLUE, glow: 0.25 });
   { const q = y.at(1274.5, 0), h = q.y - 5.6; k.put(q.x, h, q.z, q.turn); k.box(0, -8, 0, 8, 8, 24, { color: "#efdcc0" }); for (let i = -2; i <= 2; i++) { k.put(q.x, h, q.z, q.turn); k.box(0, 0, i * 3.4, 3.4, 0.6, 2, { color: "#ffffff" }, { top: { color: CLOTHES[i + 2] } }); const [a, b, c] = k.world(0, 0.6, i * 3.4); sleeper(k, a, b, c, q.turn, CLOTHES[(i + 5) % 8], 1.15); } }
 }
-
 
 /** The harbour front, on both sides of the main straight. */
 function quay(y: Yard, high: (x: number, z: number) => number): void {
@@ -261,13 +260,13 @@ function far(y: Yard): void {
 
 /** A z here and there, that goes up, gets larger and is gone. */
 function snores(y: Yard): void {
-  const at: V3[] = []; for (const [s, side, off, up] of [[2230, -1, 4, 5], [2212, -1, 4, 5], [40, -1, 4, 5], [28, -1, 4, 5], [212, -1, 2.4, 3.6], [900, 1, 4, 5], [914, 1, 4, 5], [1352, 1, 5.4, 3], [1340, 1, 5.4, 2.6]] as const) { const w = y.at(s, side * (y.wall(s, side) + off)); for (let i = 0; i < 3; i++) at.push([w.x, w.y + up, w.z]); }
+  const at: V3[] = []; for (const [s, side, off, up] of [[2230, -1, 4, 5], [2212, -1, 4, 5], [40, -1, 4, 5], [28, -1, 4, 5], [212, -1, 2.4, 3.6], [900, 1, 4, 5], [914, 1, 4, 5], [1366, 1, 6.6, 6.4], [1364, 1, 6, 5.8]] as const) { const w = y.at(s, side * (y.wall(s, side) + off)); for (let i = 0; i < 3; i++) at.push([w.x, w.y + up, w.z]); }
   const g = new THREE.BufferGeometry(), q = (a: number, b: number, c: number, d: number, e: number, f: number, h: number, i: number) => [a, b, 0, c, d, 0, e, f, 0, a, b, 0, e, f, 0, h, i, 0]; g.setAttribute("position", new THREE.Float32BufferAttribute([...q(-0.5, 0.3, 0.5, 0.3, 0.5, 0.52, -0.5, 0.52), ...q(-0.5, -0.52, 0.5, -0.52, 0.5, -0.3, -0.5, -0.3), ...q(-0.5, -0.3, -0.2, -0.3, 0.5, 0.3, 0.2, 0.3)], 3));
   const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: "#2f7fd0", side: THREE.DoubleSide }), at.length), o = new THREE.Object3D(), eye = new THREE.Vector3(); m.frustumCulled = false; m.onBeforeRender = (_r, _s, camera) => { eye.copy(camera.position); }; y.extra.push(m);
   y.moving.push((time) => { at.forEach(([x, h, z], i) => { const p = (time * 0.28 + i / 3 + (i % 5) * 0.07) % 1; o.position.set(x + Math.sin(p * 5 + i) * 0.7, h + p * 4.6, z + Math.cos(p * 4 + i) * 0.7); o.rotation.set(0, Math.atan2(eye.x - x, eye.z - z), Math.sin(time + i) * 0.25); o.scale.setScalar((0.35 + p * 1.1) * Math.min(1, (1 - p) * 5, p * 9 + 0.01)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; });
 }
 
-const LOOK = { from: [0.32, 0.86, -0.62] as [number, number, number], key: "#fff3d6", power: 3.6, sky: "#a8d4ff", ground: "#e8cfa4", fill: 1.35, haze: "#cfe9f7", hazeFrom: 220, hazeTo: 1250, top: "#1c74cf", mid: "#5db4ee", horizon: "#d2eefa", low: "#4aa8d8", clouds: 0.18 };
+const LOOK = { from: [0.32, 0.86, -0.62] as [number, number, number], key: "#fff3d6", power: 3.6, sky: "#d4e8ff", ground: "#ffe6c4", fill: 1.8, haze: "#cfe9f7", hazeFrom: 220, hazeTo: 1250, top: "#1c74cf", mid: "#5db4ee", horizon: "#d2eefa", low: "#4aa8d8", clouds: 0.18 };
 
 export const siesta: Site = {
   look: () => ({ mood: "day", light: { below: "none", look: LOOK }, air: 1, wet: 0, gate: { glow: 0.35, color: BLUE, lamp: "#fff3d6" }, fence: "#fff8ec", tyres: ["#fff8ec", BLUE], sea: { high: LOW },
