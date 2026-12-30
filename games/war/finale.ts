@@ -1,6 +1,6 @@
 import * as shared from "../../core/shared/finale.ts";
 import type { Campaign } from "./campaign.ts";
-import { homeAt } from "./map.ts";
+import { buildMap, homeAt } from "./map.ts";
 import { SHIELD } from "./spec.ts";
 
 export { FINALE, UNITS, UNIT_IDS, armyOf, sizeOf, type Army, type FinaleState, type Move, type Node, type Unit } from "../../core/shared/finale.ts";
@@ -10,6 +10,27 @@ export const canSplit = (army: shared.Army): boolean => shared.UNIT_IDS.some((u)
 
 /** At the start nobody can attack a planet of somebody else. */
 export const shielded = (s: { shield?: number }, to: shared.Node, side: number): boolean => !!s.shield && !to.home && to.owner >= 0 && to.owner !== side;
+
+/** Once only the inner ring remains, the hole can split it into separate arcs.
+ * Bridge the shortest gaps first. Leaving the widest gap open keeps the number of new lanes minimal. */
+function joinArcs({ nodes, sides }: shared.FinaleState): void {
+  if (nodes.length !== 3 * sides || nodes.slice(0, sides).some((n) => !n.gone)) return;
+  const ring = nodes.flatMap((n, i) => n.gone || n.home ? [] : [i]);
+  const gaps: { from: number; to: number; span: number }[] = [];
+  for (const [k, from] of ring.entries()) {
+    const prev = ring.at(k - 1)!, to = ring[(k + 1) % ring.length], links = nodes[from].next;
+    // Leave custom shortcuts and one-way lanes alone.
+    if (links.some((j) => !nodes[j].home && j !== prev && j !== to) || links.includes(to) !== nodes[to].next.includes(from)) return;
+    if (!links.includes(to)) gaps.push({ from, to, span: (to - from + sides) % sides });
+  }
+  if (gaps.length < 2 || gaps.some((gap) => gap.span === 1)) return;
+  // Only the standard galaxy has its planets numbered around each ring. Its geometry is independent of the deal.
+  if (!buildMap(sides, () => 0).every((p, i) => p.x === nodes[i].x && p.y === nodes[i].y)) return;
+  for (const { from, to } of gaps.sort((a, b) => a.span - b.span).slice(0, -1)) {
+    nodes[from].next.push(to);
+    nodes[to].next.push(from);
+  }
+}
 
 /** The last battle, on the map of the war. */
 export class Finale extends shared.Finale {
@@ -28,8 +49,9 @@ export class Finale extends shared.Finale {
   }
 
   override tick(dt: number): void {
-    const s = this.state, { act, left } = s, before = [...s.moves];
+    const s = this.state, { act, left, phase } = s, before = [...s.moves];
     super.tick(dt);
+    if (phase === "map" && s.phase === "game") joinArcs(s);
     if (s.shield) { s.shield -= dt; if (s.shield <= 0) delete s.shield; }
     // An act that ends early was no warning. Whoever was on the way to a planet that is gone now turns around.
     if (left - dt <= 0 || (s.phase === "map" && s.act === act)) return;
