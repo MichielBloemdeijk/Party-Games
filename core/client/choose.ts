@@ -23,8 +23,8 @@ export class Choices {
   }
   same(modes: object, levels: object): boolean { return modes === this.modes && levels === this.levels; }
   of(mode: string): Family { return this.families.find((f) => f.ids.includes(mode)) ?? this.families[0]; }
-  /** Every way to divide people in this family, see split.ts. */
-  splits(f: Family): number[] { return [...new Set(f.ids.flatMap((id) => splitsOf(this.modes[id])))].sort((a, b) => a - b); }
+  /** Every way to divide people in this family, see split.ts. Only with as many teams as some place has room for. */
+  splits(f: Family): number[] { return [...new Set(f.ids.flatMap((id) => { const most = Math.max(SPLIT.solo, ...this.places(id).map((l) => this.homes(l))); return splitsOf(this.modes[id]).filter((n, i) => !i || n <= most); }))].sort((a, b) => a - b); }
   /** How people are divided now, also when nobody chose anything. */
   split(mode: string, split: number): number { const m = this.modes[mode]; return m ? teamsIn(m, split) || SPLIT.solo : SPLIT.solo; }
   ownSides(mode: string): boolean { return !!this.modes[mode]?.ownSides; }

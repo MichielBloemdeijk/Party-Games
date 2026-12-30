@@ -20,7 +20,7 @@ export class Records {
   constructor(game = "") {
     const boards = new BoardsPane(game), lessons = new Lessons(game);
     this.list = new AchievementList(game, GAMES[game]?.name);
-    const all: [name: string, pane: () => Pane][] = [["Leaderboards", () => boards], ["Achievements", () => this.list], ["Practice", () => lessons], ["Tonight", nightPane]];
+    const all: [name: string, pane: () => Pane][] = [["Scores", () => boards], ["Achievements", () => this.list], ["Practice", () => lessons], ["Tonight", nightPane]];
     Pane.tabs = (now) => [el("nav", { className: "kinds-of pad-tabs" }, ...all.map(([name, pane]) => {
       const on = pane === nightPane ? now.id === "night" : pane() === now;
       return el("button", { className: "candy small" + (on ? " on" : ""), ariaPressed: String(on), onclick: () => { if (on) return; menuSounds.press(); const next = pane(); next.toggle(true); now.toggle(false); next.focusTab(); } }, name);
