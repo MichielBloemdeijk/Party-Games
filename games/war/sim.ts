@@ -257,7 +257,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.people = Object.fromEntries(ids.map((id) => { const p = s.players.get(id)!; return [id, { name: p.name, color: p.color, skin: p.skin, bot: p.bot }]; }));
     const { games, bigs, works } = this.chosenGames();
     this.trip.clear();
-    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), bigs);
+    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts, pace: m.pace, tech: m.tech, leaders: m.leaders, twists: m.twists, ...(m.events ? {} : { turnsOf: { event: [], vote: [], comet: [] } }) }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), bigs);
     this.war.state.often = this.rules.bigGames; this.picked = this.wish;
     this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear(); this.go.clear();
     this.story = newStory(ids);

@@ -1,4 +1,4 @@
-import { EVENTS, LEADERS, PLANS, TECHS, WONDER_IDS, type Branch, type Choice, type Leader, type Plan } from "./deck.ts";
+import { EVENTS, LEADERS, PLANS, TECHS, type Branch, type Choice, type Leader, type Plan } from "./deck.ts";
 import type { Campaign } from "./campaign.ts";
 import { KINDS, type Building } from "./map.ts";
 import { GOALS, type Goal } from "./spec.ts";
@@ -128,7 +128,7 @@ function spend(c: Campaign, side: number, style: Style, rng: () => number): void
   if (x.cards.length) c.learn(side, x.cards.find((i) => TECHS[i].branch === style.branch && rng() < 0.8) ?? any(x.cards));
   // Too much of one and too little of another: that is what the market is for.
   for (const k of KINDS) if (g[k] > c.store(side) - 6) { const low = [...KINDS].sort((a, b) => g[a] - g[b])[0]; if (low !== k) c.trade(side, k, low, 2); }
-  const mine = c.owned(side), site = c.site(side), keen = style.wonders ?? 0.5, left = WONDER_IDS.filter((w) => c.standsAt(w) < 0);
+  const mine = c.owned(side), site = c.site(side), keen = style.wonders ?? 0.5, left = c.wonders().filter((w) => c.standsAt(w) < 0);
   if (left.length && mine.length && (site >= 0 || rng() < keen)) {
     // The safest planet has the fewest strangers next to it.
     const at = site >= 0 ? site : [...mine].filter((i) => !c.done(i)).sort((a, b) => risk(c, side, a) - risk(c, side, b))[0], what = site >= 0 && s.planets[site].great ? s.planets[site].great! : any(left);

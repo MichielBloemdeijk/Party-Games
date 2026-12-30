@@ -39,7 +39,12 @@ export const SPEC = {
     about: text("", "Shown in the menu", true),
     chapters: num(4, 1, 40, "Chapters. The players can change it during the war"),
     turns: num(6, 2, 8, "Turns in a chapter"),
-    economy: bool(true, "Resources, buildings, fleets and ideas"),
+    economy: fair(anyway, bool(true, "Resources, buildings, fleets and ideas")),
+    pace: fair(anyway, num(1, 1, 3, "How fast everybody grows: what a home and every planet give in a turn, and what everybody starts with, is this many times as much")),
+    tech: fair(anyway, bool(true, "Technologies to learn. Only with resources")),
+    leaders: fair(anyway, bool(true, "Everybody picks a leader. Only with resources")),
+    events: fair(anyway, bool(true, "Events, votes and comets. Only with resources")),
+    twists: fair(anyway, bool(true, "Every new chapter brings a new rule")),
     hold: num(0, 0, 10, "Stars for staying at a planet of your own and keeping it when somebody attacks"),
     acts: num(4, 1, 8, "Acts of the finale"),
   },
@@ -86,6 +91,10 @@ export interface WarRules {
   turns: number;
   /** Resources, buildings, fleets and ideas. Without, only the planets themselves count. */
   economy: boolean;
+  /** How many times as much everybody gets in a turn, and has at the start. */
+  pace: number;
+  /** Whether there are technologies, and leaders. */
+  tech: boolean; leaders: boolean;
   /** Whether every new chapter brings a new rule. */
   twists: boolean;
   /** How many of those rules count at once. With more, the oldest one makes room. */
@@ -136,7 +145,7 @@ export interface WarRules {
   shipGift: number;
 }
 export const defaultRules = (): WarRules => ({
-  chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.3,
+  chapters: 4, turns: 6, economy: true, pace: 1, tech: true, leaders: true, twists: true, maxTwists: 3, growth: 0.3,
   star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 5, peaceMore: 2, palace: 1, masterpiece: 4, bounty: 1, comet: 1, monster: 1, allin: 1 },
   gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
@@ -149,10 +158,14 @@ export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }>
   every: { name: "Every game once", rules: { chapters: 3, turns: 8, acts: 3 } },
   evening: { name: "One evening", rules: { chapters: 4 } },
   campaign: { name: "Long war", rules: { chapters: 12, acts: 6 } },
+  // The host changes this one in the lobby.
+  own: { name: "Your own war", rules: { chapters: 2, pace: 2, acts: 3 } },
 };
 export const LIMITS = { chapters: [1, 40], turns: [2, 8] } as const;
 /** Roughly how long one turn takes, with choosing, one game and the results. */
 export const MINUTES_PER_TURN = 3;
+/** Roughly how long a war takes in minutes. A big game takes a few minutes more than a small one, and every act of the last battle has a game too. */
+export const minutesOf = (w: { chapters: number; turns: number; acts: number }, bigs: number): number => w.chapters * (w.turns * MINUTES_PER_TURN + Math.max(0, Math.min(w.turns, bigs) - 1) * 4) + w.acts * 3;
 
 export const TWISTS = {
   regions: "Whoever holds a whole sector gets extra stars.",
