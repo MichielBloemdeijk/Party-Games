@@ -1,3 +1,4 @@
+import { SecondDate, dateMoves } from "./date.ts";
 import { Walkies, walkMoves } from "./walkies.ts";
 import { Tiles, tileMoves } from "./tiles.ts";
 import { Lift, liftMoves } from "./lift.ts";
@@ -39,4 +40,5 @@ export const MINIS: Record<MiniId, { rules: new (sim: PartySim) => Mini; moves: 
   photo: { rules: Photo, moves: photoMoves },
   lift: { rules: Lift, moves: liftMoves },
   tooslow: { rules: TooSlow, moves: tooslowMoves },
+  date: { rules: SecondDate, moves: dateMoves },
 };

@@ -2,7 +2,7 @@ import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../cor
 import { bool, color, fine, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** Every minigame. The name of its file in rules/ and client/stages/, and of its group of settings below. */
-export const GAMES = ["rocket", "bitterbal", "magnets", "sheep", "airlock", "chairs", "chute", "blanket", "cheers", "tiles", "behind", "midnight", "walkies", "shade", "swapshot", "photo", "lift", "tooslow"] as const;
+export const GAMES = ["rocket", "bitterbal", "magnets", "sheep", "airlock", "chairs", "chute", "blanket", "cheers", "tiles", "behind", "midnight", "walkies", "shade", "swapshot", "photo", "lift", "tooslow", "date"] as const;
 export type MiniId = (typeof GAMES)[number];
 
 /** For minigames in which a ghost can win a heart back. See `rules/revenge.ts`. */
@@ -744,6 +744,16 @@ export const SPEC = {
     bounce: num(7, 0, 40),
     swing: num(9, 0, 40, "How far you fly along with your own swing"),
     smack: num(16, 0, 60, "How far a slapped liar flies"),
+  },
+
+  date: {
+    guests: num(3, 1, 5, "Guests tonight. Each has two questions"),
+    think: num(7, 4, 12, "Seconds to choose a reply"),
+    reveal: num(2.6, 1.8, 5, "Seconds to read the reaction"),
+    love: num(3, 1, 10, "Hearts for a perfect reply"),
+    like: num(2, 1, 10, "Hearts for a good reply"),
+    rare: num(2, 0, 10, "Extra hearts for the less popular of the two good replies"),
+    second: num(2, 0, 10, "Extra hearts for winning over a guest twice"),
   },
 
   classes: { name: text("Player") },

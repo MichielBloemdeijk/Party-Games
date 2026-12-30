@@ -158,7 +158,7 @@ export const defaultRules = (): WarRules => ({
 /** What you can pick when you start a war. */
 export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
   short: { name: "Quick war", rules: { chapters: 2, economy: false, hold: 2, acts: 3 } },
-  every: { name: "Every game once", rules: { chapters: 3, turns: 8, acts: 3 } },
+  every: { name: "Every game once", rules: { chapters: 3, turns: 8, acts: 4 } },
   evening: { name: "One evening", rules: { chapters: 4 } },
   campaign: { name: "Long war", rules: { chapters: 12, acts: 6 } },
   // The host changes this one in the lobby.

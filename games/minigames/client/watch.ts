@@ -54,6 +54,7 @@ await broadcast<PartyState, Content, Fx>("minigames", (canvas) => {
     pause() { clock.reset(); },
     remaining(state, content) {
       const game = content.modes[state.mode]?.game;
+      if (game === "date") return Math.max(0, state.clock);
       if (game === "tiles") {
         const size = sizeOf(state), gate = gateOf(state);
         if (size && size.z > 0) return size.z;

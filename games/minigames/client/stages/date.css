@@ -1,0 +1,183 @@
+.date-board {
+  --ink: #271631;
+  --line: max(2px, calc(3 * var(--u)));
+  --cream: #fff1bd;
+  inset: 0;
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  color: var(--ink);
+  text-align: center;
+  font: 900 max(15px, calc(24 * var(--u)))/1.08 var(--title);
+  container-type: size;
+}
+body.in-menu .date-board, .date-board[hidden] { display: none; }
+.date-talk {
+  position: absolute;
+  top: max(var(--safe-t), 4.1%);
+  left: 50%;
+  translate: -50% 0;
+  background: #fff8df;
+  border: var(--line) solid var(--ink);
+  box-shadow: inset 0 -0.21em #e8c99a, 0 0.12em var(--ink);
+  border-radius: 1.1em;
+  width: max-content;
+  max-width: 62%;
+  text-wrap: balance;
+  padding: .68em 1.95em .52em 1em;
+}
+.date-talk::after {
+  content: "";
+  position: absolute;
+  left: 48%;
+  bottom: -0.36em;
+  rotate: 45deg;
+  width: .56em;
+  height: .56em;
+  background: #e8c99a;
+  border: solid var(--ink);
+  border-width: 0 var(--line) var(--line) 0;
+}
+.date-talk b {
+  position: absolute;
+  top: -.87em;
+  left: 50%;
+  translate: -50% 0;
+  rotate: -1.5deg;
+  font-size: .73em;
+  border: var(--line) solid var(--ink);
+  border-radius: .5em;
+  white-space: nowrap;
+  padding: .09em .55em .14em;
+  background: #f5557e;
+  color: #fff;
+  text-shadow: 0 .11em #9c3253;
+}
+.date-talk time {
+  position: absolute;
+  right: -.3em;
+  top: 50%;
+  translate: 0 -50%;
+  rotate: 6deg;
+  min-width: 1.72em;
+  padding: .13em;
+  border-radius: 50%;
+  font-size: 1.13em;
+  background: #ffd572;
+  box-shadow: 0 0 0 var(--line) var(--ink), 0 .2em var(--ink);
+}
+.date-replies {
+  position: absolute;
+  bottom: max(2.4%, var(--safe-b));
+  left: 50%;
+  width: min(68%, 110cqh);
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: .45em;
+}
+.date-replies button {
+  position: relative;
+  min-width: 0;
+  min-height: max(44px, 2.45em);
+  padding: .35em .1em .49em;
+  text-align: center;
+  text-wrap: balance;
+  font: inherit;
+  color: inherit;
+  border: var(--line) solid var(--ink);
+  border-radius: .68em;
+  background: #ff9178;
+  box-shadow: inset 0 .11em #fff7, inset 0 -.22em #49093138, 0 .13em var(--ink);
+  opacity: 1;
+  transition: transform .12s;
+}
+.date-replies button:nth-child(2) { background: #ffd572; }
+.date-replies button:nth-child(3) { background: #65ffe0; }
+.date-replies button:enabled { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.date-replies button.picked, .date-replies button:focus-visible {
+  outline: var(--line) solid #fff;
+  transform: translateY(-.22em);
+}
+.date-replies button.picked::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  top: -1em;
+  border: .4em solid transparent;
+  border-top: .5em solid #fff;
+  filter: drop-shadow(0 2px var(--ink));
+}
+.date-replies small {
+  position: absolute;
+  top: -.88em;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font: inherit;
+  font-size: .82em;
+  background: var(--ink);
+  color: #fff;
+  padding: .12em .5em;
+  border-radius: .4em;
+}
+.date-replies small:empty, .revealed .date-replies button.picked::before, .date-replies button.picked:has(small:not(:empty))::before { display: none; }
+.date-replies .rare small { background: #ae2253; outline: 2px solid #fff; }
+.date-hint {
+  grid-column: 1 / -1;
+  justify-self: center;
+  background: var(--ink);
+  color: var(--cream);
+  padding: .24em .85em;
+  font-size: .8em;
+  white-space: pre-wrap;
+  border-radius: 2em;
+}
+.revealed .date-hint { color: #fff; background: #b41d56; }
+.revealed .date-talk time { color: #c41d59; }
+@media (prefers-reduced-motion: no-preference) {
+  .date-board.revealed .date-talk { animation: date-pop .32s ease-out; }
+  .date-board.sent .picked { animation: date-pop .24s; }
+  @keyframes date-pop { 0% { scale: .88; } 55% { scale: 1.08; } 100% { scale: 1; } }
+}
+@container (aspect-ratio < 1) {
+  .date-talk { top: 17%; max-width: 90%; width: 90%; font-size: clamp(16px, 5cqw, 28px); }
+  .date-replies { width: 94%; bottom: max(24%, 133px); gap: .38em; font-size: clamp(14px, 4.2cqw, 23px); }
+  .date-board.practice .date-talk { top: 8%; max-width: 84%; }
+}
+@container (height < 521px) and (aspect-ratio >= 1) {
+  .date-talk { top: 6%; max-width: 49%; left: 38%; font-size: clamp(14px, 4cqh, 20px); }
+  .date-replies { width: 61%; font-size: clamp(13px, 2.4cqw, 20px); gap: .36em; }
+  .date-replies button { min-height: 36px; }
+  .date-hint { font-size: .86em; }
+}
+.date-board.tv .date-talk { top: 14%; }
+.date-board.tv .date-replies { bottom: 8%; }
+
+/* Keep both thumbs beyond the answers, also inside the small practice window. */
+body:has(.date-board:not([hidden])) #touch .act { height: 74px; width: 74px; bottom: max(9px, env(safe-area-inset-bottom)); }
+body:has(.date-board:not([hidden])) #touch .act.one { right: max(10px, env(safe-area-inset-right)); }
+body:has(.date-board:not([hidden])) #touch .act.two { right: calc(91px + env(safe-area-inset-right)); }
+body:has(.date-board:not([hidden])) #touch .stick { width: 90px; height: 90px; bottom: max(9px, env(safe-area-inset-bottom)); }
+@media (orientation: landscape) {
+  body:has(.date-board:not([hidden])) #touch .act.two { right: max(10px, env(safe-area-inset-right)); bottom: max(91px, calc(91px + env(safe-area-inset-bottom))); }
+  body:has(.date-board:not([hidden])) #touch .stick { left: max(10px, env(safe-area-inset-left)); }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  html.framed body:has(.date-board) #touch .act { width: 59px; height: 59px; font-size: 10px; }
+  html.framed body:has(.date-board) #touch .act.two { bottom: 76px; }
+  html.framed body:has(.date-board) #touch .stick { width: 58px; height: 58px; }
+  html.framed body:has(.date-board) #touch .stick i { width: 32px; height: 32px; }
+}
+@container (height < 500px) and (aspect-ratio < 1) {
+  .date-board.practice .date-talk { left: 55%; width: 76%; top: 5%; font-size: 15px; }
+  .date-replies { bottom: 95px; gap: .26em; font-size: 14px; }
+}
+@container (height < 440px) and (aspect-ratio >= 1) {
+  .date-board.practice .date-replies { width: 58%; font-size: 12px; }
+  .date-board.practice .date-talk { left: 52%; max-width: 70%; font-size: 13px; }
+}
+@container (height >= 521px) {
+  .date-board.practice .date-talk { top: 6.4%; }
+}

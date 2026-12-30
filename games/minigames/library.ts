@@ -32,6 +32,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   photo: { main: {} },
   lift: { main: {} },
   tooslow: { main: {} },
+  date: { main: {} },
   classes: { player: { name: "Player" } },
   levels: {
     normal: { name: "Normal" },
@@ -56,6 +57,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     swapshot: { ...mini, name: "Swap Shot", game: "swapshot", about: "Your gun swaps you with whoever you hit. Falling? Shoot somebody, and they fall instead.", floorColor: "#9ab8e6", edgeColor: "#56709f", skyColor: "#1b2350" },
     photo: { ...mini, name: "Group Photo", game: "photo", about: "The photographer wants something else in every picture: a pile of people, a jump, just you, or nobody at all. Be ready at the flash!", floorColor: "#c98f5a", edgeColor: "#d8455a", skyColor: "#7a3f9e" },
     lift: { ...mini, name: "One Too Many", game: "lift", about: "Get on before the bell. One too many and the lift drops. A suitcase counts too, so kick one in, or jump off in time.", floorColor: "#d8c39a", edgeColor: "#8a6f4d", skyColor: "#4b5d7a" },
+    date: { ...mini, name: "Second Date", game: "date", about: "Charm the guests. Walk to a reply and send it. A less popular good answer earns extra hearts. Impress the same guest twice for a second date. One rose doubles a reply!", floorColor: "#e95d72", edgeColor: "#ffc46b", skyColor: "#523767" },
     tooslow: { ...mini, name: "Too Slow", game: "tooslow", about: "Meet somebody for a high five with an enormous hand. Or pull it back at the last moment. But liars get a red nose, and everybody may slap that.", floorColor: "#cdb48e", edgeColor: "#c93f4e", skyColor: "#4a2f6e" },
   },
   skins: SKINS,

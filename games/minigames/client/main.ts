@@ -88,10 +88,12 @@ function frame(now: number): void {
   for (let i = 0; i < steps; i++) {
     const axis = busy ? { x: 0, y: 0 } : controls.axis(), d = input.data;
     const a = !busy && controls.down("a"), b = !busy && controls.down("b");
+    const cmd = { mx: axis.x, my: axis.y, a, b };
+    if (!busy && view.practice === !!lesson) view.stage?.steer?.(cmd, lesson?.sim.state.players.get(me)?.x ?? mine.state.x);
     // Keep prediction in sync with the real countdown, with neutral inputs until the rehearsal ends.
-    if (lesson) practice.step({ mx: axis.x, my: axis.y, a, b }, 1 / TICK_RATE);
-    d.mx = lesson ? 0 : Math.fround(axis.x); d.my = lesson ? 0 : Math.fround(axis.y);
-    d.a = !lesson && a; d.b = !lesson && b;
+    if (lesson) practice.step(cmd, 1 / TICK_RATE);
+    d.mx = lesson ? 0 : Math.fround(cmd.mx); d.my = lesson ? 0 : Math.fround(cmd.my);
+    d.a = !lesson && cmd.a; d.b = !lesson && cmd.b;
     input.send();
     controls.used();
   }

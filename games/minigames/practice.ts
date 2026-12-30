@@ -60,6 +60,7 @@ const GOT: Record<MiniId, Did> = {
   shade: (t) => t.far > 0.8,
   swapshot: ({ me }, fx) => doing(fx, "shot", me) && doing(fx, "swap"),
   photo: ({ p }) => p.score > 0,
+  date: ({ me }, fx) => doing(fx, "charm", me),
   // A paid ride or jump. Staying outside when the lift crashes also pays a point.
   lift: ({ p, was }) => (p.tag === 1 || p.tag === 2) && p.score > was.score,
   tooslow: ({ me }, fx) => fx.some((f) => f.k === "greet" && f.kind === "five" && (f.id === me || f.other === me)),
@@ -153,6 +154,10 @@ function setUp(sim: PartySim, me: string): void {
   // Everybody waits until you had a look.
   sim.rest(LOOK);
   switch (sim.id) {
+    case "date":
+      put(p, 0, 2.5, mid);
+      bots.forEach((q, i) => put(q, i === 1 ? 3.5 : -3.5, i + 0.3, mid));
+      break;
     case "rocket": {
       const R = c.rocket.main, fuse = Math.min(R.fuseMax, LOOK + 4.5);
       put(p, 0, r * 0.3, { x: 0, y: -r }); put(bot, 0, -r * 0.42, p); put(bots[1], -r * 0.7, -r * 0.1, p); put(bots[2], r * 0.7, -r * 0.1, p);

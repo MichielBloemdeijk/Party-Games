@@ -30,11 +30,12 @@ const WORDS: Record<MiniId, [goal: string, tip: string, film: Demo]> = {
   swapshot: ["Shoot to trade places!", "Falling? Shoot, and they fall instead.", "swap"],
   photo: ["Do what the photographer asks!", "Be ready in the frame at the flash.", "pose"],
   lift: ["Ride up for points!", "Step in before the bell. Too heavy? Jump!", "ride"],
+  date: ["Win the most hearts!", "Walk to a reply. Send it or double it.", "grab"],
   tooslow: ["Give somebody a high five!", "Hold your hand up and run to theirs.", "five"],
 };
 
 /** These stages draw their own clock and hints. */
-const OWN = new Set<MiniId>(["lift", "photo", "cheers", "tooslow"]);
+const OWN = new Set<MiniId>(["lift", "photo", "cheers", "tooslow", "date"]);
 
 /** What the minigames say on the screen of core/client/game-hud.ts, and the texts that float up from the floor. */
 export class Hud {
@@ -99,7 +100,7 @@ export class Hud {
     this.people.length = i;
 
     const steering = live && game === "rocket" && !!self?.alive && self.tag >= LIT, actions: Action[] = [
-      { label: labels[0], key: "Space", how: how[0], ready: ready[0], down: down("a") },
+      { label: labels[0], sign: game === "date" ? "heart" : undefined, key: "Space", how: how[0], ready: ready[0], down: down("a") },
       { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
     if (game === "cheers" && !haunting) { actions[0].sign = "cheers"; actions[1].sign = "cover"; }
