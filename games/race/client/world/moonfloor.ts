@@ -3,6 +3,7 @@ import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import type { Track } from "../../track.ts";
 import { SKY } from "../../tracks/moon.ts";
 import type { V3 } from "./kit.ts";
+import type { Yard } from "./parts.ts";
 
 // The road of Fake Moon, for graphics on Max only. It tells the joke: dust with boot prints, then sheets of wood on which somebody painted the same craters again
 // and again, then the black floor of the studio, a street of cardboard, the steel of the ramp, and lino where people eat. All of it is paint in the shader.
@@ -31,7 +32,7 @@ function prints(): THREE.CanvasTexture {
 }
 
 /** Paints over the tarmac in the shader of the road itself. `lamps` hang above the road in the studio, in order; only this place has a road of these colours. */
-export function filmFloor(t: Track, moving: (() => void)[], lamps: readonly V3[]): THREE.Object3D {
+export function filmFloor(t: Track, moving: Yard["moving"], lamps: readonly V3[]): THREE.Object3D {
   const p = t.paths[0]; let gate = 0, out = 0; for (let i = 0; i + 1 < p.n; i++) { if (p.y[i] >= SKY && p.y[i + 1] < SKY) gate = i * p.step; if (p.y[i] < SKY && p.y[i + 1] >= SKY) out = i * p.step; }
   const mark = new THREE.Object3D(); let done = false; mark.matrixAutoUpdate = false;
   moving.push(() => { if (done || !mark.parent) return; done = true; mark.parent.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m.userData.patches as string[] | undefined)?.some((k) => k.startsWith("road1"))) patch(m, {
@@ -58,23 +59,23 @@ const PAINT = (L: number, gate: number, out: number) => `
       vec3 moon_ = vec3(0.), wood_ = moon_;
       if (cloth < .99) {
         // Dust, pressed flat where everybody drives and loose at the sides.
-        float soft = n.r * .5 + m.b * .5, loose = smoothstep(3.4, .3, rim + (m.r - .5) * 3.2); moon_ = mix(vec3(.105, .11, .135), vec3(.2, .205, .235), smoothstep(.28, .72, soft)) * (.86 + .28 * mix(.5, g.g, close_)); moon_ = mix(moon_, vec3(.27, .275, .31) * (.88 + .24 * mix(.5, g.r, close_)), loose * .7); moon_ *= 1. - worn * .5;
+        float soft = n.r * .5 + m.b * .5, loose = smoothstep(3.4, .3, rim + (m.r - .5) * 3.2); moon_ = mix(vec3(.135, .14, .168), vec3(.225, .23, .26), smoothstep(.28, .72, soft)) * (.86 + .28 * mix(.5, g.g, close_)); moon_ = mix(moon_, vec3(.31, .315, .35) * (.88 + .24 * mix(.5, g.r, close_)), loose * .7); moon_ *= 1. - worn * .5;
         // Small round marks at the sides, lit like the craters beside the road but much weaker, so that nobody takes them for holes.
-        for (int k = 0; k < 2; k++) { float z = k == 0 ? 3.1 : 6.7; vec2 p = at.xz / z + float(k) * 7.3, i = floor(p), v = fract(p) - .5 - (vec2(rnd(i + 2.), rnd(i + 5.)) - .5) * .4; float r = .09 + .13 * rnd(i + 9.), d = length(v) / r, on = step(.5, rnd(i)) * mid_ * smoothstep(4.8, 2.6, rim), side = dot(v / max(length(v), .001), vec2(-.79, .61));
-          moon_ *= 1. + on * (smoothstep(1.02, .86, d) * smoothstep(.3, .9, d) * side * -.34 + smoothstep(.92, 1.06, d) * smoothstep(1.42, 1.1, d) * side * .3); }
+        for (int k = 0; k < 2; k++) { float z = k == 0 ? 4.3 : 8.9; vec2 p = at.xz / z + float(k) * 7.3, i = floor(p), v = fract(p) - .5 - (vec2(rnd(i + 2.), rnd(i + 5.)) - .5) * .4; float r = .12 + .13 * rnd(i + 9.), d = length(v) / r, on = step(.5, rnd(i)) * mid_ * smoothstep(6.2, 4., rim), side = dot(v / max(length(v), .001), vec2(-.79, .61));
+          moon_ *= 1. + on * (smoothstep(1.02, .86, d) * smoothstep(.3, .9, d) * side * -.55 + smoothstep(.92, 1.06, d) * smoothstep(1.42, 1.1, d) * side * .5 - .12 * smoothstep(1., .7, d)); }
         // The tracks of two moon cars that did not hurry.
         for (int k = 0; k < 2; k++) { float mid = k == 0 ? -2.6 + 1.9 * sin(s * .021) + .7 * sin(s * .057) : 3. + 1.6 * sin(s * .017 + 2.), w = abs(abs(l - mid) - 1.05), in_ = smoothstep(.26 + e, .2, w); float bar = mix(.5, smoothstep(.25, .4, abs(fract(s / .62 + abs(l - mid) * .5) - .5) * 2.), close_);
-          moon_ *= 1. - in_ * (.2 + .22 * bar) * mid_; moon_ *= 1. + .2 * smoothstep(.24, .32, w) * smoothstep(.5, .36, w) * mid_; }
+          moon_ *= 1. - in_ * (.16 + .2 * bar) * mid_; moon_ *= 1. + .2 * smoothstep(.24, .32, w) * smoothstep(.5, .36, w) * mid_; }
         // Somebody walked here: left, right, left.
-        for (int k = 0; k < 2; k++) { float sd = k == 0 ? 1. : -1., seg = floor(s / 46. + sd * .3), on = step(.42, rnd(vec2(seg, 4. + sd))), id = floor(s / 1.15), foot = mod(id, 2.) * 2. - 1.; vec2 v = vec2((fract(s / 1.15) - .5) * 1.15, l - sd * (half_ - 2.3) + sin(s * .09 + sd) * .5 - foot * .27);
-          float sole = max(length(vec2((v.x - .1) / .3, v.y / .15)), .0), heel = length(vec2((v.x + .32) / .13, v.y / .125)), print_ = smoothstep(1.12, .9, min(sole, heel)) * on * mid_; moon_ *= 1. - print_ * (.3 + .2 * step(.5, fract(v.x / .12)) * close_); }
+        for (int k = 0; k < 2; k++) { float sd = k == 0 ? 1. : -1., seg = floor(s / 46. + sd * .3), on = step(.3, rnd(vec2(seg, 4. + sd))), id = floor(s / 1.5), foot = mod(id, 2.) * 2. - 1.; vec2 v = vec2((fract(s / 1.5) - .5) * 1.5, l - sd * (half_ - 2.9) + sin(s * .09 + sd) * .5 - foot * .36);
+          float sole = max(length(vec2((v.x - .14) / .4, v.y / .22)), .0), heel = length(vec2((v.x + .42) / .18, v.y / .18)), print_ = smoothstep(1.12, .9, min(sole, heel)) * on * mid_; moon_ *= 1. - print_ * (.5 + .2 * step(.5, fract(v.x / .16)) * close_); }
       }
       if (cloth > .01) {
         // Sheets of wood with a moon painted on them. It is the same picture on every sheet, and where cars drive the paint comes off.
         vec2 z = vec2(7.2, half_), id = floor(vec2(S, l) / z), u = fract(vec2(S, l) / z) * z, v = u - z * .5; float brush = nz(vec2(S * .5, l * .045)).g, tone = rnd(id + 3.);
         wood_ = mix(vec3(.15, .16, .205), vec3(.215, .225, .275), smoothstep(.3, .7, brush)) * (.88 + .24 * tone);
-        for (int k = 0; k < 3; k++) { vec3 o = k == 0 ? vec3(1.3, -.2, 1.25) : k == 1 ? vec3(-2., .22, .72) : vec3(-.7, -.3, .42); vec2 w = v - o.xy * vec2(1., half_ > 5. ? half_ : 5.); float d = length(w * vec2(.72, 1.)), wob = (g.r - .5) * .1 * close_;
-          wood_ *= 1. - .34 * smoothstep(o.z + e, o.z - e, d); wood_ = mix(wood_, vec3(.42, .43, .47), smoothstep(.13 + e, .05, abs(d - o.z + wob)) * mid_ * .75 * smoothstep(-.7, .5, dot(w / max(d, .01), vec2(.6, .6)))); }
+        for (int k = 0; k < 3; k++) { vec3 o = k == 0 ? vec3(1.1, -.14, 1.3) : k == 1 ? vec3(-2.1, .25, .7) : vec3(-2., -.27, .45); vec2 w = v - o.xy * vec2(1., half_ > 5. ? half_ : 5.); w.x *= .8; float d = length(w), wob = (brush - .5) * .09, lean = dot(w / max(d, .01), vec2(-.6, .8)), in_ = smoothstep(o.z + e, o.z - e, d + wob);
+          wood_ = mix(wood_, mix(vec3(.075, .08, .125), vec3(.15, .16, .215), smoothstep(-.1, .1, lean * d / o.z + .25)), in_ * .9); wood_ = mix(wood_, mix(vec3(.3, .31, .36), vec3(.55, .56, .6), smoothstep(-.1, .1, lean)), smoothstep(.17 + e, .11, abs(d + wob - o.z - .12)) * .85); }
         vec3 bare = mix(vec3(.3, .175, .085), vec3(.4, .25, .13), nz(vec2(S * .03, l * .7)).r); float gone = smoothstep(.56, .68, m.g * .55 + brush * .25 + worn * .5), join = min(min(u.x, z.x - u.x), min(u.y, z.y - u.y)); wood_ = mix(wood_, bare, gone * .8);
         wood_ = mix(wood_, bare * 1.05, smoothstep(.16 + e, .08, join) * mid_); wood_ *= 1. - .8 * smoothstep(.045 + e * .6, .012, join) * mid_;
         vec2 cs = min(u, z - u) - vec2(.42, .34); wood_ *= 1. - .6 * smoothstep(.09 + e, .05, length(cs)) * close_; wood_ = mix(wood_, vec3(.5, .5, .55), word * .8);
@@ -87,8 +88,10 @@ const PAINT = (L: number, gate: number, out: number) => `
     } else if (S > ${f(AT.card)} && S < ${f(AT.stage)}) {
       // The street of the cardboard city is cardboard too: sheets with brown tape over the joints, waves inside, and a white line by hand.
       vec2 z = vec2(8.6, half_ * 1.02), v = vec2(S, l + half_ * .34), id = floor(v / z), u = v - id * z; float join = min(min(u.x, z.x - u.x), min(u.y, z.y - u.y) + .0), tone = rnd(id + 11.), wave_ = mix(.5, .5 + .5 * sin(l * 24.), close_ * .8);
-      c = mix(vec3(.27, .172, .092), vec3(.37, .25, .145), smoothstep(.25, .75, n.r * .5 + m.r * .5)) * (.84 + .3 * tone) * (.9 + .2 * wave_); c *= 1. - .3 * smoothstep(.55, .7, n.b * .5 + m.b * .5); c *= 1. - worn * .55;
-      float tape_ = smoothstep(.4 + e, .36, join + (g.r - .5) * .03) * mid_; c = mix(c, vec3(.23, .115, .042) * (.85 + .3 * m.g), tape_ * .8); c *= 1. - .3 * smoothstep(.05 + e, .01, join) * mid_;
+      c = mix(vec3(.3, .205, .12), vec3(.37, .26, .16), smoothstep(.25, .75, n.r * .5 + m.r * .5)) * (.84 + .3 * tone) * (.96 + .08 * wave_); c *= 1. - worn * .4;
+      // Here and there the top layer came off, and you see the waves.
+      float torn = nz(vec2(S * .021, l * .05) + 3.7).r * .8 + m.g * .2, bare = smoothstep(.6, .612 + e * .02, torn), rib = .5 + .5 * sin(l * 15.); c = mix(c, vec3(.2, .125, .065) * (.75 + .6 * mix(.5, rib, close_)), bare); c = mix(c, vec3(.46, .35, .23), smoothstep(.022, .008, abs(torn - .6)) * mid_ * .7);
+      float tape_ = smoothstep(.4 + e, .36, join + (g.r - .5) * .03) * mid_; c = mix(c, vec3(.3, .165, .068) * (.9 + .2 * m.g), tape_ * .75); c *= 1. - .3 * smoothstep(.05 + e, .01, join) * mid_;
       float dash = smoothstep(.17 + e, .1, abs(l + (nz(vec2(S * .013, 2.)).r - .5) * 1.6)) * smoothstep(2.1, 1.9, abs(fract(S / 9.) - .5) * 9. + (g.g - .5) * .5); c = mix(c, vec3(.6, .58, .52), dash * .7 * smoothstep(.3, .45, m.r) * (1. - step(.5, step(abs(S - ink_.y), ink_.w * .7))));
       c = mix(c, vec3(.055, .032, .025), word * .8);
     } else {
@@ -96,14 +99,14 @@ const PAINT = (L: number, gate: number, out: number) => `
       if (steel > .5) {
         // The ramp: plates of steel with a pattern against slipping.
         vec2 z = vec2(4.2, half_ * .667), id = floor(vec2(S, l + half_) / z), u = fract(vec2(S, l + half_) / z) * z; float join = min(min(u.x, z.x - u.x), min(u.y, z.y - u.y)); vec2 k = vec2(S + l, S - l) / .56, i = floor(k), w = fract(k) - .5; float odd = mod(i.x + i.y, 2.), bump = smoothstep(.13, .07, abs(odd < .5 ? w.x : w.y)) * smoothstep(.46, .38, abs(odd < .5 ? w.y : w.x));
-        c = mix(vec3(.12, .128, .155), vec3(.19, .2, .235), smoothstep(.3, .7, n.g * .5 + m.g * .5)) * (.86 + .28 * rnd(id + 5.)); c *= 1. + .5 * (bump - .2) * close_; c *= 1. - .65 * smoothstep(.07 + e, .02, join) * mid_; vec2 cs = min(u, z - u) - .3; c *= 1. + .8 * smoothstep(.1 + e, .06, length(cs)) * close_; c *= 1. - worn * .5; dull = .45;
+        c = mix(vec3(.12, .128, .155), vec3(.19, .2, .235), smoothstep(.3, .7, n.g * .5 + m.g * .5)) * (.86 + .28 * rnd(id + 5.)); c *= 1. + .32 * (bump - .2) * close_; c *= 1. - .65 * smoothstep(.07 + e, .02, join) * mid_; vec2 cs = min(u, z - u) - .3; c *= 1. + .8 * smoothstep(.1 + e, .06, length(cs)) * close_; c *= 1. - worn * .5; dull = .45;
       } else {
         // The floor of the studio: black, polished every night, in large plates.
-        vec2 z = vec2(5.4, half_ * .5), id = floor(vec2(S, l) / z), u = fract(vec2(S, l) / z) * z; float join = min(min(u.x, z.x - u.x), min(u.y, z.y - u.y)); c = mix(vec3(.026, .027, .036), vec3(.05, .05, .062), smoothstep(.3, .7, n.r * .5 + m.b * .5)) * (.85 + .3 * rnd(id + 2.)); c *= 1. - .6 * smoothstep(.05 + e, .012, join) * mid_;
-        float scuff = smoothstep(.6, .75, nz(vec2(S * .02, l * .4)).b); c += vec3(.022, .021, .024) * (scuff + worn); dull = .2 + .5 * worn + .3 * scuff;
-        // Tape that says where actors stand: a cross, a T or a corner. Never an arrow.
-        float k = floor(S / 11.), r = rnd(vec2(k, 3.)), kind_ = floor(rnd(vec2(k, 8.)) * 3.); vec2 v = vec2(S - (k + .5) * 11. - (rnd(vec2(k, 5.)) - .5) * 5., l - (r - .5) * 2. * (half_ - 2.6)); float b = .1 + e * .5, len = kind_ < .5 ? 1. : .9;
-        float up = smoothstep(b + e * .5, b - e * .5, abs(kind_ > 1.5 ? v.y + .6 : v.y)) * step(abs(v.x), 1.35), over = smoothstep(b * 1.8 + e, b * 1.8 - e, abs(kind_ < .5 ? v.x : v.x - 1.2)) * step(abs(v.y), .7), tape_ = max(up, over) * mid_ * (1. - step(.01, word)) * step(ink_.w * .8, abs(S - ink_.y));
+        vec2 z = vec2(5.4, half_ * .5), id = floor(vec2(S, l) / z), u = fract(vec2(S, l) / z) * z; float join = min(min(u.x, z.x - u.x), min(u.y, z.y - u.y)); c = mix(vec3(.02, .021, .03), vec3(.036, .036, .047), smoothstep(.3, .7, n.r * .5 + m.b * .5)) * (.85 + .3 * rnd(id + 2.)); c *= 1. - .6 * smoothstep(.05 + e, .012, join) * mid_;
+        float scuff = smoothstep(.6, .75, n.b * .6 + m.r * .4); c += vec3(.016, .015, .018) * (scuff + worn * .6); dull = .05 + .4 * worn + .3 * scuff;
+        // Tape that says where actors stand: a cross or two short lines. Never an arrow.
+        float k = floor(S / 11.), r = rnd(vec2(k, 3.)), kind_ = floor(rnd(vec2(k, 8.)) * 2.); vec2 v = vec2(S - (k + .5) * 11. - (rnd(vec2(k, 5.)) - .5) * 5., l - (r - .5) * 2. * (half_ - 2.6)); float b = .065 + e * .4;
+        float up = smoothstep(b + e * .5, b - e * .5, kind_ < .5 ? abs(v.y) : abs(abs(v.y) - .4)) * step(abs(v.x), .9), over = smoothstep(b * 1.6 + e, b * 1.6 - e, abs(v.x)) * step(abs(v.y), .55) * step(kind_, .5), tape_ = max(up, over) * mid_ * (1. - step(.01, word)) * step(ink_.w * .8, abs(S - ink_.y));
         vec3 tint = rnd(vec2(k, 9.)) < .4 ? vec3(.62, .6, .55) : rnd(vec2(k, 9.)) < .7 ? vec3(.62, .13, .22) : vec3(.6, .36, .06); c = mix(c, tint * (.8 + .3 * m.g), tape_ * .85);
         // Cables cross below a mat of rubber.
         float x = abs(fract((S - ${f(gate + 58)} + l * .22) / 68.) - .5) * 68., mat_ = smoothstep(33.35 - e, 33.35 + e, x), rib = abs(34. - x); c = mix(c, vec3(.062, .06, .066) * (1. + .5 * smoothstep(.16, .06, abs(rib - .22)) * close_), mat_); c = mix(c, vec3(.42, .27, .05), smoothstep(.09 + e * .5, .05, abs(rib - .56)) * .75 * mid_); dull = mix(dull, .9, mat_);
@@ -112,7 +115,7 @@ const PAINT = (L: number, gate: number, out: number) => `
       // The lamps above the road stand on their heads in it.
       vec3 r = reflect(eye, normalize(vec3((m.r - .5) * .03, 1., (m.g - .5) * .03))); vec2 d = normalize(r.xz + 1e-4); float slope = r.y / max(.02, length(r.xz)), sum = 0., first = floor((S - ${f(gate)}) / 25.) - 1.;
       for (int i = 0; i < 6; i++) { int j = int(first) + i; if (j < 0 || j >= LAMP.length()) continue; vec3 o = LAMP[j] - at; float t = dot(o.xz, d), miss = length(o.xz - d * t) / (1.6 + t * .02), high = (slope * t - o.y) / (3. + t * .1); if (t > 0.) sum += exp(-miss * miss - high * high); }
-      float fres = .1 + .9 * pow(1. - clamp(-eye.y, 0., 1.), 3.); shine_ = (vec3(1.5, .92, .5) * min(sum, 1.3) * .6 + vec3(.035, .04, .06)) * fres * (1. - clamp(dull, 0., .9)) * (steel > .5 ? .55 : 1.);
+      float fres = .1 + .9 * pow(1. - clamp(-eye.y, 0., 1.), 3.); shine_ = (vec3(1.5, .92, .5) * min(sum, 1.4) * 1.7 + vec3(.05, .055, .085)) * fres * (1. - clamp(dull, 0., .9)) * (steel > .5 ? .55 : 1.);
     }
     if (!cut_) {
       // A strip of steel lies over each change on the floor, and tape where the painted Moon ends.
