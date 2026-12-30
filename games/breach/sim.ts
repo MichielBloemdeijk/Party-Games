@@ -651,7 +651,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
         // What was left of a core goes into its clan: a life for every third. So the fight before this counts.
         this.coreless = new Set(this.clans().filter((t) => !(s.cores[t] > 0)));
         for (const [id, p] of s.players) if (p.inGame && s.cores[p.team] > 0) { if (!p.alive) this.spawn(id); p.lives = Math.round(R.standLives * Math.ceil(s.cores[p.team] / (R.coreHealth / 3) - 1e-6)); }
-        for (const p of s.players.values()) if (this.coreless.has(p.team) && p.alive) p.lives = 0;
+        // Without a core, only a return already counting down carries over.
+        for (const p of s.players.values()) if (this.coreless.has(p.team)) p.lives = p.alive ? 0 : Math.min(p.lives, 1);
         // Whoever broke a core gets something for it now, also when they were already out.
         for (const p of s.players.values()) if (p.inGame && this.trophies[p.team]) { if (!p.alive && !p.lives) p.back = R.standBack; p.lives += Math.round(R.coreLives * this.trophies[p.team]); }
         for (const t of this.clans()) { s.cores[t] = 0; this.dropCore(t); }
