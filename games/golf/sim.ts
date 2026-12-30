@@ -300,9 +300,19 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   }
 
   /** The final order: points, then holes won, then who got further on the last hole. */
-  private settle(): void {
+  private orderNow(): Player[] {
     const all = [...this.balls].map(([, p]) => p).filter((p) => p.inGame), late = new Map(all.map((p) => [p, p.came || 100 + farFrom(this.hole, p.x, p.y)]));
-    all.sort((a, b) => b.kos - a.kos || b.firsts - a.firsts || late.get(a)! - late.get(b)!).forEach((p, i) => { p.place = i + 1; });
+    return all.sort((a, b) => b.kos - a.kos || b.firsts - a.firsts || late.get(a)! - late.get(b)!);
+  }
+  override liveRanks() {
+    const players = super.liveRanks();
+    if (this.teams || this.finished) return players;
+    const all = this.orderNow();
+    for (const p of players) p.place = 1 + all.indexOf(this.state.players.get(p.id)!);
+    return players;
+  }
+  private settle(): void {
+    this.orderNow().forEach((p, i) => { p.place = i + 1; });
   }
 
   protected override forced(): string | undefined {

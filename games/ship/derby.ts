@@ -320,10 +320,10 @@ export class Derby {
   }
   /** Puts the places in the result. Whoever has no ship in here comes last. */
   places(r: MatchResult): MatchResult {
-    if (!this.on || !this.final || r.teams) return r;
+    if (!this.on || r.teams) return r;
     const place = new Map<string, number>();
     let n = 1;
-    for (const row of this.final) { for (const id of row) place.set(id, n); n += row.length; }
+    for (const row of this.final ?? this.standings()) { for (const id of row) place.set(id, n); n += row.length; }
     return { ...r, players: r.players.map((p) => ({ ...p, place: place.get(p.id) ?? n })).sort((a, b) => a.place - b.place) };
   }
 
