@@ -2,8 +2,8 @@ import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { lies } from "./ball.ts";
 import { CELL, cellAt, clear, middle, type Point } from "./course.ts";
-import { STAGE, type Fx, type GolfState } from "./schema.ts";
-import { OneBall } from "./oneball.ts";
+import { STAGE, type Fx, type GolfState, type Player } from "./schema.ts";
+import { OneBall, PART, pairOf, paired } from "./oneball.ts";
 import type { Content } from "./spec.ts";
 
 // Practice before a match: you lie in sight of the cup of the first hole, and putt it in. Then you start again from further away,
@@ -59,6 +59,7 @@ export class PracticeSim extends OneBall {
   private get calm(): boolean { return !this.done || this.since < LOOK; }
   /** Your partner on the ball does play. */
   protected override holds(id: string): boolean { return this.calm && this.state.players.get(id)?.team !== this.state.players.get(this.me)?.team; }
+  protected override waitForBoth(p: Player): boolean { return p.team === this.state.players.get(this.me)?.team; }
   override tick(dt: number): void {
     this.since += dt;
     // Nobody else moves until you know how it works.
@@ -85,7 +86,8 @@ export function lessonOf(live: GolfState, content: Content, me: string, show: (f
   // The holes that were drawn for the match, and not others.
   // Without presents: first the shot itself.
   for (const m of Object.values(own.modes)) { m.powerUps = false; m.popTime = 99; }
-  if (own.levels[live.level]) own.levels[live.level].holes = live.course;
+  // Both roles practise the opening hole, even on a shuffled course.
+  if (own.levels[live.level]) own.levels[live.level].holes = paired(own.modes[live.mode]) ? live.course.split(",")[0] : live.course;
   return new Lesson<PracticeSim, Fx>(me, {
     start: (emit, used) => {
       const sim = new PracticeSim({ content: own, rng: rngFrom(11 + round++), emit });
@@ -95,6 +97,11 @@ export function lessonOf(live: GolfState, content: Content, me: string, show: (f
       sim.addPlayer(me, you.name); sim.setProfile(me, { skin: you.skin, color: you.color });
       sim.setBots(3); sim.setBotLevel("easy");
       sim.begin(me);
+      if (sim.pairs) {
+        // Start on your half of the real pair. Keep the swap from the last shot when the lesson resets.
+        const part = used?.state.players.get(me)?.part || you.part || (pairOf(live, me)[0]?.[0] === me ? PART.aim : PART.power);
+        for (const [id, p] of pairOf(sim.state, me)) p.part = id === me ? part : 3 - part;
+      }
       return sim;
     },
     over: (sim) => sim.over,

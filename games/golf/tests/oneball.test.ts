@@ -128,6 +128,31 @@ describe("a whole match", () => {
   });
 });
 
+it.each(["ann", "bob"])("practice waits for %s to release their half, then swaps roles", (me) => {
+  const m = match(["ann", "bob"], { seed: 11101 }), before = JSON.stringify(m.s.toJSON()), part = m.get(me).part;
+  const lesson = lessonOf(m.s, content, me, () => {}), s = lesson.sim.state, p = s.players.get(me)!;
+  for (let i = 0; i < 60 * 40; i++) lesson.step(IDLE, DT);
+  expect(lesson.got).toBe(false); expect(lesson.tries).toBe(0); expect(p.shots).toBe(0);
+  expect(p.part).toBe(part); expect(pairOf(s, me).find(([id]) => id !== me)?.[1]).toMatchObject({ bot: true, part: 3 - part });
+
+  const { cup } = lesson.sim.hole, aim = Math.atan2(cup.y - p.y, cup.x - p.x), power = 0.25 + Math.hypot(cup.x - p.x, cup.y - p.y) / 45;
+  const pull = { ...IDLE, turn: turnOf(s, p), aim, power };
+  for (let i = 0; i < 60 * 12; i++) lesson.step({ ...pull, hit: true }, DT);
+  expect(p.shots).toBe(0);
+  lesson.step({ ...pull, done: true }, DT);
+  for (let i = 0; i < 60 * 6 && !lesson.got; i++) lesson.step(IDLE, DT);
+  expect(lesson.got).toBe(true); expect(p.shots).toBe(1);
+  for (let i = 0; i < 60 * 3 && !lesson.tries; i++) lesson.step(IDLE, DT);
+  expect(lesson.tries).toBe(1); expect(lesson.sim.state.players.get(me)!.part).toBe(3 - part);
+  expect(JSON.stringify(m.s.toJSON())).toBe(before);
+});
+
+it("practises the opening hole on a mixed course", () => {
+  const m = match(["ann", "bob"], { level: "everywhere", seed: 11116 });
+  const lesson = lessonOf(m.s, content, "ann", () => {});
+  expect(lesson.sim.state.course.split(",")[0]).toBe(m.s.course.split(",")[0]);
+});
+
 it("practises with a bot on your ball", () => {
   const m = match(["ann"], { bots: 3 }), lesson = lessonOf(m.s, content, "ann", () => {}), s = lesson.sim.state, p = s.players.get("ann")!; expect(pairOf(s, "ann")).toHaveLength(2);
   for (let i = 0; i < 60 * 60 && !lesson.got; i++) { const { cup } = lesson.sim.hole, q = s.players.get("ann")!, d = Math.hypot(cup.x - q.x, cup.y - q.y); lesson.step({ ...IDLE, done: true, turn: turnOf(s, q), aim: Math.atan2(cup.y - q.y, cup.x - q.x), power: 0.2 + d / 45 }, DT); }
