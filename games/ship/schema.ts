@@ -141,6 +141,7 @@ export const ShipState = schema({
   pilots: t.map(Pilot),
   loose: t.map(Loose),
   loaners: t.map(Ship), // ships for people who never built one, only for this match
+  tourGoal: t.uint8().default(0), // rooms needed this round, 0 when there is no one to visit
 }, "ShipState");
 export type ShipState = SchemaType<typeof ShipState>;
 

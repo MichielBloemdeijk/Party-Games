@@ -84,7 +84,9 @@ export class ShipHud {
     this.moment.update(this.view.moments, ship?.fun, this.view.camera, (v) => this.view.near.obj.localToWorld(v), show && !p.on && !p.seat && !this.view.orbit && !this.tools.paper && (this.desk.me === p.ship || state.ships.has(p.ship)));
     if (!show || !ship) return;
     const owner = state.players.get(p.ship), sits = !p.on && ship.pieces.get(String(p.seat))?.what === "captain", pilot = !!p.seat && !p.on && !sits, home = homeAt(state, p.on);
-    setText(this.name, home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);
+    const tour = this.desk.content().modes[state.mode]?.winBy === "kos";
+    const progress = state.tourGoal ? `${p.kos} / ${state.tourGoal} ${state.tourGoal === 1 ? "room" : "rooms"}` : "Grand Tour";
+    setText(this.name, tour ? progress : home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);
 const color = colorOf(p), looks = `${color}${p.skin}${touch}${hintsNow()}`;
     if (looks !== this.looks) { this.looks = looks; this.you.style.setProperty("--you", color); this.you.replaceChildren(face(color, skinOf(this.desk.content() as never, p)), el("b", {}, LABEL), ...(touch ? [] : [el("kbd", {}, hint("C"))])); }
     document.body.classList.toggle("flies", this.view.flies);
@@ -99,16 +101,18 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}${hintsNow()}`;
     this.grab.classList.toggle("alone", this.tip.hidden);
     if (what) this.words(this.grab, touch ? "" : hint("F"), what);
     if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : `Press ${hint("Space")}`} ${WRIGGLE} times to get out`, until: now + 100 };
-    setText($("say"), now < this.said.until ? this.said.text : !free ? sticker : "");
+    const guide = !tour ? "" : !state.tourGoal ? "Invite a friend or add a bot" : p.on ? "Go back aboard to find rooms" :
+      p.seat ? "Stand up to explore" : p.ship === me || !owner?.inGame ? "Choose Visit and pick another ship" : !p.kos ? "Walk through a doorway to score" : "";
+    setText($("say"), now < this.said.until ? this.said.text : !free ? guide || sticker : "");
     $("say").hidden = !$("say").textContent;
-    setText($("hint"), touch || padOn() || locked || free || p.seat || says ? "" : "Click to look around");
+    setText($("hint"), guide || touch || padOn() || locked || free || p.seat || says ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
     setText(this.way.lastElementChild as HTMLElement, padOn() ? hint("Left click") : "Tab");
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
     const table = at && !!aim && ship.pieces.get(String((aim.order as { id?: string }).id))?.what === "holo";
     // What you can always do here, whatever you look at.
-    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(at && !table ? [["map", "Star map"] as [string, string]] : []), ...(ship.at ? [["out", "Step out"] as [string, string]] : []), ...(sits ? [["helm", "Take the helm"] as [string, string], ["stand", "Stand up"] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(pilot || sits || (at && aim) ? [] : [...(p.ship !== me ? [["home", "My ship"] as [string, string]] : aim?.order.k === "planet" && aim.order.id === me ? [] : [["planet", "My planet"] as [string, string]]), ["ships", "Visit"] as [string, string]])];
+    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(at && !table ? [["map", "Star map"] as [string, string]] : []), ...(ship.at ? [["out", "Step out"] as [string, string]] : []), ...(sits ? [["helm", "Take the helm"] as [string, string], ["stand", "Stand up"] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(pilot || sits || (at && aim && !tour) ? [] : [...(p.ship !== me ? [["home", "My ship"] as [string, string]] : aim?.order.k === "planet" && aim.order.id === me ? [] : [["planet", "My planet"] as [string, string]]), ["ships", "Visit"] as [string, string]])];
     const d = p.on || p.seat ? null : this.view.near.deck, room = d && this.view.near.owner === p.ship ? roomAt(d, p.x - d.ox, p.y)?.[1] : undefined;
     if (room && ship.rooms.size && [...ship.rooms.values()].some((r) => r.x === room.x && r.y === room.y && r.owner === me)) list.unshift(["claim", "Take your room back"]);
     if (p.call) list.unshift(["answer", `Pick up: ${state.players.get(p.call)?.name ?? "somebody"} calls`]);

@@ -72,7 +72,7 @@ export class Panels {
     this.root.hidden = !open;
     if (visible && !this.tools.free) this.warm();
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "prizes" ? this.galleryKey() : mode === "mail" ? this.mailKey() : ["plan", padOn(), this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}${p.inGame}`).join(), key = mode === "ships" ? `ships${state.mode}${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "prizes" ? this.galleryKey() : mode === "mail" ? this.mailKey() : ["plan", padOn(), this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (mode === "plan") this.room3d();
     if (key === this.key || this.drag) return;
     const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", tip: "Close", onclick: () => this.tools.set("") }, "✕");
@@ -96,7 +96,8 @@ export class Panels {
       b.style.setProperty("--c", colorOfHome(h)); return b;
     };
     if (document.body.classList.contains("flies")) return this.sights();
-    const list = [...state.ships].filter(([id]) => id !== me && state.players.has(id)).sort(([a], [b]) => Number(state.players.get(a)!.bot) - Number(state.players.get(b)!.bot)), away = [...state.homes].filter(([id]) => id !== me && !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name)).slice(0, 8);
+    const tour = this.desk.content().modes[state.mode]?.winBy === "kos";
+    const list = [...state.ships].filter(([id]) => id !== me && (tour ? state.players.get(id)?.inGame : state.players.has(id))).sort(([a], [b]) => Number(state.players.get(a)!.bot) - Number(state.players.get(b)!.bot)), away = [...state.homes].filter(([id]) => id !== me && !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name)).slice(0, 8);
     // Where the owner is, in the fewest words.
     const where = (p: Player, id: string): string => p.on ? "On a planet" : p.ship === id ? "At home" : p.ship === me ? "On your ship" : `With ${state.players.get(p.ship)?.name ?? "a friend"}`;
     const cards = list.map(([id, s]) => {

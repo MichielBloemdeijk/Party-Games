@@ -182,6 +182,12 @@ The bridge and what stands in it do not count for the limits. Decorations do.
 
 Only the ship you are in has everything in it. Others are drawn as one mesh from the outside. All stickers of a room are one mesh too. Whatever is further away gets a shape with fewer triangles, made from the real one (`coarse` and `level` in `client/kit.ts`), and phones get simpler shapes everywhere. A look into the ship stays under about 450,000 triangles on a computer and 220,000 on a phone. While nobody builds, `NearShip.settle` in `client/ship.ts` melts all pieces together as well.
 
+## Grand Tour
+
+Choose **Visit**, pick another ship and walk through a doorway. Each new room you enter on foot scores once, even the room you arrived in if you walk back into it. Switching ships, getting thrown and walking around your own ship give no points. Pick another ship when you run out of rooms.
+
+The first player to reach the number next to the menu wins. The goal is at most 10 by default. It leaves one room per ship out of the count when setting the goal, so you can finish without scoring the room you arrived in. Two players with starter ships and no bots race to six. If a ship leaves or loses rooms, the goal can drop and everyone keeps their points. With nobody else to visit, invite a friend or add a bot.
+
 ## Without friends
 
-Bots walk around and visit each other. They also come along to a planet, use what stands there, and sing by the fire. **Grand Tour** is a mode with a winner: whoever is the first to see enough rooms of others.
+Bots walk around and visit each other. They also come along to a planet, use what stands there, and sing by the fire.
