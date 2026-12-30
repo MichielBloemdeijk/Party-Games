@@ -56,11 +56,13 @@ export class Crew {
       this.root.dataset.part = key; this.icon.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONS[aims ? PART.aim : PART.power]}</svg>`;
       this.root.classList.remove("in"); void this.root.offsetWidth; this.root.classList.add("in");
     }
-    this.root.classList.toggle("try", practising());
+    const practice = practising();
+    this.root.classList.toggle("try", practice); this.bar.hidden = practice;
     this.nap = Math.max(0, this.nap - dt);
     setText(this.role, aims ? "You aim" : "You set the power");
     const go = padOn() ? `Press ${hint("Space")} when it's right` : "Let go when it's right";
-    setText(this.about, this.nap ? `${name} fell asleep!` : this.done ? `Waiting for ${name}` : mate?.set ? `${name} is ready. ${padOn() ? `Press ${hint("Space")}` : "Let go"}!` : aims ? (this.mine ? go : "Pull back to turn the line") : this.mine ? go : "The further back, the harder");
+    if (practice && !this.mine) setText(this.about, aims ? "Aim the dots at the cup" : "Pull farther to hit harder");
+    else setText(this.about, this.nap ? `${name} fell asleep!` : this.done ? `Waiting for ${name}` : mate?.set ? `${name} is ready. ${padOn() ? `Press ${hint("Space")}` : "Let go"}!` : aims ? (this.mine ? go : "Pull back to turn the line") : this.mine ? go : "The further back, the harder");
     this.root.classList.toggle("done", this.done); this.root.classList.toggle("late", left > 0 && left < 3 && !this.done);
     this.bar.style.scale = `${left ? Math.min(1, left / content.modes[s.mode].turnTime) : 1} 1`;
     const now = left > 0 && left < 3 && !this.done ? Math.ceil(left) : 9; if (now < this.second) play("wall", 0.4); this.second = now;
