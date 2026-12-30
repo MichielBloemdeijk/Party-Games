@@ -210,6 +210,8 @@ The server makes its own certificate and keeps it in `saves/`. Nobody else vouch
 
 Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
 
+**The console** searches in all settings, also the ones of a single minigame, and understands typos and other words for the same thing: "walk faster" finds Move speed. Those words are in `core/client/find-settings.ts`. A slider only goes through values that are far enough apart to notice (`core/shared/steps.ts`), up to five times what is in the game. For something in between, put it in `library.ts`, or in the file in `saves/`.
+
 Two copies of the same game in the same folder save to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.
 
 ## One game asks for a round of another

@@ -1,6 +1,6 @@
 import { MINDS, type MindId } from "./minds.ts";
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { anyway, bool, color, fair, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, every, fair, fine, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** What the galaxy looks and sounds like. See client/skins/. */
 export const SKIN_IDS = ["space", "pirates", "sea", "garden", "toys"] as const;
@@ -42,7 +42,7 @@ export const SPEC = {
     tieTwice: num(1000, 1, 1000, "The same after two losses in a row or more. 1000 is as good as certain"),
     fleetRise: num(0, 0, 20, "Every strength you have makes the next fleet this much more expensive"),
     wither: bool(true, "Fleets without a connection to their Capital lose strength every round"),
-    stormShare: num(1, 0, 3, "How many of the storms of a galaxy there really are"),
+    stormShare: fine(1, 0, 3, "How many of the storms of a galaxy there really are"),
     gatesShared: bool(true, "Gates also lead to those of enemies, so whoever captures one can use the whole network"),
   },
   /** Everything in the mode Campaign that the other modes don't have. The numbers come from `npx tsx games/flare/training/campaign.ts`. */
@@ -111,7 +111,7 @@ export const SPEC = {
   },
   /** Seconds of the film between two rounds. */
   film: { reveal: num(0.9, 0.2, 5, "Everybody's plans"), fly: num(1.5, 0.3, 6), fight: num(5, 0.5, 10, "Your own battle, or one for a Capital. Others are shorter"), battles: num(8.2, 0, 40, "All battles of a round together"), card: num(1.1, 0, 4, "A sun that somebody lights or cools"), burst: num(4.3, 1, 12, "A sun that bursts"), end: num(0.9, 0, 5), story: num(6, 0, 20, "The whole match once more, before the results") },
-  view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1) },
+  view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), shake: fine(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1) },
   ships: {
     name: text("Fleet"),
     cost: num(10, 1, 200),
@@ -153,7 +153,7 @@ export const SPEC = {
   modes: {
     ...(({ respawn: _r, friendlyFire: _f, ...rest }) => rest)(MODE_FIELDS),
     koTarget: fair(halfOrMore, num(45, 5, 100, "Percent of all systems needed when winning by kos")),
-    timeLimit: fair((v) => v === 0 || v >= 300, num(0, 0, 7200, "0 = no limit. The largest empire wins")),
+    timeLimit: fair((v) => v === 0 || v >= 300, every(600, num(0, 0, 7200, "0 = no limit. The largest empire wins"))),
     winsNeeded: fair(halfOrMore, num(1, 1, 20, "Round wins to take the match")),
     countdown: fair(anyway, num(0, 0, 10)),
     resultsTime: fair(anyway, num(6, 0.5, 30)),

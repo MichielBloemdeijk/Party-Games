@@ -109,7 +109,7 @@ export class OneBall extends GolfSim {
 
   // ---------------------------------------------------------------- who belong together
 
-  override get teams(): number { return this.pairs ? Math.min(MAX_PLAYERS / 2, Math.max(LEAST, this.playing || this.chosen || Math.ceil((this.people + this.asked) / 2), Math.ceil(this.people / 2))) : super.teams; }
+  override get teams(): number { return this.pairs ? Math.min(MAX_PLAYERS / 2, Math.max(LEAST, this.playing || this.chosen || Math.ceil((this.people + (this.asked ?? 0)) / 2), Math.ceil(this.people / 2))) : super.teams; }
   /** How many pairs the host asked for, or 0. */
   private get chosen(): number { const { split } = this.state; return split >= LEAST && allows(this.mode, split) ? split : 0; }
   override setSplit(split: number, mode?: string): void {
@@ -194,7 +194,8 @@ export class OneBall extends GolfSim {
       this.playing = 0;
       if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true;
       if (this.people) this.fill();
-      this.naps.clear();
+      // The first match starts before this class has its own things.
+      this.naps?.clear();
     }
     super.startMatch(again);
     if (this.pairs) this.playing = this.teams;
