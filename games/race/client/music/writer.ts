@@ -1,13 +1,13 @@
 import type { Mood } from "../music.ts";
 
 // Writes out the music of a cup. A cup has one tune, and every track of that cup has a band of its own to play it: other instruments, another bass and other
-// drums. All of that is data, see day.ts. The tracks of a cup without a tune still share the old one, in music.ts.
+// drums. All of that is data, see day.ts.
 
 export type Drum = "kick" | "snare" | "hat" | "clap" | "shaker" | "brush" | "rim" | "tom" | "splash" | "sleigh" | "conga" | "bongo" | "bubble";
 export type Voice = "lead" | "answer" | "pad" | "pluck" | "bass" | Drum;
-export interface Note { at: number; pitch: number; long: number; voice: Voice; loud: number; /** Its own instrument, instead of the one that belongs to the voice. */ by?: Sound; /** Cents away from the pitch where it begins, before it slides there. */ bend?: number }
+export interface Note { at: number; pitch: number; long: number; voice: Voice; loud: number; /** The instrument. A drum has none. */ by?: Sound; /** Cents away from the pitch where it begins, before it slides there. */ bend?: number }
 export interface Piece { notes: Note[]; length: number; /** Where it begins again. */ from: number }
-export const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11] };
+const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11] };
 
 /** One instrument: how loud every overtone is, how loud all of it is, how it starts, and whether it holds. */
 export interface Sound {
@@ -33,7 +33,7 @@ interface Sing { in: string; by: Sound; /** Of the tune, or a line of its own. *
  */
 interface Layer { in: string; by: Sound | Drum; as?: "strum" | "pick" | "bass" | "hold"; play?: string; /** Only for the last bar of a part. */ last?: string; /** The lowest note that it may play. */ low?: number; loud?: number; /** Only when it gets fast: in the last lap and the sprint. */ late?: true }
 export interface Band {
-  key: number; scale: keyof typeof SCALES; swing: number; /** 1 is as fast as the old tune. */ tempo: number;
+  key: number; scale: keyof typeof SCALES; swing: number; /** 1 is the speed of the mood itself, see BPM. */ tempo: number;
   /** Makes all tracks equally loud: away from the race, and in it. */ level: [calm: number, race: number];
   /** Other chords under the tune. */ roots?: { a?: number[]; b?: number[] }; /** The break is of the track alone. */ solo: { tune: string; roots: number[] };
   sings: Sing[]; layers: Layer[];
@@ -47,7 +47,7 @@ export const line = (s: string): [at: number, step: number, long: number][] => {
   const out: [number, number, number][] = []; [...s.replaceAll(" ", "")].forEach((c, i) => { if (c === "-") return; if (c === ".") { const last = out.at(-1); if (last && last[0] + last[2] === i) last[2]++; } else out.push([i, parseInt(c, 16), 1]); }); return out;
 };
 /** When an eighth sounds, in seconds. With swing the second half of a beat comes late. */
-export const clock = (half: number, swing: number) => (e: number): number => { const pair = Math.floor(e / 2), r = e - pair * 2; return (pair * 2 + (r < 1 ? r * 2 * swing : 2 * swing + (r - 1) * 2 * (1 - swing))) * half; };
+const clock = (half: number, swing: number) => (e: number): number => { const pair = Math.floor(e / 2), r = e - pair * 2; return (pair * 2 + (r < 1 ? r * 2 * swing : 2 * swing + (r - 1) * 2 * (1 - swing))) * half; };
 
 export function arrange(tune: Tune, band: Band, mood: Mood, bpm: number): Piece {
   const fast = mood === "last" || mood === "sprint", race = fast || mood === "race", key = band.key + (fast ? 2 : 0), scale = SCALES[band.scale], time = clock(30 / (bpm * band.tempo), band.swing), bar = tune.bar ?? 8, level = band.level[race ? 1 : 0] * (mood === "end" ? 0.88 : 1), notes: Note[] = [];
