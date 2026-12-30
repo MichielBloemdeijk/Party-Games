@@ -421,7 +421,7 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
     expect(await page.locator("#boards").isVisible()).toBe(false);
     await press("Leaderboards and achievements"); await press(/^Achievements$/);
     // Every game that has some gets its own part.
-    await expect.poll(() => page.locator("#list h2").count()).toBe(allGames.filter((id) => existsSync(`games/${id}/achievements.ts`)).length + 1);
+    await page.locator("#list h2").first().waitFor(); expect(await page.locator("#list h2").count()).toBe(allGames.filter((id) => existsSync(`games/${id}/achievements.ts`)).length + 1);
     expect(await inside("#list, #list .close")).toEqual([]);
     await page.screenshot({ path: `test-results/main-menu-achievements-${width}.png` });
     await page.keyboard.press("Escape");

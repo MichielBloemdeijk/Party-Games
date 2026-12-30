@@ -186,7 +186,7 @@ describe.concurrent.each(all)("%s", (id) => {
       const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
       await calm(page, expect);
       // The quick war has no leaders and nothing to build.
-      await page.locator("#menu .now select").selectOption("evening");
+      await page.locator("#menu button.ticket").tap(); await page.locator('#menu .pic[data-id="evening"]').tap();
       await expect.poll(() => page.evaluate(() => (window as any).war.state.mode)).toBe("evening");
       await page.getByRole("button", { name: "Start match" }).tap();
       // The first turn explains the goal and gives a direct route to the technology tree.

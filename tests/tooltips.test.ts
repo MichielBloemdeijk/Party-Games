@@ -44,8 +44,10 @@ there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ on
   expect(await host.getAttribute("aria-describedby")).toBeNull();
   await page.setViewportSize({ width: 840, height: 500 });
   await hint.waitFor({ state: "hidden" });
-  await host.click(); await page.getByRole("button", { name: "Game rules" }).click();
+  await host.click(); await page.getByRole("button", { name: "Game rules" }).click(); await page.waitForTimeout(500);
   const settings = page.getByRole("button", { name: "Advanced menu", exact: true });
+  // Scrolling closes a hint, so first bring it in sight.
+  await settings.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
   await settings.hover();
   await hint.waitFor();
   expect(await hint.innerText()).toContain("Fine-tune the rules");

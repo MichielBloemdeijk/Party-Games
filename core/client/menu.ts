@@ -67,6 +67,8 @@ export interface MenuOptions {
   classes?: string;
   /** Headings for choices that mean something else in this game. */
   pickerLabels?: Partial<Record<Step, string>>;
+  /** The levels of this game say who plays together, and not where. They stand under Teams on the card of the players, by these names. */
+  sides?: Record<string, string>;
   /** What a mode is in two or three words each, such as how long it takes. It is on the card of the mode, and on the ticket in the lobby. */
   facts?(mode: never): string[];
   /** Draws a mode, when a picture of the game would be the same for all of them. */
@@ -451,7 +453,7 @@ export class Menu {
     // ---- what you play: a card for everybody, and a wall of cards for whoever chooses
     // The host's bot target stays the same when people take seats. Show who is actually here.
     const crew = players.filter((p) => p.bot), count = crew.length, full = players.length >= MAX_PLAYERS;
-    const labels = this.opts.pickerLabels, places = choices.places(state.mode), pickable = !this.opts.back && (choices.families.length > 1 || travel);
+    const labels = this.opts.pickerLabels, sides = this.opts.sides, placesOf = (m: string) => (sides ? [] : choices.places(m)), places = placesOf(state.mode), pickable = !this.opts.back && (choices.families.length > 1 || travel);
     const plan = this.opts.back ? [] : readPlan(state.plan ?? ""), turn = Math.min(state.planIndex ?? 0, Math.max(0, plan.length - 1)), arranging = canEdit && lobby && !!state.plan && !this.opts.back;
     if (this.peek.turn >= plan.length || canEdit || this.peek.of !== `${state.plan}${turn}`) this.peek.turn = -1;
     const seen = this.peek.turn < 0 ? at : seenAs(plan[this.peek.turn], at), shown = this.peek.turn < 0 ? turn : this.peek.turn, won = plan[shown]?.won;
@@ -465,7 +467,7 @@ export class Menu {
       } : {}) })]);
     this.part("matches", [pause, arranging, plan, shown, this.page === "match"], () => (this.page === "match" && plan.length ? tabs() : []));
     this.part("now", [pause, canEdit, travel, seen, content.modes, content.levels, plan, shown, arranging, this.opts.called?.(), this.opts.mapNeeds?.(content as never)], () => {
-      const family = choices.of(seen.mode), mode = content.modes[seen.mode], level = content.levels[seen.level], places = choices.places(seen.mode), state = seen;
+      const family = choices.of(seen.mode), mode = content.modes[seen.mode], level = content.levels[seen.level], places = placesOf(seen.mode), state = seen;
       const facts = mode ? this.opts.facts?.(mode as never) ?? [] : [], free = state.random === "on" && !pause, still = free ? undefined : stillOf(this.opts.game, "places", state.level), round = stillOf(this.opts.game, "rounds", state.mode) ?? stillOf(this.opts.game, "rounds", family.id);
       const long = mode && !facts.length && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode)), about = mode ? mode.about || GAMES[this.opts.game].rounds?.[state.mode]?.about || describeMode(mode, points) : "";
       // The place itself, or a picture of the round when all places look the same or the game still has to choose one.
@@ -482,9 +484,9 @@ export class Menu {
     const levels = Object.keys(content.bots ?? {}), text = `${people.length} ${people.length === 1 ? "player" : "players"}${count ? `, ${count} ${count === 1 ? "bot" : "bots"}` : ""}`;
     const botLevel = (may: boolean) => (state.botLevel && levels.length > 1 ? [choice("Bots", levels.map((id) => [id, botName(content, id)]), state.botLevel, may, (id) => act.match({ botLevel: id }))] : []);
     const splits = choices.splits(family), teamed = choices.families.some((f) => choices.splits(f).some((n) => n > SPLIT.solo) || f.ids.some((m) => choices.ownSides(m)));
-    const teamsOf = (may: boolean) => (!teamed ? [] : choices.ownSides(state.mode) ? [choice("Teams", [["", "By the game"]], "", false, () => {})]
+    const teamsOf = (may: boolean) => (sides ? [choice("Teams", Object.keys(content.levels).map((id): [string, string] => [id, sides[id] ?? content.levels[id].name]), state.level, may, (id) => act.match({ level: id }), true)] : !teamed ? [] : choices.ownSides(state.mode) ? [choice("Teams", [["", "By the game"]], "", false, () => {})]
       : [choice("Teams", splits.map((n): [string, string] => [String(n), n === SPLIT.solo ? "None" : splits.length > 1 ? String(n) : `${n} teams`]), String((!state.split && teamCount) || choices.split(state.mode, state.split)), may, (n) => { wishFor(Number(n)); act.match(choices.teams(Number(n), this.at)); }, true)]);
-    this.part("side", [pause, lobby, canEdit, family, state.mode, state.split, teamCount, teamed, text, state.botLevel, content.bots, old], () => (pause ? [] : [el("p", { className: "count" }, text), ...(lobby ? teamsOf(canEdit) : []), ...botLevel(canEdit), ...(beside && lobby ? [beside] : []),
+    this.part("side", [pause, lobby, canEdit, family, state.mode, sides && state.level, state.split, teamCount, teamed, text, state.botLevel, content.bots, old], () => (pause ? [] : [el("p", { className: "count" }, text), ...(lobby ? teamsOf(canEdit) : []), ...botLevel(canEdit), ...(beside && lobby ? [beside] : []),
       ...(old ? [el("button", { className: "candy small resume", tip: `Somebody stopped it in ${old}.`, onclick: press(this.opts.resume!.act) }, `Go on with the last ${this.opts.resume!.name}`, el("small", {}, `It stopped in ${old}`))] : [])]));
     // ---- everybody who is here. The host's bot target stays the same when people take seats, so this shows who is actually there.
     const alone = canEdit && !document.body.classList.contains("round"), room = !full && count < 8, does = { join: (team: number) => act.profile({ team }), away: (out: string) => act.match({ botCount: count - 1, out }), more: () => act.match({ botCount: count + 1 }) };

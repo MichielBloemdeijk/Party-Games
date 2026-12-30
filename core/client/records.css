@@ -64,3 +64,5 @@
 .pane .kinds-of { display: flex; gap: 8px; flex: 1 0 100%; } .pane .kinds-of .candy { min-height: 42px; }
 @media (max-width: 720px) { .pane .kinds-of { gap: 4px; } :is(#boards, #list, #lessons, #night) .kinds-of .candy.small { flex: 1 1 auto; min-width: 0; padding-inline: 2px; font-size: min(3.4vw, 16px); } }
 @media (max-height: 520px) { :is(#boards, #list, #lessons, #night) .kinds-of .candy.small { min-height: 34px; font-size: 13px; } }
+/* What is inside the scores is smaller than the tabs above it. */
+#boards .tabs button.candy { min-height: 36px; font-size: 14px; }
