@@ -117,7 +117,7 @@ body.steers #hud::after { content: ""; position: absolute; left: 50%; top: 50%; 
 #fell .cards .on { translate: 0 calc(-12 * var(--u)); } #fell .cards .on::before { background: linear-gradient(#ffe08a, #ffb52e); box-shadow: inset 0 calc(-6 * var(--u)) 0 #d98a1a, inset 0 calc(3 * var(--u)) 0 #fff3; }
 #fell .cards i { position: absolute; inset: calc(-12 * var(--u)) 2% 24%; background: center / contain no-repeat; filter: drop-shadow(0 3px 0 #0b103066); } #fell .cards b { position: absolute; left: 0; right: 0; bottom: calc(11 * var(--u)); text-align: center; font-size: calc(17 * var(--u)); line-height: 1; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; } #fell .cards kbd { position: absolute; left: calc(-4 * var(--u)); top: calc(-7 * var(--u)); font-size: calc(14 * var(--u)); color: var(--ink); }
 #fell p { position: relative; isolation: isolate; margin: 0; min-width: calc(230 * var(--u)); padding: calc(6 * var(--u)) calc(22 * var(--u)) calc(8 * var(--u)); text-align: center; font-size: calc(22 * var(--u)); } #fell p b { -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; font-weight: 900; } #fell p::before, #fell p i { content: ""; position: absolute; inset: 0; z-index: -2; background: #1c2760; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); transform: skewX(-9deg); } #fell p i { z-index: -1; background: #54d6ff; width: var(--w); border-right: 0; transition: width .1s linear; }
-body.touch #fell :is(.cards, .skip) kbd, #fell .cards kbd:empty, body.pad #menu .by-key { display: none; }
+body.touch #fell :is(.cards, .skip) kbd, #fell .cards kbd:empty { display: none; }
 /* Looks like the Skip of Flare. */
 #fell .skip { pointer-events: auto; display: flex; align-items: center; gap: calc(9 * var(--u)); min-height: max(44px, calc(50 * var(--u))); padding: 0 calc(20 * var(--u)); font: 900 calc(22 * var(--u))/1 var(--title); color: var(--ink); background: #fff; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-7deg); box-shadow: inset 0 calc(-5 * var(--u)) 0 #c9cfee; animation: gh-up .3s var(--slam); } #fell .skip kbd { font-size: calc(14 * var(--u)); }
 #rush { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u)); font: 900 calc(54 * var(--u))/1 var(--title); text-transform: uppercase; color: #fff; background: #1c2760; } #rush b { -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; }
@@ -125,16 +125,8 @@ body.rushing :is(#plates, #touch, #goggles, #uav), body.rushing #gh :is(.gh-cloc
 
 /* ---- the menu: you and your marker in the arena, not a row of dolls */
 body.in-lobby.sharp #game { filter: none; }
-body.in-lobby.sharp #menu.lobby { background: linear-gradient(180deg, #0b1030c0, #0b103000 16% 74%, #0b1030d8), linear-gradient(90deg, #0b103090, #0b103000 34% 66%, #0b103090); }
-body.sharp #menu.lobby .line-up { display: none; } body.sharp #menu.lobby .who .spot { display: none; } body.sharp #menu.lobby .players { margin: auto 0 0; }
-body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; grid-template-columns: auto auto auto; align-items: center; column-gap: 7px; padding: 4px 13px 5px 10px; background: #0b1030b0; border-radius: 6px; transform: skewX(-9deg); } body.sharp #menu.lobby .who > * { grid-column: auto; min-height: 0; } body.sharp #menu.lobby .list { gap: 6px; } body.sharp #menu.lobby .who i { width: 12px; height: 12px; }
-#menu .classes .line { position: relative; min-height: 62px; padding-right: 128px; } #menu .classes .line::after { content: ""; position: absolute; right: 4px; top: -6px; bottom: -6px; width: 122px; background: center / contain no-repeat; filter: drop-shadow(0 3px 0 #0b103088); transition: transform .25s cubic-bezier(.2, 1.7, .4, 1); } #menu .classes .line.on::after { transform: scale(1.14) rotate(-4deg); }
-#menu .classes .line:nth-of-type(1)::after { background-image: var(--gun-1); } #menu .classes .line:nth-of-type(2)::after { background-image: var(--gun-2); } #menu .classes .line:nth-of-type(3)::after { background-image: var(--gun-3); } #menu .classes .line:nth-of-type(4)::after { background-image: var(--gun-4); } #menu .classes .line:nth-of-type(5)::after { background-image: var(--gun-5); }
-#menu .you input[type=range] { width: 100%; accent-color: var(--accent); }
-#menu .you section > button, #menu .you > button { width: 100%; margin-top: 8px; }
-#menu .levels svg { border-radius: 4px; }
 
-@media (max-height: 520px) { #menu .classes .line { min-height: 0; padding-right: 88px; } #menu .classes .line::after { width: 84px; } body.sharp #menu.lobby .who { padding: 1px 8px 2px; } body.sharp #menu.lobby .who b { font-size: 13px; } }
+@media (max-height: 520px) { }
 /* ---- thumbs, above the scope and goggles but below the menu */
 #touch { pointer-events: auto; }
 .act.a { width: 92px; height: 92px; right: calc(var(--right) + 14px); bottom: calc(var(--bottom) + 22px); }
@@ -155,6 +147,7 @@ body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; gr
 .act.a, .act.a.wait { opacity: 1; background: radial-gradient(circle closest-side, #283265 80%, var(--ink) 82% 86%, #0000 87%), conic-gradient(#ffce51 var(--ready, 100%), #6677a5 0); color: white; }
 .act.a.low, .act.reload.needed { color: #ff8875; }
 .act.reload.needed { background: #ff8875; color: var(--ink); }
+.act.dash.needed { background: #ffc94d; }
 .act.a > .gh-sign { font-size: 32px; }
 .act.a:has(> .gh-sign) > span { font-size: 21px; }
 .act.zoom, .act.reload, .act.duck { opacity: .9; }
@@ -254,7 +247,6 @@ body.finale :is(#me, #craft, #jar, #cross, #plates, #touch, #fell, #uav, #hint, 
 .howto .tube { animation: h-tube 2.2s infinite; } @keyframes h-tube { 0% { transform: translate(168px, 60px); } 22%, 66% { transform: translate(118px, 30px) rotate(-128deg); } 90%, 100% { transform: translate(168px, 60px); } } .howto .level { animation: h-level 2.2s infinite; } @keyframes h-level { 0%, 28% { transform: translateY(14px) scaleY(.5); } 66%, 100% { transform: translateY(-14px) scaleY(1.45); } } .howto .pour { opacity: 0; animation: h-pour 2.2s infinite; } @keyframes h-pour { 0%, 26% { transform: none; opacity: 0; } 28% { opacity: 1; } 42% { transform: translate(-6px, 34px); opacity: 1; } 43%, 100% { transform: translate(-6px, 34px); opacity: 0; } }
 @media (max-width: 560px) { .howto figcaption { font-size: 12px; } .howto b { font-size: 15px; } .howto { gap: 7px; } }
 @media (max-height: 520px) { .howto svg { height: 92px; background: #86cdf2; } .howto figcaption { margin-top: 3px; font-size: 13px; } }
-#menu .settings summary { cursor: pointer; padding: 9px 12px; margin-top: 8px; background: #ffffff14; border-radius: 5px; font-weight: 700; } #menu .settings button { width: 100%; margin-top: 8px; }
 /* Who earned an achievement: under who won, next to the blocks. */
 body.blocks #earned { left: max(12px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 118 * var(--u, 1px)); }
 /* ---- the end on a phone */

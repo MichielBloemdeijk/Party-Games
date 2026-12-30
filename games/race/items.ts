@@ -1,14 +1,15 @@
 import { hitCar, lapAt, speedOf } from "./drive.ts";
-import { Thing, type Player } from "./schema.ts";
+import { Thing, type Player, type RaceState } from "./schema.ts";
 import type { RaceSim } from "./sim.ts";
+import { TOY_WARNING } from "./spec.ts";
 import { ahead, along, heightAt, lapOf, nearest, spot } from "./track.ts";
 
 // What is in the boxes. Whoever is behind gets the strong ones more often. Every hit costs about a second.
 
 export const ITEMS = {
   juice: { name: "Juice Can", short: "Juice", about: "Fills your battery", help: "a big gulp for your battery, and a push.", first: 4, last: 6 },
-  cone: { name: "Traffic Cone", short: "Cone", about: "Drops behind you", help: "lies on the road behind you. It also stops a Toy Car.", first: 2, last: 0.3 },
-  toy: { name: "Toy Car", short: "Toy Car", about: "Chases who is in front", help: "chases whoever is in front of you. Boost and it can hardly keep up.", first: 1.2, last: 3.5 },
+  cone: { name: "Traffic Cone", short: "Cone", about: "Drop to block a Toy Car", help: "trips up drivers behind you. Drop it when a Toy Car warning appears to block the attack.", first: 2, last: 0.3 },
+  toy: { name: "Toy Car", short: "Toy Car", about: "Chases who is in front", help: "chases the driver ahead. A cone can stop it and a boost can buy you time.", first: 1.2, last: 3.5 },
   bag: { name: "Airbag", short: "Airbag", about: "Takes the next hit", help: "takes the next hit for you, for a few seconds.", first: 2, last: 1 },
   safety: { name: "Safety Car", short: "Safety", about: "Slows the leader", help: "the leader has to wait behind it, and fills the battery meanwhile.", first: 0, last: 2.2 },
   tow: { name: "Tow Drone", short: "Drone", about: "Pulls you to the next car", help: "lifts you up and flies you to the next car, and the last one right into the pack. Only for whoever is alone or far behind.", first: 0, last: 7 },
@@ -24,6 +25,13 @@ const GOLD_FROM = 48, GOLD_STEP = 11, GOLD_LIFE = 9, GOLD_NEAR = 3.2;
 
 interface Toy { s: number; far: number; lat: number; life: number; age: number; path: number }
 
+/** Use the same warning for the driver and for the way their cones land. */
+export function toyDistance(s: RaceState, id: string, p: Pick<Player, "x" | "y">): number {
+  let distance = Infinity;
+  for (const t of s.things.values()) if (t.kind === "toy" && t.target === id) distance = Math.min(distance, Math.hypot(t.x - p.x, t.y - p.y));
+  return distance;
+}
+
 export class Items {
   private away: number[] = []; private cellAway: number[] = [];
   private lives = new Map<string, number>(); private toys = new Map<string, Toy>();
@@ -34,7 +42,7 @@ export class Items {
   constructor(sim: RaceSim) { this.sim = sim; }
   private get rules() { return this.sim.content.items.main; }
   get on(): boolean { return this.rules.on && this.sim.mode.items; }
-  /** Every item twice, and boxes that come back sooner. */
+  /** Stronger items and boxes that come back sooner. */
   private get twice(): boolean { return this.sim.mode.double; }
 
   reset(): void {
@@ -153,11 +161,14 @@ export class Items {
       p.tow = R.towTime * (times > 1 ? 1.4 : 1) * (up > 1 ? 1.5 : 1); this.goal.set(id, list[at - up] ?? "");
     }
     else if (item === "bag") p.bag = R.bagTime * times;
-    else if (item === "cone") for (let n = 0; n < times; n++) {
-      // Two of them stand next to each other, with room for one car.
-      const k = `c${this.next++}`, q = t.paths[p.path], s0 = p.s - 4.5 - n * 3, half = along(q, q.half, s0) - 1, lat = Math.max(-half, Math.min(half, p.lat + (times > 1 ? (n ? 2.6 : -2.6) : 0))), w = spot(q, s0), o = new Thing();
-      Object.assign(o, { kind: "cone", x: w.x - Math.sin(w.a) * lat, y: w.y + Math.cos(w.a) * lat, z: heightAt(q, s0, lat), a: p.aim, owner: id });
-      s.things.set(k, o); this.lives.set(k, R.coneLife);
+    else if (item === "cone") {
+      // Leave a gap for drivers to squeeze through. During a warning, line up both cones where the toys chase you.
+      const wide = this.twice && toyDistance(s, id, p) >= TOY_WARNING;
+      for (let n = 0; n < times; n++) {
+        const k = `c${this.next++}`, q = t.paths[p.path], s0 = p.s - 4.5 - n * 3, half = along(q, q.half, s0) - 1, lat = Math.max(-half, Math.min(half, p.lat + (wide ? (n ? 2.6 : -2.6) : 0))), w = spot(q, s0), o = new Thing();
+        Object.assign(o, { kind: "cone", x: w.x - Math.sin(w.a) * lat, y: w.y + Math.cos(w.a) * lat, z: heightAt(q, s0, lat), a: p.aim, owner: id });
+        s.things.set(k, o); this.lives.set(k, R.coneLife);
+      }
     } else if (item === "toy") {
       const at = sim.ranks.list.indexOf(id), front = sim.ranks.list.slice(0, Math.max(0, at)).reverse().filter((q) => !(s.players.get(q)?.time ?? 1));
       for (let n = 0; n < times; n++) {

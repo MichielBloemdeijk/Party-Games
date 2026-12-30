@@ -70,7 +70,7 @@ describe.concurrent("a match that others can join", () => {
     } finally { await device.close(); await Promise.all(players.map(room => room.leave())); }
   }, 100_000);
 
-  inOrder("Party explains both choices and brings a friend straight to the host's tournament", async ({ expect }) => {
+  inOrder("Party goes straight to its lobby, and a friend comes to the host's tournament", async ({ expect }) => {
     const host = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
     const guest = await browser!.newContext();
     try {
@@ -81,12 +81,7 @@ describe.concurrent("a match that others can join", () => {
       const party = page.locator('.tile[data-place="party"]'), war = page.locator('.tile[data-place="war"]');
       expect(await war.evaluate((el) => el.clientHeight)).toBeGreaterThan(await party.evaluate((el) => el.clientHeight));
       await party.tap();
-      const choice = page.getByRole("dialog", { name: "How do we play?" });
-      await choice.getByRole("button", { name: /^Vote each round/ }).waitFor();
-      await page.screenshot({ path: "test-results/party-choices.png" });
-      await page.goBack(); await choice.waitFor({ state: "hidden" });
-      await party.tap();
-      await choice.getByRole("button", { name: /^Tournament/ }).tap();
+      await page.locator("#menu .other").getByRole("button", { name: "Tournament" }).tap({ timeout: 60_000 });
       await page.getByRole("button", { name: "Start tournament" }).waitFor();
       expect(page.url()).toBe(url + "/party?as=planner");
       await friend.goto(url + "/?as=friend"); await start(friend);
@@ -228,13 +223,15 @@ describe.concurrent("a match that others can join", () => {
 // These all use the room of the first game.
 describe.concurrent("the first game", () => {
   inOrder("the host changes the bots, and finds every setting on top of everything else", async ({ expect }) => {
-    const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, url + `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
+    const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, url + `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .crew .who.bot").count();
     try {
       await page.setViewportSize({ width: 900, height: 540 });
-      await page.getByRole("button", { name: "For the host" }).click();
+      await page.getByRole("button", { name: "Extra options" }).click();
       await page.setViewportSize({ width: 1280, height: 720 });
-      const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
-      await page.getByRole("button", { name: "More settings" }).click();
+      const before = await bots(); await page.locator("#menu .crew .more").click(); await expect.poll(bots).toBe(before + 1);
+      // And away with one of them.
+      await page.locator("#menu .crew .who.bot").first().click(); await expect.poll(bots).toBe(before);
+      await page.getByRole("button", { name: "Advanced menu" }).click();
       /** What is really there in the middle and in the corners of the console. */
       await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); }), { timeout: 10_000 }).toBe(true);
       await page.screenshot({ path: "test-results/console.png" });
@@ -243,9 +240,9 @@ describe.concurrent("the first game", () => {
   }, 60_000);
 
   inOrder("the flight to another page goes on where it was", async () => {
-    const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), page = await device.newPage(), id = allGames.find((g) => g !== "war" && g !== "party")!;
-    await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await page.getByRole("button", { name: "One game" }).click();
-    await page.locator(`.cards a[href="${pageOf(id)}"]`).click({ timeout: 30_000 }); await page.getByRole("link", { name: "Play", exact: true }).click();
+    const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), page = await device.newPage(), id = "party";
+    await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await dockReady(page);
+    await page.locator(`.tile[data-place="${id}"]`).click();
     await page.locator("#curtain.open").waitFor({ state: "attached" });
     const name = () => page.evaluate(() => ({ name: document.querySelector("#curtain b")?.textContent, tip: document.querySelector("#curtain p")?.textContent })), one = await name();
     await page.waitForURL(`**${pageOf(id)}`, { waitUntil: "commit" }); await page.waitForFunction(() => !!document.querySelector("#curtain b")); expect(await name()).toEqual(one);
@@ -256,7 +253,7 @@ describe.concurrent("the first game", () => {
 
   inOrder("you stay the same player after closing the tab, in a second tab, and on another device", async ({ expect }) => {
     const [game] = allGames, device = await browser!.newContext(), { page: first } = await visit(device, url + `/${game}`);
-    await first.getByRole("button", { name: "Change character" }).click();
+    await first.getByRole("button", { name: "You", exact: true }).click(); await first.getByRole("button", { name: "Change character" }).click();
     await first.getByLabel("Your name").fill("Nomad");
     // Without a graphics card the dressing room can stop the page for a few seconds when it opens.
     await expect.poll(() => myName(first), { timeout: 10_000 }).toBe("Nomad");
@@ -267,7 +264,7 @@ describe.concurrent("the first game", () => {
 
     const other = await browser!.newContext(), { page: phone } = await visit(other, url + `/${game}`);
     // The other page hears of it a moment later.
-    await expect.poll(() => second.locator("#menu .who:not(.bot)").count(), { timeout: 10_000 }).toBe(2);
+    await expect.poll(() => second.locator("#menu .who:not(.bot, .more)").count(), { timeout: 10_000 }).toBe(2);
     // Another device has its own player, until somebody logs in there.
     await second.goto(url); await phone.goto(url);
     await start(second); await start(phone);
@@ -288,7 +285,7 @@ describe.concurrent("the first game", () => {
     await second.locator(".notice", { hasText: "somewhere else" }).waitFor({ timeout: 30_000 });
     await phone.locator("#menu .big").waitFor({ timeout: 60_000 });
     await expect.poll(() => myName(phone)).toBe("nomad");
-    expect(await phone.locator("#menu .who:not(.bot)").count()).toBe(1);
+    expect(await phone.locator("#menu .who:not(.bot, .more)").count()).toBe(1);
     await device.close(); await other.close();
   }, 180_000);
 
@@ -367,29 +364,20 @@ there("the main menu shows every game", async ({ expect }) => {
   await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
   await dockReady(page);
   await page.screenshot({ path: "test-results/main-menu.png" });
-  await page.getByRole("button", { name: "One game" }).click();
-  // The big games are one group, and every minigame has its own picture in the other. The war and your ship have a button of their own, and the party is for whoever can't choose.
+  // Games goes straight to a lobby, where everything there is stands in one list: the evenings, the big games and every minigame.
   const info = (id: string) => JSON.parse(readFileSync(`games/${id}/game.json`, "utf8")) as { collection?: boolean; rounds?: Record<string, { name: string }> };
-  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id)), sets = single.filter((id) => !tables[id] && info(id).collection);
-  const small = sets.flatMap((id) => Object.entries(info(id).rounds!).map(([mode, r]) => ({ name: r.name, href: `${pageOf(id)}?play=${mode}` })));
-  const shown = async (hrefs: string[]) => {
-    await expect.poll(async () => (await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort(), { timeout: 30_000 }).toEqual([...hrefs].sort());
-    await expect.poll(() => page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
-  };
-  await page.locator("#title .free").waitFor({ timeout: 30_000 });
-  await shown([...single.filter((id) => !sets.includes(id)), "party"].map(pageOf));
-  await page.screenshot({ path: "test-results/big-games.png" });
-  // With only the arrow keys: up to the names of the groups, and to the other one.
-  for (const key of ["ArrowUp", "ArrowRight"]) await page.keyboard.press(key);
-  await page.locator(".set.on", { hasText: "Minigames" }).waitFor();
-  await shown(small.map((s) => s.href));
-  await page.screenshot({ path: "test-results/minigames-list.png" });
-  // One click chooses, and Play goes there. That the lobby then has that one on the card is in pages.test.ts.
-  const last = small.at(-1)!;
-  await page.locator(`.cards a[href="${last.href}"]`).click();
-  await page.locator(".chosen h2", { hasText: last.name }).waitFor();
-  await page.getByRole("link", { name: "Play", exact: true }).click();
-  await page.waitForURL(`**${last.href}`, { waitUntil: "commit" });
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "ship"), sets = single.filter((id) => !tables[id] && info(id).collection);
+  const small = sets.flatMap((id) => Object.keys(info(id).rounds!).map((mode) => `${id}/${mode}`));
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.locator("#menu .picker .pic").first().waitFor({ timeout: 60_000 });
+  await expect.poll(async () => (await page.locator(".picker .pic[data-id]:not([data-id=''])").evaluateAll((all) => all.map((a) => (a as HTMLElement).dataset.id))).sort(), { timeout: 30_000 }).toEqual([...single.filter((id) => !sets.includes(id)), ...small].sort());
+  await expect.poll(() => page.locator(".picker .pic img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await page.screenshot({ path: "test-results/all-games.png" });
+  // One click on a minigame goes to its lobby, with that one on the card.
+  const last = small.at(-1)!, [to, round] = last.split("/");
+  await page.locator(`.picker .pic[data-id="${last}"]`).click();
+  await page.waitForURL(`**${pageOf(to)}*`, { waitUntil: "commit" });
+  await expect.poll(() => page.evaluate((g) => (window as any)[g]?.state?.mode, to), { timeout: 60_000 }).toBe(round);
   await page.close();
 }, 120_000);
 
@@ -410,7 +398,7 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
     await start(page);
     await page.getByRole("button", { name: "Done" }).waitFor({ timeout: 30_000 });
     await press("Done");
-    await page.getByRole("button", { name: /^Achievements \(0 of \d+\)$/ }).waitFor();
+    await page.getByRole("button", { name: "Leaderboards and achievements" }).waitFor();
     // The shortcut offers the busiest live game, even with two games running.
     await page.getByRole("button", { name: touch ? /^Join War/ : /^Join Party/ }).waitFor();
     // Nothing fell off the screen to make room for the two buttons.
@@ -422,7 +410,7 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
       await page.locator("#title .share .qr").tap();
       await page.locator(".bigqr .shut").tap();
     }
-    await press("Leaderboards");
+    await press("Leaderboards and achievements");
     for (const tab of ["Stats", "Awards", "Skill"]) await press(tab);
     await page.locator("#boards .board p").first().waitFor();
     // All games together, until you pick one.
@@ -431,9 +419,9 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
     await page.screenshot({ path: `test-results/main-menu-leaderboards-${width}.png` });
     await (touch ? page.locator("#boards .close").tap() : page.locator("#boards .close").click());
     expect(await page.locator("#boards").isVisible()).toBe(false);
-    await press(/^Achievements/);
+    await press("Leaderboards and achievements"); await press(/^Achievements$/);
     // Every game that has some gets its own part.
-    expect(await page.locator("#list h2").count()).toBe(allGames.filter((id) => existsSync(`games/${id}/achievements.ts`)).length + 1);
+    await expect.poll(() => page.locator("#list h2").count()).toBe(allGames.filter((id) => existsSync(`games/${id}/achievements.ts`)).length + 1);
     expect(await inside("#list, #list .close")).toEqual([]);
     await page.screenshot({ path: `test-results/main-menu-achievements-${width}.png` });
     await page.keyboard.press("Escape");
@@ -452,21 +440,14 @@ there("the back button of a phone closes what lies over the main menu, and only 
     await start(page);
     await page.locator("#title .you").waitFor({ timeout: 30_000 });
     await back("#title .you");
-    const all: [name: string | RegExp, what: string][] = [["One game", "#title .free"], ["My look", "#title .you"], ["Settings", "#title .box"], ["Leaderboards", "#boards"], [/^Achievements/, "#list"], [/^Friends join/, ".scrim.over"]];
+    const all: [name: string | RegExp, what: string][] = [["My look", "#title .you"], ["Settings", "#title .box"], ["Leaderboards and achievements", "#boards"], [/^Friends join/, ".scrim.over"]];
     for (const [name, what] of all) {
       await page.getByRole("button", { name }).tap();
       await page.locator(what).waitFor({ timeout: 30_000 });
       await back(what);
     }
-    // Whoever comes back from a game is where they were, and one more time back is the main menu.
-    await page.getByRole("button", { name: "One game" }).tap();
-    await page.locator("#title .free").waitFor({ timeout: 30_000 });
-    await page.goto(`${url}/minigames`);
-    await page.goBack();
-    await page.locator("#title .free").waitFor({ timeout: 30_000 });
-    await back("#title .free");
     // Closing something with its own button leaves nothing behind to go back through.
-    await page.getByRole("button", { name: "Leaderboards" }).tap();
+    await page.getByRole("button", { name: "Leaderboards and achievements" }).tap();
     await page.locator("#boards .close").tap();
     await page.getByRole("button", { name: "Settings" }).tap();
     await page.locator("#title .box").getByRole("button", { name: "Close" }).tap();
@@ -494,7 +475,7 @@ there("My ship in the main menu walks everybody straight into their own ship", a
 }, 150_000);
 
 // Both journeys below use Last Battle. The first fills every seat, the second needs its own host.
-inOrder("a sideways guest can see everyone above the ready and host controls", async ({ expect }) => {
+inOrder("a sideways guest can see everyone, and the ready and host controls", async ({ expect }) => {
   const phone = await browser!.newContext({ ...devices["Pixel 5"], viewport: { width: 780, height: 390 } });
   const guests: Room[] = [];
   const join = async (name: string) => {
@@ -512,32 +493,27 @@ inOrder("a sideways guest can see everyone above the ready and host controls", a
         const controls = document.querySelector("#menu .go")!.getBoundingClientRect();
         return rows.filter((row) => {
           const r = row.getBoundingClientRect();
-          const label = row.querySelector("span")!;
-          return r.top >= 0 && r.bottom <= controls.top && controls.bottom <= innerHeight && label.scrollWidth <= label.clientWidth &&
-            row.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 2));
+          return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && controls.bottom <= innerHeight + 1 && row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 3));
         }).length;
       }), { timeout: 10_000 }).toBe(size);
     };
     await roster(8);
     await page.getByRole("button", { name: "I'm ready" }).tap();
-    await page.locator("#menu .me .ready").waitFor();
+    await page.locator("#menu .crew .who.me.set").waitFor();
     // The five starting bots give up their seats as people join.
     for (const name of ["Pip", "Moss", "Robin", "Nova", "Pablo", "Jasper", "Anne", "Fleur", "WindmillWizard"]) (await join(name)).send("profile", { ready: true });
-    await page.locator("#menu .who", { hasText: "WindmillWizard" }).locator(".ready").waitFor();
+    await page.locator("#menu .crew .who.set", { hasText: "WindmillWizard" }).waitFor();
     await roster(12);
     await page.getByRole("button", { name: "Take back host" }).tap();
     await page.getByRole("button", { name: "Start match" }).waitFor();
     await roster(12);
-    expect(await page.locator("#menu .ticket span").textContent()).not.toMatch(/\bbots?\b/i);
-    await page.getByRole("button", { name: "For the host" }).tap();
-    await page.locator("#menu .hosting").waitFor();
-    expect(await page.getByRole("button", { name: "One more bot" }).count()).toBe(0);
-    const expert = page.getByRole("button", { name: "Expert bots", exact: true });
-    expect(await expert.getAttribute("aria-pressed")).toBe("false");
-    for (const value of ["true", "false"]) {
-      await expert.tap();
-      await expect.poll(() => expert.getAttribute("aria-pressed")).toBe(value);
-    }
+    // No bots, and no room for one more.
+    expect(await page.locator("#menu .side .count").textContent()).toBe("12 players");
+    expect(await page.locator("#menu .crew .more").count()).toBe(0);
+    // How good the bots are stands with the players, for everybody to see.
+    const level = page.locator("#menu .side").getByRole("combobox", { name: "Bots" });
+    expect(await level.inputValue()).toBe("");
+    for (const value of ["on", ""]) { await level.selectOption(value); await page.waitForTimeout(500); expect(await level.inputValue()).toBe(value); }
     expect(errors).toEqual([]);
   } finally {
     await phone.close();

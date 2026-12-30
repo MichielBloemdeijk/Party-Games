@@ -3,7 +3,7 @@ import type { Claim } from "./resolve.ts";
 import type { Played } from "./schema.ts";
 import type { CardId } from "./spec.ts";
 import { targets } from "./suns.ts";
-import { BIT, BUILD, BUILDABLES, costOf, isShip, isStorm, powerCache, reach, sites, type Improvement, type Order, type World } from "./rules.ts";
+import { BIT, BUILD, costOf, isShip, isStorm, powerCache, reach, shopFor, sites, type Improvement, type Order, type World } from "./rules.ts";
 
 /** What an empire is planning: its own version of the galaxy. Fleets that enter another system remember where they came from. */
 export interface Layers { owners: number[]; ships: number[]; builds: number[]; wrecks: number[]; done: number[] }
@@ -51,7 +51,7 @@ export function addOrder(w: World, d: Draft, me: number, o: Order, before?: () =
     d.card = { id: o.id, at: o.at, by: me };
     return true;
   }
-  if (o.k !== "build" || !BUILDABLES.includes(o.what) || !valid(o.at)) return false;
+  if (o.k !== "build" || !shopFor(w).includes(o.what) || !valid(o.at)) return false;
   const cost = costOf(w, me, o.what), rock = d.minerals !== undefined && !isShip(o.what), from = (rock ? d.minerals! : d.energy) < cost ? undefined : sites(w, me, o.what, powerCache(w)).get(o.at);
   if (from === undefined) return false;
   before?.();

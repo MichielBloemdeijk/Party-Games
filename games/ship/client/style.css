@@ -311,7 +311,6 @@ body.flies #teach, body.wheres #teach { display: none; }
 #teach[data-turn="near"] b::after { content: "Walk closer"; }
 
 /* The box on the first page is a switch. */
-#menu input[type=checkbox] { appearance: none; width: 44px; height: 24px; margin: 0 8px 0 0; vertical-align: middle; border: 3px solid #0b1030; border-radius: 14px; background: #56628f; position: relative; cursor: pointer; transition: background .15s; } #menu input[type=checkbox]::after { content: ""; position: absolute; left: 1px; top: 1px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .18s; } #menu input[type=checkbox]:checked { background: #55c46a; } #menu input[type=checkbox]:checked::after { transform: translateX(20px); } #menu label:has(input[type=checkbox]) { display: flex; align-items: center; margin-top: 10px; }
 /* The ship as a doll's house, with a board full of cardboard rooms. */
 body #panel.doll { position: fixed; inset: 0 !important; translate: none; width: auto; max-width: none; max-height: none !important; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; backdrop-filter: none; }
 #panel.doll .stage { position: absolute; inset: 0; touch-action: none; cursor: pointer; pointer-events: auto; }

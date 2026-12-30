@@ -47,7 +47,7 @@ export class Sheep extends Revenge {
   /** Where each sheep strolls to, and when it panics by itself. */
   private minds = new Map<Thing, { x: number; y: number; stroll: number; vx: number; vy: number }>();
   private panic = 0; private more = 0; private full = 0; private salvo = 0; private stormy = -1;
-  /** When everybody shouted for the last time, and when somebody who does not is shot at again. */
+  /** When a sheep last heard each player, and when it can fire at a quiet player again. */
   private loud = new Map<string, number>(); private next = new Map<string, number>();
   /** Who a sheep glares at, and until when: whoever shouted for nothing, or made another one shoot. */
   private glare = new Map<Thing, { id: string; until: number }>();
@@ -73,8 +73,7 @@ export class Sheep extends Revenge {
   override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }, dt: number): void {
     p.meter = Math.max(0, p.meter - dt);
     if (!pressed.a || p.meter > 0 || this.s.timer < this.C.calm) return;
-    p.meter = this.C.shoutPause; this.loud.set(id, this.s.timer);
-    this.sim.do("shout", id, p.x, p.y);
+    p.meter = this.C.shoutPause;
     // One that is eating only looks up.
     let seen = false, heard = 0;
     for (const t of this.flock) {
@@ -85,10 +84,15 @@ export class Sheep extends Revenge {
       else if (t.n === CALM) { if (inFront(t, p, this.C.face)) { t.target = id; seen = true; } this.scare(t, id); heard++; }
     }
     if (seen) this.sim.do("seen", id, p.x, p.y);
-    if (heard) return;
+    if (heard) return this.registerShout(id, p);
     // A shout for nobody: out of breath, and the nearest one wonders what that was.
     p.stun = Math.max(p.stun, this.C.breath); const near = this.closest(p, this.C.range);
     if (near) this.look(near, id, 1.6); this.sim.do("nobody", id, p.x, p.y);
+  }
+  /** The on-screen warning uses this same event to restart the quiet timer. */
+  private registerShout(id: string, p: Player): void {
+    this.loud.set(id, this.s.timer);
+    this.sim.do("shout", id, p.x, p.y);
   }
   private closest(p: { x: number; y: number }, within: number): Thing | undefined { return this.flock.filter((t) => t.n === CALM && Math.hypot(t.x - p.x, t.y - p.y) < within).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0]; }
   private look(t: Thing, id: string, seconds: number): void { this.glare.set(t, { id, until: this.s.timer + seconds }); t.target = id; }
@@ -103,7 +107,7 @@ export class Sheep extends Revenge {
   override haunt(id: string, p: Player): void {
     const near = this.closest(p, this.C.shout * 1.2);
     if (!near) return super.haunt(id, p);
-    p.barrierCd = this.sim.W.ghostCooldown * 0.7; this.sim.do("shout", id, p.x, p.y); this.scare(near, id);
+    p.barrierCd = this.sim.W.ghostCooldown * 0.7; this.registerShout(id, p); this.scare(near, id);
   }
   /** A ghost looks for a sheep that has somebody in sight. */
   override haunting(_id: string, p: Player, b: Brain): void {

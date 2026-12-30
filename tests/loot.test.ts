@@ -53,10 +53,11 @@ test.skipIf(!browser)("bags and boxes open all at once in a lobby, your ship is 
   await page.locator(".over-lobby").waitFor({ state: "detached" });
   expect(await sign.isVisible()).toBe(false);
 
-  await page.locator("#menu .aboard").tap();
+  const aboard = async () => { await page.getByRole("button", { name: "You", exact: true }).tap(); await page.locator("#menu .aboard").tap(); };
+  await aboard();
   await page.locator(".over-lobby-bar").getByRole("button", { name: "Back to Splat" }).tap();
   await page.locator(".over-lobby").waitFor({ state: "detached" });
-  await page.locator("#menu .aboard").tap();
+  await aboard();
   await opening.locator("#hud, #menu").first().waitFor({ state: "attached", timeout: 30_000 });
   // The match starts while you are away, and then you are back. With this many bots it hardly ever ends in a draw, which would go on.
   await page.evaluate(() => {

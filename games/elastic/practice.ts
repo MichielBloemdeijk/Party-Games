@@ -78,7 +78,7 @@ export class PracticeSim extends ElasticSim {
     super.tick(dt);
     const p = this.state.players.get(this.partner), you = this.state.players.get(this.me);
     if (this.step !== 2 || !p || !you) return;
-    if (holds(p) && p.yankT <= 0 && this.active(you)) {
+    if (holds(p) && p.yankT <= 0 && this.solidAt(p.x, p.y) && this.active(you)) {
       if (this.pulled) {
         // Back up. They walk to where there is floor all around, so that they do not slip off again right away.
         const to = this.at(0, -BEHIND), dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d) * RUSH * 0.7;
@@ -89,14 +89,16 @@ export class PracticeSim extends ElasticSim {
       }
     } else this.stood = 0;
     if (!hanging(p) || !holds(you)) return;
-    if (this.pulled && p.yankT <= 0) {
-      // You stand right at the edge yourself, so your yank ends in the air. Then they climb the last bit.
-      const to = this.at(0, -BEHIND), dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy) || 1; p.x += (dx / d) * RUSH * dt; p.y += (dy / d) * RUSH * dt;
-      if (this.solidAt(p.x, p.y)) p.hang = p.air = 0; else p.hang = this.mode.hangTime;
-      return;
-    }
+    // A pull that ends over the gap needs another try, just like in the match.
+    this.pulled = false;
     // You stand firm meanwhile, or their weight would slowly pull you over as well.
     p.hang = this.mode.hangTime; if (!you.yankT) you.vx = you.vy = 0;
+  }
+  /** A returning rival's band can sweep the learner while they practise the rescue. */
+  override push(id: string, dx: number, dy: number, knock: number, by: string): void {
+    const p = this.state.players.get(id);
+    if (this.step === 2 && p && !this.isRival(p)) return;
+    super.push(id, dx, dy, knock, by);
   }
   /** How long you walked away from your partner since you last stood firm. Straight ahead is no way to stretch a band. */
   private apart = 0;
@@ -143,7 +145,7 @@ export class PracticeSim extends ElasticSim {
     // If you go over the edge your partner pulls you back, as in the match.
     if (hanging(you)) return cmd;
     if (!this.active(you)) return stay;
-    if (this.step === 2) return id === this.partner && this.time > this.sweptAt + PAUSE ? { ...stay, mx: this.place!.f.x, my: this.place!.f.y } : stay;
+    if (this.step === 2) return id === this.partner && !this.pulled && this.time > this.sweptAt + PAUSE ? { ...stay, mx: this.place!.f.x, my: this.place!.f.y } : stay;
     if (this.time - this.movedAt > ALONG) return stay;
     return this.walkTo(p, this.beside(id, you), 1, stay);
   }
@@ -196,8 +198,6 @@ export function lessonOf(live: ElasticState, content: Content, me: string, show:
   Object.assign(copy.bots.main, { reaction: 0.45, yanks: 0.25, tactics: 0.3 });
   /** Who you hit yourself, and when. */
   const swept = new Map<string, number>();
-  /** Your partner was over the edge a moment ago. */
-  let low = false;
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       const sim = used ?? new PracticeSim({ content: copy, rng: rngFrom(42), emit });
@@ -208,7 +208,7 @@ export function lessonOf(live: ElasticState, content: Content, me: string, show:
         // Your partner, and one other group.
         sim.setBots(Math.floor(m.groupSize) * 2 - 1);
       }
-      sim.begin(me, team); swept.clear(); low = false;
+      sim.begin(me, team); swept.clear();
       return sim;
     },
     // Whoever falls is back by themselves, so it never has to begin again.
@@ -216,9 +216,7 @@ export function lessonOf(live: ElasticState, content: Content, me: string, show:
     got(sim, fx) {
       if (sim.step === 2) {
         // Only a yank that really brings your partner back.
-        const p = sim.state.players.get(sim.partner);
-        if (low && fx.some((f) => f.k === "yank" && f.id === me && f.to.includes(sim.partner))) sim.pull();
-        low = !!p && hanging(p);
+        if (fx.some((f) => f.k === "save" && f.id === me && f.who.includes(sim.partner))) sim.pull();
         if (sim.saved) { sim.wake(); return true; }
         return false;
       }

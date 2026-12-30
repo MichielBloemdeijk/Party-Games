@@ -39,8 +39,8 @@ export interface Meta extends MatchMeta {
   tries: boolean; busy: number;
   /** Where you were a while ago, and for how long you have not got away from there. */
   nx: number; ny: number; round: number;
-  /** Seconds without anything happening, what a guest still wants to pay, and until the goose in the cab hoots, and the horn or the soup works again. */
-  quiet: number; tip: number; quack: number; toot: number; /** Which way the wheel went last, how often it went the other way, and when. */ wag: number; wags: number; wagAt: number;
+  /** Seconds without anything happening, what a guest still wants to pay, and until the goose in the cab hoots. */
+  quiet: number; tip: number; quack: number; /** Which way the wheel went last, how often it went the other way, and when. */ wag: number; wags: number; wagAt: number;
   /** Was there from the start, or came in later and got something to begin with. */
   began: boolean;
   brain: Brain;
@@ -112,7 +112,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
-  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, sore: false, tries: false, busy: 0, tired: 0, knocked: 0, across: 0, blocked: [], nx: 0, ny: 0, round: 0, quiet: 0, tip: 0, quack: 0, toot: 0, wag: 0, wags: 0, wagAt: 0, began: false, brain: newBrain() }; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, sore: false, tries: false, busy: 0, tired: 0, knocked: 0, across: 0, blocked: [], nx: 0, ny: 0, round: 0, quiet: 0, tip: 0, quack: 0, wag: 0, wags: 0, wagAt: 0, began: false, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
     if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
@@ -144,7 +144,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     const s = this.state;
     this.country = countryOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
     this.over = false; this.now = 0; this.gust = 0; this.left.clear();
-    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, back: 0, honkCd: 0, safe: 0, grade: 0, dock: -1, goose: 0, guest: 0, tow: "", trailer: "", tale: new Tale() });
+    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, back: 0, honkCd: 0, gearCd: undefined, safe: 0, grade: 0, dock: -1, goose: 0, guest: 0, tow: "", trailer: "", tale: new Tale() });
     // The match clock starts at zero again. Its cooldowns and remembered inputs must start fresh too.
     for (const [id, m] of this.meta) Object.assign(m, this.newMeta(m.nextClass), { began: !!s.players.get(id)?.inGame });
     s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
@@ -237,7 +237,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     if (!p.trailer || g.depot >= 0 || Math.hypot(p.x - m.nx, p.y - m.ny) > 26) { m.nx = p.x; m.ny = p.y; m.round = 0; } else if (Math.abs(m.cmd.gas) > 0.3 && (m.round += dt) > 7) { m.round = 0; this.fx("back", id, p); this.putBack(id, p); return; }
     const road = p.trailer && g.depot < 0 && g.road >= 0 ? this.country.at(this.country.roads[g.road], this.country.nearest(p.x, p.y).s) : null;
     if (road && Math.abs(p.v) < 1.2 && Math.abs(Math.sin(p.tail) * road.dx - Math.cos(p.tail) * road.dy) > 0.65) m.across += dt; else { m.across = 0; if (m.blocked.length) m.blocked = []; }
-    m.toot = Math.max(0, m.toot - dt);
+    if (p.gearCd) p.gearCd = p.gearCd > dt ? p.gearCd - dt : undefined;
     this.wayside.each(id, p, m, dt);
     this.park(id, p, m, dt);
     this.jobs.offer(id, p, m, dt);
@@ -288,10 +288,10 @@ export class TruckSim extends Match<Player, Content, Meta> {
     this.fx("honk", id, p);
     if (this.frozen) return;
     this.cargo.hear(id, p); this.traffic.hear(p); this.wayside.hear(id, p);
-    const G = this.content.gear[p.gear], m = this.meta.get(id)!;
-    if (m.toot > 0) return;
-    if (G?.horn) { m.toot = 2.2; this.contacts.blow(id, p, G.horn); }
-    if (G?.soup) { m.toot = 1.6; this.cargo.leak(p); }
+    if (p.gearCd) return;
+    const G = this.content.gear[p.gear];
+    if (G?.horn) { p.gearCd = 2.2; this.contacts.blow(id, p, G.horn); }
+    if (G?.soup) { p.gearCd = 1.6; this.cargo.leak(p); }
   }
 
   // ---------------------------------------------------------------- shifts

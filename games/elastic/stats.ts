@@ -29,7 +29,7 @@ export default defineStats<ElasticSim, Fx | Note>({
       name: "Groups knocked off", about: "Together with your partners. A group of only bots does not count",
       on: { out: (f, sim) => !!f.by && people(sim, f.id).length > 0 && people(sim, f.by) },
     },
-    saves: { name: "Partners saved", about: "Yanked back from over the edge", on: { save: (f) => ({ [f.id]: f.who.length }) } },
+    saves: { name: "Partners saved", about: "Pulled back onto the floor", on: { save: (f) => ({ [f.id]: f.who.length }) } },
     bowled: { name: "People bowled over", about: "By a partner that you yanked", on: { bowl: (f, sim) => person(sim, f.to) && f.id } },
     // The same as what the achievements look for.
     oops: { name: "Partners yanked off", about: "They fell within a second", on: achievements.oops.on },

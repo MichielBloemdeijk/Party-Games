@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { bool, color, fine, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** What makes a piece of loot special. See loot.ts for what each of these does. */
 export const TRICKS = ["none", "goose", "tank", "sleeper", "wheels", "piano"] as const;
@@ -42,7 +42,7 @@ export const SPEC = {
     cuffs: num(5, 0.5, 20, "Seconds in handcuffs. Then you are back at your car. Whoever wriggles gets out sooner, on the spot"),
     wriggle: num(0.55, 0, 5, "Seconds off for every tap"),
     cameraSight: num(6, 1, 20), cameraTime: num(1.1, 0.1, 10, "Seconds in sight before a camera beeps"),
-    noise: num(1, 0, 5, "How loud everything is"),
+    noise: fine(1, 0, 5, "How loud everything is"),
     alarmAt: num(150, 10, 1000, "How much noise the building takes before the alarm goes off by itself, with two crews"),
     calm: num(0.9, 0, 20, "How much of that it forgets every second"),
     belt: num(0.9, 0.1, 10, "Seconds to pull somebody out whose belt is loose, because he has been in the seat for a while"),
@@ -58,7 +58,7 @@ export const SPEC = {
     cover: num(2.6, 0.5, 6, "Seconds a driver can hide their partner from guards with the horn"),
     roadSpeed: num(10, 6, 16, "Speed around the block. Longer chases add laps"),
     gateEvery: num(5.5, 4, 10, "Seconds between police gates"),
-    gateWindow: num(2, 1, 3, "Seconds to open a gate from the marked lane"),
+    gateWindow: fine(2, 1, 3, "Seconds to open a gate from the marked lane"),
     gateCash: num(1, 0, 10, "Cash in thousands for clearing a gate, even with an empty trunk"),
     cleanGate: num(0.05, 0, 0.1, "Bonus on the remaining loot for a clean gate"),
     gateLoss: num(0.08, 0, 0.2, "Part lost by crashing a police gate"),
@@ -84,7 +84,7 @@ export const SPEC = {
     wreckNoise: num(5, 0, 20), wreckCash: num(0.3, 0, 1, "How often there is a bag of cash in it"),
     laserNoise: num(10, 0, 20, "How far away guards hear a laser"), laserOn: num(2.3, 0, 20, "Seconds that a laser is on"), laserOff: num(1.7, 0, 20, "And off"),
   },
-  view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(14, 6, 40, "How many squares you see from top to bottom") },
+  view: { shake: fine(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(14, 6, 40, "How many squares you see from top to bottom") },
   loot: {
     name: text("New loot"),
     shape: pick("bag", SHAPES), trick: pick("none", TRICKS),

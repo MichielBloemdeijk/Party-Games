@@ -56,7 +56,7 @@ export class Coach {
       // A sun that you cannot see: the camera goes there first, and comes back.
       if (!this.until) { this.until = performance.now() + 7000; const q = project(l.sun); if (q.x < 90 || q.x > innerWidth - 90 || q.y < 130 || q.y > innerHeight - 190) { this.until = performance.now() + 3200; fly(l.sun); } }
       if (performance.now() > this.until || l.moved) this.keep(2);
-      else { text = `Bursts in ${l.left} ${l.left === 1 ? "round" : "rounds"}! All inside the line burns`; at = project(l.sun); hot = true; }
+      else { text = `Bursts in ${l.left} ${l.left === 1 ? "round" : "rounds"}! Leave this star. Shield nearby stars.`; at = project(l.sun); hot = true; }
     }
     this.box.hidden = !text || !at;
     if (!text || !at) return;

@@ -8,6 +8,7 @@ import { pointed } from "../../../core/client/frame.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { joinToWatch } from "../../../core/client/long.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { pick } from "../../../core/client/options.ts";
 import { volume } from "../../../core/client/audio.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -15,7 +16,7 @@ import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { LAND, SIZE, buildGalaxy, distance, isOpen } from "../map.ts";
-import { BUILD, BUILDABLES, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, linked, MAX_SHIP, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
+import { BUILD, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, linked, MAX_SHIP, powerCache, powered, reach, reasons, shopFor, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -112,9 +113,9 @@ function hex(o: number): string {
 }
 const colors = new Map<string, THREE.Color>();
 const color = (o: number) => { const h = hex(o); let c = colors.get(h); if (!c) colors.set(h, (c = new THREE.Color(h))); return c; };
-const world = (): World => { const v = seen(); return {
+const world = (): World => { const v = seen(), hot = content!.modes[state.mode]?.suns ? suns() : undefined; return {
   board: { land: state.land as unknown as Cells, lanes: state.lanes as unknown as Cells, owner: v.owners, ship: v.ships, done: v.done, build: v.builds, wreck: v.wrecks },
-  content: numbers(), fire: fire(), calm: state.calm as unknown as number[], strong: mine()?.card?.id === "overcharge" ? seat() : undefined, hard: mine()?.card?.id === "bulwark" ? new Set([seat()]) : undefined, lit: state.lit, start: state.owners as unknown as Cells,
+  content: numbers(), suns: hot, fire: hot && fire(hot), calm: state.calm as unknown as number[], strong: mine()?.card?.id === "overcharge" ? seat() : undefined, hard: mine()?.card?.id === "bulwark" ? new Set([seat()]) : undefined, lit: state.lit, start: state.owners as unknown as Cells,
   extra: camp.extra(),
   cls: (o) => state.players.get(state.seats[o - 1])?.cls ?? "", team: (o) => (camp.on ? camp.team(o) : teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : 0),
 }; };
@@ -129,7 +130,7 @@ const suns = (): number[] => {
   if (c?.id === "stoke" && !out[c.at]) out[c.at] = Math.round(content!.nova.main.fuse) + 1;
   return out;
 };
-const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
+const fire = (now = suns()): Map<number, number> => { const k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
   call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, seat(), order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => { if (n > lostNow) buzz(n > 2 ? 160 : 80); lostNow = Math.max(0, n); hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })); }, burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, still: () => !!lesson, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
@@ -404,10 +405,10 @@ addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); if (tale.active) tale.stop(); else if (replay.active) { if (!lesson) replay.skip(); } else nextShip(); }
   if (e.code === "Equal" || e.code === "Minus") view.zoom(e.code === "Equal" ? 0.88 : 1 / 0.88);
   if ((e.code === "Enter" || e.code === "KeyE") && !e.repeat) { e.preventDefault(); end(); }
-  if (/^Digit[1-8]$/.test(e.code)) { const b = (content!.modes[state.mode].suns ? SHORT : BUILDABLES)[Number(e.code[5]) - 1]; if (b) choose(b); }
+  if (/^Digit[1-8]$/.test(e.code) && myTurn()) { const b = shopFor(world())[Number(e.code[5]) - 1]; if (b) choose(b); }
 });
 
-const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
+const coach = new Coach();
 const hud = new FlareHud({ showClash: (from, to) => {
   stepped = true; dirty = true; returning = null; view.touched = true;
   view.shot(view.home(from < 0 ? [to, ...linked(world().board, to)] : [from, to], 4));
@@ -417,18 +418,11 @@ const hud = new FlareHud({ showClash: (from, to) => {
 } });
 // The help opens by itself the first time, but nobody can close it on a big screen.
 if (watch) document.getElementById("help")!.hidden = true;
-const extra = el("div");
 /** Only looks and sound. The rules stay the same. */
-const skinButtons = SKIN_IDS.map((id) => el("button", { onclick: () => room.send("content", { op: "set", group: "world", id: "main", key: "skin", value: id }) }, SKINS[id]?.name ?? "Space"));
-const skinChoice = el("div", {}, el("h2", {}, "Skin"), el("div", { className: "chips" }, ...skinButtons), el("p", { className: "note" }, "How everything looks and sounds. The rules stay the same."));
-function showSkins(): void {
-  const you = state.players.get(me), may = !!you?.host || state.openAdmin;
-  skinChoice.hidden = !!content!.modes[state.mode]?.chapters;
-  skinButtons.forEach((b, i) => { b.disabled = !may; b.classList.toggle("on", SKIN_IDS[i] === skinOf(content!)); });
-}
+const skins = pick("Skin", SKIN_IDS.map((id) => [SKINS[id]?.name ?? "Space", id] as const), () => skinOf(content!), (value) => room.send("content", { op: "set", group: "world", id: "main", key: "skin", value }), { note: "How everything looks and sounds. The rules stay the same.", when: () => !content!.modes[state.mode]?.chapters });
 const menu = session && new Menu(saved("name"), {
   ...session.actions, console: () => admin!.toggle()
-}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), extra: [skinChoice, extra], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), shared: [skins], resume: { name: "campaign", act: () => send({ k: "revive" }) }, watch: () => (content?.modes[state.mode]?.chapters ? "/flare?watch" : ""), map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
@@ -544,7 +538,7 @@ function frame(now: number): void {
     hud.update(state, w, you, hex, camp.on && head && goods ? { head, goods, planning: camp.planning, score: (n) => camp.score(n), note: (n) => camp.note(n), wonder: camp.canWonder && o ? { ...camp.wonder(w), on: camp.raising } : null } : undefined);
     if (watch && state.phase === "lobby") hud.idle(state.winner || "Nobody has started yet");
     else if (watch && !camp.on && !holding) hud.broadcast(state, counts, content, hex);
-    extras(); showSkins();
+    extras();
     label(w, v, o, act, places, marks);
     marked = marks;
     // What else is at the bottom of the screen has to stay above the bar.
@@ -671,14 +665,12 @@ const self_ = () => state.players.get(me);
 let extraKey = "";
 /** What the menu and the explanation say about campaigns. */
 function extras(): void {
-  const mode = content!.modes[state.mode], long = mode?.chapters > 0, old = state.phase === "lobby" && state.players.get(me)?.host ? state.old ?? "" : "", key = `${long}${old}${state.mode}${mode?.together}${mode?.suns}${hintsNow()}`;
+  const mode = content!.modes[state.mode], long = mode?.chapters > 0, key = `${long}${state.mode}${mode?.together}${mode?.suns}${hintsNow()}`;
   if (key === extraKey) return;
   extraKey = key;
   // Nobody can take a Capital in a campaign, and there is no final round.
   const help = mode?.suns && !long ? sunsHelp(mode.together) : standardHelp(!!mode?.together, long);
   hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^You also win as soon|^In the mode Black/.test(x))])] : help);
-  extra.replaceChildren(...(old ? [el("h2", {}, "The campaign before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${old}.`))] : []),
-    ...(long ? [el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/flare?watch", target: "_blank" }, "open the map without buttons"), ".")] : []));
 }
 /** Without factions there is nothing to choose. */
 function menuContent(c: Content): MenuContent {

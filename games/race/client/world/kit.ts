@@ -187,3 +187,6 @@ function ball(detail: number): { at: number[]; index: number[] } {
   for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], key = v.map((k) => k.toFixed(3)).join(); let n = known.get(key); if (n === undefined) { n = at.length / 3; known.set(key, n); at.push(...v); } index.push(n); }
   g.dispose(); balls.set(detail, (b = { at, index })); return b;
 }
+
+/** From 0 at `a` to 1 at `b`, without a corner at either end. */
+export const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

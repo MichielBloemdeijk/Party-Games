@@ -11,7 +11,7 @@ import { landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
-import { quayRoad } from "./quayroad.ts";
+import { OWN_ROAD, quayRoad } from "./quayroad.ts";
 import type { Sides } from "./road.ts";
 import { beacon, cat, facade, fishStall, liner, roof, skySign, steam, tiles, umbrella, wetRoad } from "./wetnight.ts";
 import { boat, container, crane, dave, ferry, palm, stall, string, yacht } from "./shapes.ts";
@@ -192,6 +192,6 @@ function market(y: Yard): void {
 
 export const harbour: Site = {
   look: () => ({ mood: "night", light: { below: "none", look: LOOK }, air: 0.34, wet: 1, gate: { glow: 0.75, color: "#2a3058", lamp: "#fff0d0" }, sea: { high: -2.4 }, fence: "#5f6aa6", tyres: ["#f4f6ff", "#ff4d6d"],
-  road: { style: 0, road: "#474b60", kerb: ["#ff3f60", "#f4f6ff"], line: "#eef1ff", ground: { tarmac: "#646a80", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1.15, color: "#aeb8e6", cap: "#dfe5ff", strip: "#46b8ff", back: "#4d578a", boards: 0.7, fence: true }, deck: { color: "#59649c", leg: "#6a76b0", every: 26 }, sign: paper().cells.turnneon } }),
+  road: { style: 0, own: OWN_ROAD, road: "#474b60", kerb: ["#ff3f60", "#f4f6ff"], line: "#eef1ff", ground: { tarmac: "#646a80", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1.15, color: "#aeb8e6", cap: "#dfe5ff", strip: "#46b8ff", back: "#4d578a", boards: 0.7, fence: true }, deck: { color: "#59649c", leg: "#6a76b0", every: 26 }, sign: paper().cells.turnneon } }),
   plan: (t) => ({ ground: groundOf(t), build, sides: { low: low(t) } }),
 };

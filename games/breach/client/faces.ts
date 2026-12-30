@@ -27,14 +27,4 @@ export class Faces {
       });
     }
   }
-  /** The people in the lobby stand there as a whole. */
-  lobby(people: Person[]): void {
-    for (const spot of document.querySelectorAll<HTMLElement>("#menu .spot")) {
-      const p = people.find((q) => q.id === spot.dataset.id); if (!p) continue;
-      const key = `${this.key} ${p.color} ${p.own} ${p.skin.hat} ${p.skin.accent}`; let img = spot.querySelector("img");
-      if (!img) { img = document.createElement("img"); img.alt = ""; img.className = "whole"; spot.append(img); }
-      img.classList.toggle("happy", p.happy);
-      if (img.dataset.key !== key) { const e = img; e.dataset.key = key; void this.mug(p.color, p.own, p.skin.hat, p.skin.accent, true).then((url) => { if (e.dataset.key === key) e.src = url; }); }
-    }
-  }
 }

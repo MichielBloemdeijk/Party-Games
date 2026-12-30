@@ -225,9 +225,17 @@ export class TooSlow extends Mini {
       if (this.turns && (a.hold !== idb || spotOf(s, ida)?.z)) continue;
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, key = pair(ida, idb);
       if (!a.tag || !b.tag) {
-        // A hand and no other hand. Only a red nose gets that one.
+        // A red nose can always be slapped. In the finale a full hand can
+        // also tag somebody who never answered. A pullback still beats it.
         const [idh, h, idn, n] = a.tag ? [ida, a, idb, b] : [idb, b, ida, a], way = a.tag ? 1 : -1;
-        if (!this.red(n) || n.stun > 0 || d > T.reach + S.radius * 2 || !facing(h, dx * way, dy * way, d)) continue;
+        if (n.stun > 0 || d > T.reach + S.radius * 2 || !facing(h, dx * way, dy * way, d)) continue;
+        if (!this.red(n)) {
+          if (!this.turns || h.barrierCd < 1) continue;
+          const won = (T.five + T.big) * this.bonus(idh);
+          S.give(idh, won, ""); this.drop(h); this.solved(idh);
+          S.do("freeFive", idh, (a.x + b.x) / 2, (a.y + b.y) / 2, 0, won);
+          continue;
+        }
         this.met.set(key, now);
         const won = T.slap * this.bonus(idh), lost = Math.min(n.score, T.ouch);
         S.give(idh, won, ""); S.give(idn, -lost, "");
@@ -288,7 +296,8 @@ export class TooSlow extends Mini {
       if (spot.age < T.hop + 0.05) { b.a = false; b.wait = this.rng() < 0.34 + foe.q.meter * 0.5 + skill * 0.1 ? 1 : 0; b.mx = b.my = 0; return; }
       const close = Math.hypot(p.mx - foe.q.mx, p.my - foe.q.my); go(b, p, foe.q.x, foe.q.y, foe.d < touch * 0.7 ? 0.4 : 1);
       if (p.dashCd > 0) { b.a = false; return; }
-      b.a = !(b.wait && p.tag === HAND && foe.d < touch + close * (0.5 + (1 - skill) * (this.rng() - 0.5) * 0.7)); return;
+      // If they keep their hand down, finish growing yours instead of faking.
+      b.a = !(foe.q.tag && b.wait && p.tag === HAND && foe.d < touch + close * (0.5 + (1 - skill) * (this.rng() - 0.5) * 0.7)); return;
     }
     // A red nose, and no hand in front of it: go and get it.
     const nose = near.find((o) => this.red(o.q) && o.q.tag !== HAND && o.d < 4 + skill * 4);

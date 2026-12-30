@@ -97,7 +97,7 @@ export class LootSign {
     this.button.hidden = !how;
     if (!how) return;
     // In the lobby it is one of the buttons that keys and a controller can reach.
-    const menu = $("menu"), home = how !== "lobby" ? document.body : UPRIGHT.matches ? menu.querySelector<HTMLElement>(".what") ?? menu : menu;
+    const menu = $("menu"), home = how !== "lobby" ? document.body : UPRIGHT.matches ? menu.querySelector<HTMLElement>(".go") ?? menu : menu;
     if (this.button.parentElement !== home) home.append(this.button);
     this.button.className = how + (p!.boxes ? " box" : "");
     this.art.replaceChildren(p!.boxes ? chest() : bag());

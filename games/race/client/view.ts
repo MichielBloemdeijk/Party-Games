@@ -20,7 +20,7 @@ export class View {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(66, 1, 0.3, 1400);
   readonly studio: Studio; readonly chase = new Chase(); readonly cars: Cars; readonly show: Show; readonly sounds = new Sounds();
   world: World | null = null; things: Things | null = null; track: Track = trackOf(TRACKS.harbour);
-  private next: { id: TrackId; world: World; ready: boolean } | null = null; private key = ""; private phone = false; private time = 0; private w = 0; private h = 0; private p = new THREE.Vector3();
+  private next: { id: TrackId; world: World; built: boolean; ready: boolean } | null = null; private key = ""; private phone = false; private time = 0; private w = 0; private h = 0; private p = new THREE.Vector3();
   /** Whose car the camera follows. */
   target = "";
 
@@ -31,31 +31,41 @@ export class View {
   }
   setPhone(on: boolean): void { this.phone = on; this.w = 0; }
 
-  /** Builds the world of this race when it is another one. */
+  /** Builds the world of this race when it is another one. In the menu that goes a little in every frame, and until it is there you look at the one before. */
   load(state: RaceState, content: Content): void {
-    const id = (content.levels[state.track]?.track ?? "harbour") as TrackId, key = id + JSON.stringify(TRACKS[id]);
-    if (key === this.key) { this.ahead(state, content); return; }
+    const id = (content.levels[state.track]?.track ?? "harbour") as TrackId, key = id + JSON.stringify(TRACKS[id]), lobby = state.phase === "lobby";
+    if (key === this.key) { if (lobby) this.forget(); else this.ahead(state, content); return; }
+    if (lobby && this.world && !this.prepare(id, content)) return;
     this.key = key; this.track = trackOf(TRACKS[id]);
     this.world?.dispose(); this.things?.dispose();
-    const next = this.next?.id === id ? this.next.world : new World({ track: this.track, id, rules: content.drive.main }); if (this.next && this.next.world !== next) this.next.world.dispose(); this.next = null;
+    if (this.next?.id !== id) this.forget();
+    const next = this.next?.world ?? new World({ track: this.track, id, rules: content.drive.main }); this.next = null;
     next.build(); this.world = next; this.scene.add(next.obj); this.things = new Things(this.scene, this.track);
     this.studio.set(this.world.place.mood, { ...this.world.place.light, grade: { tilt: 0, ...this.world.place.light?.grade } });
     this.chase.cut(); this.show.clear(this.world.place.sea);
   }
 
-  /** While you look at the points, the world of the next race is built a little in every frame, so that nothing stops when it starts. */
+  /** While you look at the points, the world of the next race is built, so that nothing stops when it starts. */
   private ahead(state: RaceState, content: Content): void {
     if (state.stage !== "table" || state.race + 1 >= state.races || state.phase !== "playing" || state.clock < 0.4) return;
     const id = (content.levels[nextLevel(content.levels, state.track)]?.track ?? "harbour") as TrackId;
-    if (this.key === id + JSON.stringify(TRACKS[id])) return;
-    this.next ??= { id, ready: false, world: new World({ track: trackOf(TRACKS[id]), id, rules: content.drive.main }) };
-    if (!this.next.ready && this.next.world.build(performance.now() + 6)) {
-      this.next.ready = true;
+    if (this.key !== id + JSON.stringify(TRACKS[id])) this.prepare(id, content);
+  }
+
+  /** Builds a world a little further, and then its shaders, which the browser makes beside the game. True when all of it is there. */
+  private prepare(id: TrackId, content: Content): boolean {
+    if (this.next?.id !== id) this.forget();
+    const next = (this.next ??= { id, built: false, ready: false, world: new World({ track: trackOf(TRACKS[id]), id, rules: content.drive.main }) });
+    if (!next.built && next.world.build(performance.now() + 6)) {
+      next.built = true;
       // The film draws into a picture of its own, and that needs other shaders than the screen does.
       const r = this.renderer, was = r.getRenderTarget(), film = software ? null : new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-      r.setRenderTarget(film); void r.compileAsync(this.next.world.obj, this.camera, this.scene).catch(() => {}); r.setRenderTarget(was); film?.dispose();
+      r.setRenderTarget(film); void r.compileAsync(next.world.obj, this.camera, this.scene).catch(() => {}).then(() => { next.ready = true; }); r.setRenderTarget(was); film?.dispose();
     }
+    return next.ready;
   }
+  /** Somebody chose another track before this one was there. */
+  private forget(): void { this.next?.world.dispose(); this.next = null; }
 
   update(state: RaceState, content: Content, list: readonly Seen[], dt: number, tour: boolean): void {
     if (innerWidth !== this.w || innerHeight !== this.h) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.phone); }

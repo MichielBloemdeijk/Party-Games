@@ -24,9 +24,8 @@ const who = (p: { name: string; color: number }) => {
 /** The first three get a medal. 0 is nobody's place. */
 const place = (n: number) => el("td", { className: n && n < 4 ? `medal m${n}` : "" }, el("em", {}, n ? String(n) : "–"));
 
-/** The leaderboards of every game, and of all games together. The button for it is in the menu and on the first page. */
+/** The leaderboards of every game, and of all games together. Behind the cup in the menu and on the first page. */
 export class BoardsPane extends Pane {
-  readonly button = el("button", { onclick: () => { this.toggle(); this.button.blur(); if (!this.box.hidden) void this.refresh(); } }, "Leaderboards");
   private tab: Tab = "ranking";
   private game: string;
   private mode = "";
@@ -47,6 +46,7 @@ export class BoardsPane extends Pane {
     this.fill("Leaderboards", [], []);
   }
 
+  override toggle(on = this.box.hidden): void { super.toggle(on); if (on) void this.refresh(); }
   async refresh(): Promise<void> {
     const asked = ++this.asked;
     const rivals = this.tab === "rivals";

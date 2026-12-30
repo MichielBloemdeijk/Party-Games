@@ -1,6 +1,12 @@
 {
   "name": "Crumble",
   "about": "Top-down brawl on a floor that breaks. Knock the others off.",
+  "families": [
+    {"teams": ["laststanding", "teamstanding"]},
+    {"teams": ["korace", "teamkorace"]},
+    {"teams": ["shootout", "teamshootout"]},
+    {"teams": ["lastgun", "elimination"]}
+  ],
   "rounds": {
     "korace": { "name": "KO Race", "about": "Knock them off a floor that breaks", "icon": "<path d=\"M12 2l5 3v6l-5 3-5-3V5z\"/><path d=\"M4 14l4 2.3v4.5L4 23l-4-2.2v-4.5zM20 13l4 2.3v4.5L20 22l-4-2.2v-4.5z\" opacity=\".65\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "levels": ["disc", "donut", "petals", "ruins"],
       "tournament": {

@@ -20,6 +20,7 @@ import { loadPicture, show } from "./pictures.ts";
 import { PitStop } from "./pitstop.ts";
 import { Prey } from "./prey.ts";
 import { Purse } from "./purse.ts";
+import { theftWarning } from "./rules.ts";
 import { Signs } from "./signs.ts";
 import type { Pos, View } from "./view.ts";
 import { yardColor } from "./world.ts";
@@ -184,7 +185,7 @@ export class Hud {
     const t = self?.trailer ? state.trailers.get(self.trailer) : undefined;
     this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson));
     this.parking(self, t, C, view.backing, drive, state, content, touch);
-    this.warn(state, content, self, t, me, drive, can, busy, dt);
+    this.warn(state, content, self, t, me, drive, can, busy, touch, dt);
     const after = this.step === "steal" || this.step === "grab" || this.step === "done"; this.learned = after ? this.learned + dt : 0; this.mean = this.step === "done" ? this.mean + dt : 0;
     // First enjoy the parking, then comes the other half of the game.
     const teach = this.step && lesson && (!after || (this.learned > 3 && this.mean < 5 && !(this.t < this.big.until && this.big.level > 2))) ? this.teach(this.step, C, t, touch) : "";
@@ -248,11 +249,11 @@ export class Hud {
     return Math.abs(a) < least ? 0 : -Math.sign(a) * mirror;
   }
   /** Who is stealing from you, who is about to, how far you are yourself, and geese. */
-  private warn(state: TruckState, content: Content, self: Player | undefined, t: Trailer | undefined, me: string, on: boolean, can: string, busy: boolean, dt: number): void {
+  private warn(state: TruckState, content: Content, self: Player | undefined, t: Trailer | undefined, me: string, on: boolean, can: string, busy: boolean, touch: boolean, dt: number): void {
     let key = "", n = 0, bad = false, who: Player | undefined, text = "";
     const T = this.tail; T.quiet = Math.max(0, T.quiet - dt);
     if (on && self) {
-      if (self.thief) { who = state.players.get(self.thief); n = who?.tug ?? 0; text = "is stealing it! Boost!"; bad = true; }
+      if (self.thief) { who = state.players.get(self.thief); n = who?.tug ?? 0; text = theftWarning(content, self, who, touch); bad = true; }
       else if (self.tug > 0 && can !== "drop") { who = state.players.get(self.what); n = self.tug; text = "Stay close..."; }
       else if (t && self.safe <= 0) {
         // Somebody without a load who stays right behind you is up to something.

@@ -6,7 +6,7 @@ import { skyline } from "../../../../core/client/sky.ts";
 import { clock } from "../../../../core/client/shade.ts";
 import { spot, type Track } from "../../track.ts";
 import { drift, floorOf, near, roadsOf, verge } from "./green.ts";
-import { Kit, rgb, type RGB, type V3, type Steps } from "./kit.ts";
+import { Kit, rgb, type RGB, type V3, type Steps, ease } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { bushes, GORGE, gorge, mine as cave, trail } from "./deepcanyon.ts";
 import { birds, flags, lanes, stories, tumbleweeds, wisps } from "./canyonlife.ts";
@@ -22,7 +22,6 @@ const RIVER: [number, number][] = [[96, 60], [92, 180], [104, 250], [58, 320], [
 const MINE = { from: 88, to: 194 };
 const ROCKS = ["#a8482f", "#c4623a", "#b5533a", "#d47a48", "#93402f", "#d98850"];
 const lineTo = (x: number, z: number, list: readonly (readonly [number, number])[]) => { let least = Infinity; for (let i = 0; i + 1 < list.length; i++) { const [ax, az] = list[i], bx = list[i + 1][0] - ax, bz = list[i + 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz))); least = Math.min(least, Math.hypot(x - ax - bx * t, z - az - bz * t)); } return least; };
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Table mountains: middle, radius and height. None of them stands on the road. */
 const MESAS: [number, number, number, number][] = [[180, 90, 34, 40], [-60, 120, 40, 34], [60, 80, 22, 26], [-160, 190, 36, 46], [-200, 60, 30, 30], [170, 320, 30, 58], [330, 270, 46, 62], [440, 60, 44, 54], [420, 210, 40, 70], [20, 470, 40, 52], [170, 480, 50, 66], [-190, 410, 46, 58], [-300, 390, 44, 72], [-420, 190, 46, 60], [-500, 60, 46, 52], [-430, -120, 44, 60], [-250, -170, 48, 48], [-90, -110, 40, 40], [80, -120, 46, 56], [240, -90, 40, 46], [360, -70, 36, 60], [-340, 330, 26, 40]];
 
