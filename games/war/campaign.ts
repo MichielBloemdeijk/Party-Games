@@ -3,13 +3,13 @@ import { agreedLength, earliestEnd, quorum } from "../../core/shared/long.ts";
 import type { Guest } from "./deck.ts";
 import type { Fight, Force, Reason } from "./fight.ts";
 import { KINDS, buildMap, homeAt, type Building, type Find, type Kind, type Planet } from "./map.ts";
-import { EVENTS, EVENT_IDS, FLEET_NAMES, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, type Also, type Branch, type Choice, type EventId, type Idea, type Leader, type Mood, type Motion, type Part, type Plan, type Title, type Wonder } from "./deck.ts";
-import { bigTurn, BUILDINGS, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
+import { ABOUT_TECH, EVENTS, EVENT_IDS, FLEET_NAMES, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, type Also, type Branch, type Choice, type EventId, type Idea, type Leader, type Mood, type Motion, type Part, type Plan, type Title, type Wonder } from "./deck.ts";
+import { bigTurn, BUILDINGS, FULL_FLEET_ENERGY, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
 
 /** A fleet has a name for life, and learns from what it wins. */
 export interface Crew { name: number; xp: number }
 /** What came of an event. */
-export interface Outcome { event: EventId; pick: number; won: boolean }
+export interface Outcome { event: EventId; pick: number; won: boolean; fleetEnergy?: number }
 
 /** One person, or a few who win and lose together. */
 export interface Side {
@@ -148,7 +148,7 @@ export class Campaign {
   }
   /** Three for everybody. The cards you got stay yours, so nothing changes under your finger. The first of the three was given to nobody else, as long as there are enough. */
   private dealLeaders(): void {
-    const all = Object.keys(LEADERS) as Leader[], firsts = this.draw(all, all.length), left: Leader[] = [];
+    const all = (Object.keys(LEADERS) as Leader[]).filter((l) => this.state.rules.tech || !ABOUT_TECH.leaders.includes(l)), firsts = this.draw(all, all.length), left: Leader[] = [];
     this.state.sides.forEach((x, i) => {
       const mine = [firsts[i % firsts.length]];
       while (mine.length < 3) { if (!left.length) left.push(...this.draw(all, all.length)); const at = left.findIndex((l) => !mine.includes(l)); if (at < 0) { left.length = 0; continue; } mine.push(left.splice(at, 1)[0]); }
@@ -165,12 +165,13 @@ export class Campaign {
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
     const c = new Campaign(rng, {
       rules: { ...defaultRules(), ...rules }, phase: "choose", chapter: 1, turn: 1, planets,
-      sides: sides.map((people, i) => ({ home: homeAt(seats[i], n).next, seat: seats[i], people: [...people], stars: 0, goods: { energy: 3, minerals: 3, science: rules.economy === false ? 0 : 3 }, fleets: rules.economy === false ? [] : [-1, -1], orders: rules.economy === false ? [] : [-1, -1], goal: "", ideas: [], away: false, safe: false, wish: 0, gate: -1, there: 0, gifted: false, began: 0, lost: 0, hunted: false, brave: false, ...fresh() })),
+      sides: sides.map((people, i) => ({ home: homeAt(seats[i], n).next, seat: seats[i], people: [...people], stars: 0, goods: { energy: 3 * (rules.pace ?? 1), minerals: 3 * (rules.pace ?? 1), science: rules.economy === false ? 0 : 3 * (rules.pace ?? 1) }, fleets: rules.economy === false ? [] : [-1, -1], orders: rules.economy === false ? [] : [-1, -1], goal: "", ideas: [], away: false, safe: false, wish: 0, gate: -1, there: 0, gifted: false, began: 0, lost: 0, hunted: false, brave: false, ...fresh() })),
       twists: [], offer: [], chooser: -1, gold: -1, boom: "", pacts: [], choices: {}, host: -1, games, works, bigs, played: {}, bots: [...bots], writer: "", writes: -1, cards: [], emperor: -1, standing: -1, small: false,
       routes: [], titles: noTitles(), motion: "", mood: "", comet: -1, news: [],
     });
     for (const x of c.state.sides) c.man(x, x.fleets.length);
-    if (c.state.rules.economy) { c.settleNatives(n); c.dealLeaders(); c.state.sides.forEach((_, i) => c.deal(i)); }
+    if (!c.state.rules.tech) for (const p of planets) if (p.find === "coral") p.find = "spice";
+    if (c.state.rules.economy) { c.settleNatives(n); if (c.state.rules.leaders) c.dealLeaders(); c.state.sides.forEach((_, i) => c.deal(i)); }
     // A small planet of their own, that nobody can take in the first chapter: something to build on from the first turn.
     if (c.state.rules.economy) c.state.sides.forEach((x, i) => { const p = planets[x.home[0]]; p.owner = i; p.cradle = i; x.began = 1; });
     planets.forEach((_, i) => c.newGame(i));
@@ -285,6 +286,7 @@ export class Campaign {
   opened(side: number, idea: Idea): boolean { const t = TECHS[idea]; return this.state.sides[side].ideas.filter((i) => TECHS[i]?.branch === t.branch).length >= t.tier - 1; }
   /** New cards: one of every branch if there is one, and more for whoever may see more. */
   private deal(side: number): void {
+    if (!this.state.rules.tech) return;
     const x = this.state.sides[side], open = IDEA_IDS.filter((i) => !x.ideas.includes(i) && this.opened(side, i)), many = this.led(side, "oops") ? 5 : this.owns(side, "library") ? 4 : 3;
     const cards = (["fight", "make", "folk"] as Branch[]).flatMap((b) => this.draw(open.filter((i) => TECHS[i].branch === b), 1));
     x.cards = [...cards, ...this.draw(open.filter((i) => !cards.includes(i)), many - cards.length)];
@@ -389,13 +391,19 @@ export class Campaign {
     if (leader === "oops" && x.fleets.length) { x.fleets.pop(); x.orders.pop(); x.crew.pop(); this.deal(side); }
     return true;
   }
+  /** Either partner can win All In. Free planets have no rival owner, and nobody can attack a protected home. */
+  allInBlocked(side: number): boolean {
+    const { sides, choices, planets } = this.state;
+    const picks = sides[side].people.filter((id) => id in choices).map((id) => choices[id]);
+    return picks.length > 0 && picks.every((i) => planets[i].owner < 0 || this.cradled(i));
+  }
   /** What the game of this turn means for this side. "" takes it back. */
   setPlan(side: number, plan: Plan | "", foe = -1): boolean {
     const s = this.state, x = s.sides[side];
     if (!x || x.away || s.phase !== "choose" || (plan && !Object.hasOwn(PLANS, plan))) return false;
     if (plan === "feud" ? !s.sides[foe] || foe === side || s.sides[foe].away : false) return false;
     if (plan === "dayoff" && !this.owned(side).length) return false;
-    if (plan === "allin" && s.rules.economy && x.goods.energy < s.rules.plans.allin) return false;
+    if (plan === "allin" && (this.allInBlocked(side) || (s.rules.economy && x.goods.energy < s.rules.plans.allin))) return false;
     x.plan = plan; x.foe = plan === "feud" ? foe : -1;
     // Nobody attacks on a day off, so fleets that would go along stay where they are.
     if (plan === "dayoff") this.recall(side);
@@ -414,20 +422,34 @@ export class Campaign {
 
   canPay(side: number, part: Part = {}): boolean { return KINDS.every((k) => this.state.sides[side].goods[k] >= (part[k] ?? 0)); }
   private add(side: number, part: Part = {}, times = 1): void { const g = this.state.sides[side].goods, most = this.store(side); for (const k of KINDS) if (part[k]) g[k] = Math.max(0, Math.min(Math.max(most, g[k]), g[k] + part[k]! * times)); }
+  /** Energy instead of a fleet. Paying for the choice first can make room in the store. */
+  fleetEnergy(side: number, choice: Choice): number | undefined {
+    const x = this.state.sides[side];
+    if (choice.also !== "fleet" || x.fleets.length < this.state.rules.maxFleets) return;
+    const afterPay = Math.max(0, x.goods.energy - (choice.pay?.energy ?? 0));
+    return Math.max(0, Math.min(FULL_FLEET_ENERGY, this.store(side) - afterPay));
+  }
   /** Answers the event of a side. What comes of it happens right away. */
   answer(side: number, n: number): boolean {
     const s = this.state, x = s.sides[side], id = x?.event, c: Choice | undefined = id ? (EVENTS[id].choices as readonly Choice[])[n] : undefined;
     // What costs more than you have only takes what is there, but only for the last choice, because that one is always possible.
     if (!id || !c || s.phase !== "choose" || (!this.canPay(side, c.pay) && n < EVENTS[id].choices.length - 1)) return false;
+    const fleetEnergy = this.fleetEnergy(side, c);
     this.add(side, c.pay, -1);
     const won = c.luck === undefined || this.rng() < c.luck;
-    if (won) { this.add(side, c.get); if (c.also) this.also(side, c.also); } else this.add(side, c.oops, -1);
     x.outcome = { event: id, pick: n, won }; x.event = "";
+    if (won) {
+      this.add(side, c.get);
+      if (fleetEnergy !== undefined) {
+        this.add(side, { energy: fleetEnergy });
+        x.outcome.fleetEnergy = fleetEnergy;
+      } else if (c.also) this.also(side, c.also);
+    } else this.add(side, c.oops, -1);
     return true;
   }
   private also(side: number, what: Also): void {
     const s = this.state, x = s.sides[side];
-    if (what === "fleet") { if (!this.launch(side)) this.add(side, { energy: 4 }); }
+    if (what === "fleet") this.launch(side);
     if (what === "train") for (const c of x.crew) this.train(side, c);
     if (what === "star") x.stars += this.prize(1);
     if (what === "mine") { const own = this.owned(side), i = own.find((j) => !s.planets[j].building) ?? own.find((j) => s.planets[j].building === "mine" && s.planets[j].level < s.rules.maxLevel); if (i === undefined) this.add(side, { minerals: 6 }); else { const p = s.planets[i]; p.level = p.building ? p.level + 1 : 1; p.building = "mine"; } }
@@ -486,7 +508,9 @@ export class Campaign {
   // Resources
 
   /** The most a side can keep of each. */
-  store(side: number): number { return this.led(side, "sunny") ? Math.min(20, this.state.rules.gives.store) : this.state.rules.gives.store; }
+  store(side: number): number { const { gives, pace } = this.state.rules; return (this.led(side, "sunny") ? Math.min(20, gives.store) : gives.store) * pace; }
+  /** The wonders that somebody can build in this war. */
+  wonders(): Wonder[] { return WONDER_IDS.filter((w) => this.state.rules.tech || !ABOUT_TECH.wonders.includes(w)); }
   /** What a planet gives its owner every turn, of what it is made of. */
   planetYield(i: number): number {
     const { planets, rules: { gives }, boom } = this.state, p = planets[i], o = p.owner;
@@ -502,6 +526,7 @@ export class Campaign {
     for (const k of KINDS) g[k] += more;
     if (this.led(side, "soup")) g.science += 2;
     for (const r of this.sectors(side)) g[KINDS[r % 3]] += gives.sector * planets.filter((p) => p.region === r).length;
+    for (const k of KINDS) g[k] *= s.rules.pace;
     return g;
   }
   upkeep(side: number): number { return Math.max(0, this.state.sides[side].fleets.length - 2 - (this.knows(side, "admirals") ? 2 : 0) - Number(this.finds(side, "steel"))) * this.state.rules.cost.upkeep; }
@@ -553,7 +578,7 @@ export class Campaign {
   }
   raise(side: number, planet: number, what: Wonder): boolean {
     const p = this.state.planets[planet], n = this.wonderCost(side), s = this.state, site = this.site(side);
-    if (!p || p.owner !== side || !s.rules.economy || !Object.hasOwn(WONDERS, what) || this.done(planet) || (site >= 0 && site !== planet) || this.standsAt(what) >= 0 || !this.canPay(side, { energy: n, minerals: n, science: n })) return false;
+    if (!p || p.owner !== side || !s.rules.economy || !this.wonders().includes(what) || this.done(planet) || (site >= 0 && site !== planet) || this.standsAt(what) >= 0 || !this.canPay(side, { energy: n, minerals: n, science: n })) return false;
     if (!this.pay(side, "energy", n)) return false;
     this.pay(side, "minerals", n); this.pay(side, "science", n);
     p.great = what; p.wonder++;
@@ -620,6 +645,8 @@ export class Campaign {
     if (this.state.phase !== "choose" || side < 0 || this.state.sides[side].away || !this.reach(side).includes(planet)) return false;
     const was = this.state.choices[id];
     this.state.choices[id] = planet;
+    const x = this.state.sides[side];
+    if (x.plan === "allin" && this.allInBlocked(side)) x.plan = "";
     // Fleets that went along to the other planet stay where they were.
     if (was !== undefined && was !== planet) this.recall(side, was);
     return true;
@@ -668,7 +695,8 @@ export class Campaign {
     s.sides.forEach((x, i) => {
       if (x.event) this.answer(i, EVENTS[x.event].choices.length - 1);
       if (s.rules.economy && !x.leader && x.leaders.length) this.pickLeader(i, x.leaders[0]);
-      if (x.plan === "allin" && s.rules.economy && !this.pay(i, "energy", s.rules.plans.allin)) x.plan = "";
+      // An older saved turn can still have All In on a protected home.
+      if (x.plan === "allin" && s.rules.economy && (this.allInBlocked(i) || !this.pay(i, "energy", s.rules.plans.allin))) x.plan = "";
     });
     if (s.motion) s.doubleVote = this.behind();
     this.recall();
@@ -958,7 +986,7 @@ export class Campaign {
     for (const x of s.sides) Object.assign(x, { plan: "", foe: -1, dare: false, look: false, charm: -1, vote: -1, event: "", outcome: null });
     s.motion = ""; s.comet = -1;
     if (!s.rules.economy) return;
-    if (on.event.includes(s.turn)) for (const x of s.sides) { const left = EVENT_IDS.filter((e) => !x.past.includes(e)); if (!left.length) x.past = []; x.event = this.draw(left.length ? left : EVENT_IDS, 1)[0]; x.past.push(x.event); }
+    if (on.event.includes(s.turn)) for (const x of s.sides) { const all = EVENT_IDS.filter((e) => s.rules.tech || !ABOUT_TECH.events.includes(e)), left = all.filter((e) => !x.past.includes(e)); if (!left.length) x.past = []; x.event = this.draw(left.length ? left : all, 1)[0]; x.past.push(x.event); }
     if (on.vote.includes(s.turn) && s.chapter > 1) s.motion = this.draw(Object.keys(MOTIONS) as Motion[], 1)[0];
     // It comes down where whoever is behind can get at it.
     if (on.comet.includes(s.turn)) { const near = this.reach(this.behind()).filter((i) => !s.planets[i].hidden), free = near.filter((i) => s.planets[i].owner !== this.behind()); s.comet = this.draw(free.length ? free : near, 1)[0] ?? -1; }

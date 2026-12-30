@@ -421,22 +421,27 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     return [...sides.values()];
   }
 
+  private hasSurvivor(side: Side<P>): boolean { return side.members.some((p) => this.active(p)); }
+
   /** For games where somebody can win at once: the id of who wins now, "" while nobody may win yet, or undefined for the normal rules. */
   protected forced(): string | undefined { return undefined; }
 
   /** undefined = keep playing, null = a draw. */
   private findWinner(mode: MatchMode): Side<P> | null | undefined {
-    const all = this.sides(), forced = this.forced();
-    if (mode.winBy === "none" || !all.length || forced === "") return undefined;
-    if (forced) return all.find((side) => side.ids.includes(forced)) ?? null;
+    let sides = this.sides();
+    const forced = this.forced();
+    if (mode.winBy === "none" || !sides.length || forced === "") return undefined;
+    if (forced) return sides.find((side) => side.ids.includes(forced)) ?? null;
     if (mode.winBy === "last" && !mode.respawn) {
-      const standing = all.filter((side) => side.members.some((p) => this.active(p)));
-      if (standing.length === 0) return null;
-      if (standing.length === 1 && this.contestants > 1) return standing[0];
+      // Only surviving sides can win at the bell. A surviving team keeps all its knockouts.
+      sides = sides.filter((side) => this.hasSurvivor(side));
+      if (!sides.length) return null;
+      if (sides.length === 1 && this.contestants > 1) return sides[0];
     }
-    const top = [...all].sort((a, b) => b.kos - a.kos);
-    if (mode.winBy === "kos" && top[0].kos >= mode.koTarget) return top[1]?.kos === top[0].kos ? null : top[0];
-    if (mode.timeLimit > 0 && this.state.timer >= mode.timeLimit) return top[1]?.kos === top[0].kos ? null : top[0];
+    const [first, second] = sides.sort((a, b) => b.kos - a.kos);
+    if ((mode.winBy === "kos" && first.kos >= mode.koTarget) || (mode.timeLimit > 0 && this.state.timer >= mode.timeLimit)) {
+      return second?.kos === first.kos ? null : first;
+    }
     return undefined;
   }
 
@@ -458,7 +463,14 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. A game that gave everybody a place itself is always right, because that is what people saw. */
   protected result(): MatchResult {
     const s = this.state, own = !this.teams && (this.single || this.mode.winsNeeded <= 1) && [...s.players.values()].every((p) => !p.inGame || !!p.place), stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
-    const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, ...(this.single ? [stayed(side), side.kos] : [side.kos, stayed(side)])] }));
+    const all = this.sides();
+    // When the last sides go out together, their knockouts must not turn a draw into a win.
+    const wiped = this.single && this.mode.winBy === "last" && !this.mode.respawn && !all.some((side) => this.hasSurvivor(side));
+    const tiedAt = wiped ? Math.max(...all.map(stayed)) : -1;
+    const sides = all.map((side) => {
+      const wins = side.team ? s.teamWins[side.team] : side.members[0].wins, time = stayed(side);
+      return { side, rank: this.single ? [wins, time, time === tiedAt ? 0 : side.kos] : [wins, side.kos, time] };
+    });
     const better = (a: number[], b: number[]) => { const i = a.findIndex((v, n) => v !== b[n]); return i >= 0 && a[i] > b[i]; };
     const players = sides.flatMap(({ side, rank }) => side.members.map((p, n) => ({
       id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: own ? p.place! : 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,

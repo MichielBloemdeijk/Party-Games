@@ -264,7 +264,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
   private move(id: string, p: Player, cmd: Command, dt: number): void {
     const w = this.world, m = this.meta.get(id);
-    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow * (m?.brain ? straightOf(this.skillOf(p), m.brain) : 1); w.help = p.help * this.rules.catchUp; w.use = this.state.final ? this.rules.lastUse : 1;
+    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow * (m?.brain ? straightOf(this.skillOf(p), m.brain, this.content.levels[this.state.track]?.bots) : 1); w.help = p.help * this.rules.catchUp; w.use = this.state.final ? this.rules.lastUse : 1;
     stepCar(p, cmd, w, dt, (h) => {
       if (h.k === "fall") p.falls++;
       this.emit({ ...h, id } as Fx);

@@ -104,7 +104,8 @@ export function fightCard(f: Fight, seen: Seen, side: number, picture: Node, nam
 /** What the game that starts now means for one side at one planet. The numbers are from before the game. */
 export interface Duty { planet: number; how: "take" | "defend" | "rest" | "calm"; /** Attackers by side, with their fleets along. */ raids: { side: number; power: Force }[]; defence: Force; /** The people of the owner who are there. */ home: string[] }
 /** The war as it stands at the bell, when all choices are open. */
-const atBell = (seen: Seen): Campaign => new Campaign(() => 0, { ...seen.war, choices: seen.choices });
+type Bell = Pick<Seen, "war" | "choices">;
+const atBell = (seen: Bell): Campaign => new Campaign(() => 0, { ...seen.war, choices: seen.choices });
 const present = (c: Campaign, planet: number) => Object.keys(c.state.choices).filter((id) => c.state.choices[id] === planet && c.sideOf(id) >= 0 && c.state.sides[c.sideOf(id)].plan !== "dayoff");
 function dutyAt(c: Campaign, planet: number, side: number): Duty {
   const here = present(c, planet), owner = c.state.planets[planet].owner, raids = [...new Set(here.map((id) => c.sideOf(id)).filter((k) => k !== owner))].map((k) => ({ side: k, power: c.power(k, planet) }));
@@ -131,7 +132,7 @@ export function dutyWords(d: Duty, side: number, name: (side: number) => string,
 }
 
 /** What you have at your planet when the game would end like this, against the strongest number in your way. */
-export function standing(seen: Seen, me: string, place: (id: string) => number): { mine: number; theirs: number; ahead: boolean } | null {
+export function standing(seen: Bell, me: string, place: (id: string) => number): { mine: number; theirs: number; ahead: boolean } | null {
   const planet = seen.choices[me], c = atBell(seen), side = c.sideOf(me), p = c.state.planets[planet]; if (planet === undefined || !p || side < 0) return null;
   const here = present(c, planet), count = c.crowd(), beaten = (ids: string[]) => Math.max(0, ...ids.map((id) => count - place(id))), of = (k: number) => here.filter((id) => c.sideOf(id) === k), home = of(p.owner);
   const defence = c.defence(planet, home.length ? beaten(home) : undefined).n, raids = [...new Set(here.map((id) => c.sideOf(id)))].filter((k) => k !== p.owner).map((k) => ({ k, n: c.power(k, planet, beaten(of(k))).n })), most = (all: typeof raids) => Math.max(0, ...all.map((r) => r.n));
@@ -141,19 +142,24 @@ export function standing(seen: Seen, me: string, place: (id: string) => number):
 }
 
 /** How a tactic stands when the game would end like this. The same rules as in Campaign.payPlan. `ok` is null as long as nobody can tell. */
-export function tacticNow(seen: Seen, me: string, place: (id: string) => number, name: (side: number) => string): { plan: Plan; text: string; ok: boolean | null } | null {
+export function tacticNow(seen: Bell, me: string, place: (id: string) => number, name: (side: number) => string): { plan: Plan; text: string; ok: boolean | null } | null {
   const c = atBell(seen), side = c.sideOf(me), x = c.state.sides[side], count = c.crowd(); if (!x?.plan) return null;
   const best = (k: number) => Math.min(Infinity, ...(c.state.sides[k]?.people ?? []).map(place)), mine = best(side), known = Number.isFinite(mine);
   const aim = aimOf(c, side, x.plan, x.foe, name);
   if (x.plan === "feud") return { plan: x.plan, text: aim.short, ok: known && Number.isFinite(best(x.foe)) && mine !== best(x.foe) ? mine < best(x.foe) : null };
-  if (x.plan === "allin") { const d = dutyAt(c, seen.choices[me], side), now = known ? standing(seen, me, place) : null; return { plan: x.plan, text: aim.short, ok: now && (d.how === "defend" || (d.how === "take" && c.state.planets[d.planet].owner >= 0)) ? now.ahead : null }; }
+  if (x.plan === "allin") {
+    // Both partners get the same bet. Their own planet outcomes can still differ.
+    const positions = Object.fromEntries(Object.keys(seen.choices).map((id) => [id, place(id)]).filter(([, n]) => Number.isFinite(n)));
+    const won = known && c.judge(positions).some((f) => f.to === side && f.from >= 0 && (f.from !== side || !!f.home));
+    return { plan: x.plan, text: aim.short, ok: known ? won : null };
+  }
   return { plan: x.plan, text: aim.short, ok: known ? mine <= aim.place : null };
 }
 /** What you have to do for a tactic, with the real number: `place` is the last place that is good enough. */
 export function aimOf(c: Campaign, side: number, plan: Plan, foe: number, name: (side: number) => string): { long: string; short: string; place: number } {
   const count = c.crowd(), top = (n: number) => (n <= 1 ? "Win the game" : `End in the top ${n}`), small = (n: number) => (n <= 1 ? "come first" : `top ${n}`);
   if (plan === "feud") return { long: foe >= 0 ? `End above ${name(foe)}` : "End above somebody you pick", short: foe >= 0 ? `beat ${name(foe)}` : "", place: 0 };
-  if (plan === "allin") return { long: "Win a fight: take a planet from somebody, or keep yours", short: "win your fight", place: 0 };
+  if (plan === "allin") return { long: "Take a rival’s planet or hold yours when attacked.", short: c.state.sides[side].people.length > 1 ? "either of you wins a fight" : "win your fight", place: 0 };
   const n = plan === "boast" ? Math.ceil(count / 3) : plan === "study" ? c.usual(side, count) : Math.ceil(count / 2);
   return { long: plan === "dayoff" ? "You don’t fight this turn" : top(n), short: small(n), place: n };
 }

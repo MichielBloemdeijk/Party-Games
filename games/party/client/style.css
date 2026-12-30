@@ -69,6 +69,8 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 .wheel-key { display: grid; width: min(50%, calc(450 * var(--u))); gap: min(1.5vh, 14px); }
 .wheel-row { display: grid; grid-template-columns: 1.65em 1fr auto; align-items: center; gap: .45em; background: #172358; border: 3px solid var(--ink); box-shadow: inset 0 -5px #0003, 0 3px #0b103080; border-radius: .4em; padding: .23em .55em .35em .3em; font: 900 clamp(15px, 3.2vmin, 40px)/1 var(--title); text-transform: uppercase; }
 .wheel-row .sign { display: block; padding: .18em; background: var(--paint); width: 100%; aspect-ratio: 1; border-radius: .25em; color: white; }
+.wheel-row b { min-width: 0; overflow-wrap: anywhere; }
+.wheel-row small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 .8em/1.1 var(--title); text-transform: none; }
 .wheel-row strong { font-size: 1.2em; }
 .wheel-row.lit { background: var(--accent); color: var(--ink); transform: scale(1.04) rotate(-1deg); }
 @media (max-aspect-ratio: 1/1) {

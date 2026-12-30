@@ -556,11 +556,12 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     this.skipped = next === "on" ? this.skipped + dt : 0;
     if (s.skip !== next) s.skip = next;
   }
-  /** Somebody of the side with the most splats, or nobody after a tie: the same as when time is up. */
+  /** At the skip limit a surviving team keeps the splats of everyone who played for it. */
   private ahead(): string {
-    const [a, b] = [...pointsOf(this.state, this.mode)].sort((x, y) => y[1] - x[1]);
-    if (!a || a[1] === b?.[1]) return "nobody";
-    return typeof a[0] === "string" ? a[0] : [...this.state.players].find(([, p]) => p.inGame && p.team === a[0])?.[0] ?? "nobody";
+    const eligible = new Map<string | number, string>(), last = this.mode.winBy === "last" && !this.mode.respawn;
+    for (const [id, p] of this.state.players) if (p.inGame && (!last || p.alive)) eligible.set(this.teams ? p.team : id, id);
+    const [a, b] = [...pointsOf(this.state, this.mode)].filter(([side]) => eligible.has(side)).sort((x, y) => y[1] - x[1]);
+    return !a || a[1] === b?.[1] ? "nobody" : eligible.get(a[0])!;
   }
 
   protected override forced(): string | undefined { return this.rewards.forced() ?? this.goals.forced() ?? (this.skipped >= SKIP.longest ? this.ahead() : undefined) ?? (overtime(this.state, this.mode, this.single) ? "" : undefined); }
