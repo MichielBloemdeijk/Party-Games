@@ -373,7 +373,7 @@ describe("coming back", () => {
     expect(now.good).toBeGreaterThan(0.6);
   });
 });
-it("leaves out games that are not fair enough yet, until somebody wants them back", () => {
+it("offers Cheers by default and respects the games a host left out", () => {
   const rounds: Record<string, RoundModes> = { minigames: { cheers: mode("Cheers", []), rocket: mode("Rocket", []) }, ship: { scrap: mode("Scrapyard", [], 170), race: mode("Race", [], 170) } };
   const offered = (skip?: string) => {
     const content = defaultContent(), all = new Set<string>(); if (skip !== undefined) content.world.main.skip = skip;
@@ -381,8 +381,8 @@ it("leaves out games that are not fair enough yet, until somebody wants them bac
     for (let i = 0; i < 20 * 900; i++) { sim.tick(0.05); for (const g of sim.options) all.add(g); }
     return [...all].sort();
   };
-  expect(offered("ship/scrap")).toEqual(["minigames/cheers", "minigames/rocket", "ship/race"]);
-  expect(offered()).toEqual(["minigames/rocket", "ship/race"]);
+  expect(offered()).toEqual(["minigames/cheers", "minigames/rocket", "ship/race"]);
+  expect(offered("minigames/cheers, ship/scrap")).toEqual(["minigames/rocket", "ship/race"]);
   expect(offered("")).toEqual(["minigames/cheers", "minigames/rocket", "ship/race", "ship/scrap"]);
 });
 it("knows what a place is worth", () => { expect([1, 2, 3, 9].map((p) => worth("10,8,1", p))).toEqual([10, 8, 1, 1]); expect(worth("", 1)).toBe(0); });

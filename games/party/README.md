@@ -53,6 +53,6 @@ The parts that every game has are in [How it works](../../docs/how-it-works.md#t
 | `client/prizes.ts` | The prizes at the end, one by one |
 | `client/main.ts` | The cards, the points that fly and the names. In the look of [the screen kit](../../docs/screen.md) |
 
-A game takes part by itself as soon as its `game.json` has `rounds`. Points, seconds and how many games there are to choose from are settings in the console (T). Cheers and Scrapyard stay out of the default draw because camping can still pay off. Both can be played directly. The `skip` setting keeps any exclusions you have saved.
+A game takes part by itself as soon as its `game.json` has `rounds`. Points, seconds and how many games there are to choose from are settings in the console (T). Cheers is back in the default draw. Scrapyard stays out because camping can still pay off. You can play both directly. The `skip` setting keeps any exclusions you have saved.
 
 The line and the picture on a card come from `about` in `game.json` and from `rounds/<mode>.jpg` next to it. Without them the card shows those of the whole game. `npm run round-pictures` makes the pictures of the minigames again.
