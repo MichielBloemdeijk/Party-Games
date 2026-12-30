@@ -2,6 +2,7 @@ import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../cor
 import { anyway, bool, color, fair, fine, longEnough, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in metres, times in seconds, speeds in metres per second, money in dollars.
+export const BLOW_RANGE = 15;
 export const SPEC = {
   world: {
     // The truck
