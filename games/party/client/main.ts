@@ -49,7 +49,7 @@ const help = watch ? null : new Help("party");
 help?.set([
   ["The idea", ["Every round earns points for your pillar. <b>The highest score wins.</b>", "Last place gets a bonus with six or more players. The final counts double, including that bonus."]],
   ["Tournament", ["The host builds a playlist in the lobby. Everybody can veto one game or change their mind before the start.", "Play solo or in teams. A team earns the average of its players’ points each round. The team with the most points wins."]],
-  ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
+  ["Every round", ["Pick one of three games. Each vote adds a ticket to the wheel. Bots play but don’t vote. If nobody votes, all games have an equal chance.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", teams: () => state.players.get(me)?.inGame ? seen?.tournament?.teams ?? 0 : 0, pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => seen?.tournament ? [`Round ${seen.round} of ${seen.rounds}`] : [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
@@ -88,7 +88,7 @@ addEventListener("keydown", (e) => {
   if (e.repeat || round.frame || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
   if (e.code === "Escape" && menu) menu.open = !menu.open;
   const n = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1;
-  if (seen?.stage === "vote" && !seen.tournament && seen.options[n] && !menu?.visible) vote(n);
+  if (seen?.options[n] && !menu?.visible) vote(n);
 });
 // Between the games the arrow keys and a controller choose too. A round has the controller for itself.
 if (menu) steer({
@@ -104,7 +104,8 @@ const color = (g: Guest) => COLORS[g.color % COLORS.length], skin = (g: Guest) =
 const mug = (id: string) => { const g = seen!.guests[id], f = el("i", { className: "gh-head mug", tip: g.name }, face(color(g), skin(g))); f.style.setProperty("--c", color(g)); return f; };
 const name = (id: string) => el("b", { style: `color:${color(seen!.guests[id])}` } as never, seen!.guests[id].name);
 const mine = () => (seen && me in seen.guests ? seen.guests[me] : null);
-function vote(n: number): void { if (!mine() || seen!.votes[me] === n) return; chime(true); send({ k: "vote", n }); }
+function canVote(s: Seen): boolean { return s.stage === "vote" && !s.tournament && s.here.includes(me) && !s.guests[me].bot; }
+function vote(n: number): void { if (!seen || !canVote(seen) || seen.votes[me] === n) return; chime(true); send({ k: "vote", n }); }
 function details(game: string): string {
   const [id, mode] = game.split("/"), round = GAMES[id]?.rounds?.[mode];
   const time = round?.big ? `Up to ${Math.ceil(round.big / 60)} min` : "";
@@ -124,7 +125,7 @@ const title = (words: string, ...rest: (Node | string)[]) => el("h1", {}, words,
 /** With its own picture a sign on top of it is not needed. */
 function picture(game: string): HTMLElement { const src = roundImage(game), own = src !== GAMES[game.split("/")[0]]?.image; return el("div", { className: `picture${own ? " own" : ""}` }, el("img", { src, alt: "" }), gameIcon(game)); }
 function option(game: string, i: number): HTMLElement {
-  const detail = details(game), card = el("button", { className: "option", disabled: !mine(), onclick: () => vote(i) },
+  const detail = details(game), card = el("button", { className: "option", onclick: () => vote(i) },
     picture(game), el("b", {}, gameName(game)), el("span", { className: "about" }, gameAbout(game)),
     ...(detail ? [el("span", { className: "detail" }, detail)] : []),
     el("div", { className: "voters" }), el("strong", { className: "tickets" }));
@@ -137,7 +138,7 @@ function ballot(cards: HTMLElement, fresh: boolean): void {
   const s = seen!;
   if (fresh) cards.replaceChildren(...s.options.map(option));
   for (const [i, card] of [...cards.querySelectorAll("button")].entries()) {
-    card.disabled = !mine();
+    card.disabled = !canVote(s);
     const voters = Object.keys(s.votes).filter((id) => s.votes[id] === i && s.guests[id]);
     card.classList.toggle("on", s.votes[me] === i);
     card.ariaPressed = String(s.votes[me] === i);
@@ -157,19 +158,19 @@ function build(): void {
   // Cards come in once, and not again with every vote.
   // The buttons below are made again when somebody else is ready, and whoever had chosen one keeps it.
   const kept = dock.contains(document.activeElement) && document.activeElement!.classList.contains("big");
-  const now = `${s.round} ${part} ${s.options.join()}`, fresh = now !== built, laws = part === "vote" && !!me && s.writer === me && !s.law;
+  const now = `${s.round} ${part} ${s.options.join()}`, fresh = now !== built, laws = part === "vote" && s.here.includes(me) && s.writer === me && !s.law;
   cards.className = part;
   // Do not replace the law buttons underneath a finger, either.
   if (fresh || !laws) dock.replaceChildren();
   $("hud").classList.toggle("seen", !fresh); $("hud").classList.toggle("choosing", laws); built = now;
   if (part === "vote") {
-    const chosen = s.here.filter((id) => id in s.votes).length;
-    const hint = !mine() ? "Everybody is voting" : s.votes[me] === undefined ? "Pick a game to add a ticket" : `${chosen} of ${s.here.length} voted`;
     if (s.tournament) {
       top(title(ticket(s.tournament.games[s.round - 1]).title), el("p", {}, clock, "Time for a law"));
       cards.replaceChildren();
     } else {
-      top(title(s.times > 1 ? `Final · ×${s.times} points` : "Pick a game"), el("p", {}, clock, hint));
+      const people = s.here.filter((id) => !s.guests[id].bot).length;
+      const hint = canVote(s) && s.votes[me] === undefined ? "One ticket each" : `${Object.keys(s.votes).length} of ${people} voted`;
+      top(title(s.times > 1 ? `Final · ×${s.times} points` : "Pick a game"), el("p", {}, clock, hint, people < s.here.length ? " · Bots don’t vote" : ""));
       ballot(cards, fresh);
     }
     if (laws) {
@@ -401,7 +402,10 @@ function frame(at: number): void {
   if (!round.frame) come = null;
   if (come && (part === "play" || since > turning() + LANDED)) { const now = come; come = null; now(); }
   if (round.covers) return;
-  if (state.clock !== ticked) { ticked = state.clock; setText(clock, state.clock >= 0 ? String(state.clock) : ""); if (part === "vote" && ticked > 0 && ticked <= 5 && seen!.votes[me] === undefined) tick(ticked === 1); }
+  if (state.clock !== ticked) {
+    ticked = state.clock; setText(clock, state.clock >= 0 ? String(state.clock) : "");
+    if (seen?.stage === "vote" && ticked > 0 && ticked <= 5 && seen.here.includes(me) && (seen.tournament ? seen.writer === me : seen.votes[me] === undefined)) tick(ticked === 1);
+  }
   const now = `${part} ${state.players.get(me)?.host} ${shown} ${prizes.done}`;
   // While a game comes into view nothing changes behind it.
   if (seen && key !== now + text && !(round.frame && !round.waits)) {

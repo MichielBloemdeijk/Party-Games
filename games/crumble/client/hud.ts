@@ -13,7 +13,7 @@ import { PRACTICE } from "../../../core/shared/match.ts";
 import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { isFinale, racePlace, teamPlaces, warnEdge } from "../stakes.ts";
+import { isFinale, podium, warnEdge } from "../stakes.ts";
 import { Arrows, Score, boxOf, type Standing } from "./faces.ts";
 import { Intro } from "./intro.ts";
 import { Knockouts } from "./ko.ts";
@@ -69,13 +69,13 @@ export class Hud {
     const self = state.players.get(me), mode = content.modes[state.mode]; if (!mode) return;
     const live = state.phase === "playing", R = content.world.main, cd = R.cooldownScale, teams = mode.teams >= 2, byKos = mode.winBy === "kos" || mode.winBy === "none", guns = mode.health > 0;
     const race = !teams && mode.winBy === "kos" && mode.finale > 0;
-    const places = teams && state.phase === "results" ? teamPlaces(state) : null;
+    const finish = state.phase === "results" ? podium(state, mode) : null;
     let i = 0; if (this.people.length > state.players.size) this.people.length = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
       s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.falls = race ? p.falls : undefined;
-      s.place = state.phase !== "results" ? undefined : places ? places.get(p.team) : race ? racePlace(state, p) : placeOf(state, p, byKos);
+      s.place = finish?.place(p);
     }
     this.people.length = i;
 
@@ -115,7 +115,7 @@ export class Hud {
       phase: view.finishing && state.phase === "results" ? "playing" : picking ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
       music: mode.winBy !== "none" && { theme: "drive", from: mode.finale || 30 },
       line: !live ? "" : self?.ghost ? this.haunts < FIRST || this.booed ? "" : (touch ? "Tap Boo near somebody" : padOn() ? `${hint("Left click")} near somebody scares them` : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
-      winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
+      winner: finish?.winner, ...series(state, mode, TEAM_NAMES),
       badge: (id) => { const p = state.players.get(id); if (p?.ghost && id === me) return "You"; return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
     view.free = taught && !picking ? this.kit.free : null;
@@ -231,11 +231,4 @@ export class Hud {
     }
     if (f.k === "hit" && f.off && f.power > 5 && (f.by === me || f.id === me)) { const a = view.spot(f.id); if (a) this.pop(f.power > 9 ? "Smash!" : "Pow!", a.x, a.y, "#ffffff", Math.min(1.7, 0.8 + f.power / 12)); }
   }
-}
-
-/** Who won, as the rules said it. The others come after that by their score. */
-function placeOf(state: GameState, p: Player, byKos: boolean): number {
-  if (state.winner.startsWith(`${p.name} wins`)) return 1;
-  let place = 2; for (const o of state.players.values()) if (o.inGame && o !== p && !state.winner.startsWith(`${o.name} wins`) && (byKos ? o.kos > p.kos : o.wins > p.wins || (o.wins === p.wins && o.kos > p.kos))) place++;
-  return state.winner === "Draw" ? place - 1 : place;
 }
