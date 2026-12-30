@@ -21,12 +21,6 @@ body.crumble .gh-tag.mine b:not(:empty) { font-size: max(19px, calc(28 * var(--u
 #plates .pop { position: absolute; left: 0; top: 0; font: 900 20px/1 var(--title); text-transform: uppercase; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; white-space: nowrap; will-change: transform; }
 #plates .pop { rotate: -6deg; }
 
-/* The way to the fighters, in the menu */
-#menu .classes { display: none; }
-#menu .fighter { position: relative; display: grid; grid-template-columns: 46px 1fr; align-items: center; column-gap: 12px; width: 100%; margin-top: 10px; padding: 10px 14px; text-align: left; color: #fff; background: linear-gradient(100deg, #ff7a2e, #e8364f); border: 3px solid var(--ink, #0b1030); border-radius: 9px; box-shadow: inset 0 -5px 0 #0003, inset 0 2px 0 #fff6; }
-#menu .fighter[hidden] { display: none; }
-#menu .fighter i { grid-row: 1 / 3; font-size: 32px; display: grid; place-items: center; } #menu .fighter b { font: 900 21px/1.05 var(--title); text-transform: uppercase; } #menu .fighter span { font-size: 13px; font-weight: 700; opacity: .95; }
-#menu .fighter:hover:enabled { filter: brightness(1.1); transform: translateY(-1px); }
 
 /* Choose your fighter */
 /* It is also a .pane, which has a frame of its own. */

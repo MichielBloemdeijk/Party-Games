@@ -81,7 +81,7 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. Players who are still tied share a place, even when the leaders play on. Everyone who shares first gets a win. The result of a match has it as `place`.
 
-The [countdown music](../../docs/screen.md#music-against-the-clock) follows the part you play. In Group Photo the last flash ends the tune so you can look at the album. In Cheers it ends at the toast. The music button in the lobby turns it off on this device.
+The [countdown music](../../docs/screen.md#music-against-the-clock) follows the part you play. In Group Photo the last flash ends the tune so you can look at the album. In Cheers it ends at the toast. The **Music** slider under **Settings** turns it off on this device.
 
 ## Watching on TV
 

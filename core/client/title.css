@@ -41,21 +41,6 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
 /* The longer campaign leads the row, even when another game has focus. */
 .tile[data-place=war] svg { width: clamp(80px, 9.8vw, 162px); height: clamp(80px, 9.8vw, 162px); }
 .tile[data-place=war] b { font-size: clamp(20px, 2.1vw, 36px); }
-.party-options { grid-template: minmax(0,1fr) / minmax(0,1fr); }
-.party-options .plate2 { background: #302077; color: var(--cream); display: grid; gap: 20px; width: min(525px,100%); max-height: 100%; overflow-y: auto; padding: clamp(16px,4vw,35px); text-align: center; animation: pop .3s both; }
-.party-options h2 { margin: 0 0 8px; font-size: clamp(22px,6.6vw,43px); text-wrap: balance; text-shadow: 0 3px var(--ink); }
-.party-options button:not(.small) { display: grid; gap: 6px; padding: 20px 10px; font-size: clamp(20px,5.3vw,30px); }
-.party-options .vote { --c: #ce3264; }
-.party-options small { font: 800 clamp(13px,3vw,17px)/1.2 system-ui,sans-serif; text-transform: none; text-wrap: balance; }
-.party-options .small { justify-self: center; min-width: 106px; min-height: 44px; }
-.party-options button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
-@media (max-height: 460px) {
-  .party-options { padding: 8px; }
-  .party-options .plate2 { padding: 12px 18px 18px; gap: 14px; }
-  .party-options h2 { font-size: 25px; margin: 0; }
-  .party-options button:not(.small) { padding: 8px; font-size: 19px; }
-  .party-options small { font-size: 14px; }
-}
 /* ---- behind the wheel */
 .box { width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 15px; padding: 24px; } .box .account { display: grid; gap: 12px; } .box .device h2 { min-width: 0; overflow-wrap: anywhere; }
 .box .device { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .device button { flex: none; } .box h2 { margin: 0; font-size: 21px; color: var(--cream); }
@@ -146,11 +131,4 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   #title .corner, #title .corner .records { gap: 5px; }
   #title .corner :is(.round,.records .candy) { width: 40px; height: 40px; }
 }
-#title .sign-in { min-height: 44px; } #title .sign-in svg { display: none; }
 /* Upright there is no room for the words. */
-@media (max-width: 620px) and (orientation: portrait) {
-  #title .corner:has(.sign-in:not([hidden])), #title .corner:has(.sign-in:not([hidden])) .records { gap: 5px; }
-  #title .corner:has(.sign-in:not([hidden])) .candy.candy.candy { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; flex: none; }
-  #title .sign-in span { display: none; } #title .sign-in svg { display: block; width: 20px; height: 20px; }
-}
-@media (max-width: 340px) and (orientation: portrait) { #title .corner:has(.sign-in:not([hidden])) .candy.candy.candy { width: 38px; height: 38px; } #title .corner:has(.sign-in:not([hidden])), #title .corner:has(.sign-in:not([hidden])) .records { gap: 4px; } }

@@ -1,6 +1,9 @@
 {
   "name": "Fore!",
   "about": "Crazy minigolf where everybody plays at the same time. Pull back, let go, and knock the others into the water.",
+  "families": [
+    {"name": "Rush", "long": {"rush": "Short", "tour": "Long"}}
+  ],
   "rounds": {
     "rush": {
       "name": "Fore!",

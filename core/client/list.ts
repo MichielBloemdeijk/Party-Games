@@ -15,21 +15,19 @@ function row(a: Listed): HTMLElement {
     ...(counts ? [bar, el("small", {}, `${a.times} of ${a.goal}`)] : []), ...(a.who.length ? [el("small", {}, `Earned by ${names(a.who)}`)] : []));
 }
 
-/** What you can earn in this game, or without one in every game, and who has it. The button for it is in the menu and the main menu. */
+/** What you can earn in this game, or without one in every game, and who has it. Behind the cup in the menu and the main menu. */
 export class AchievementList extends Pane {
-  readonly button = el("button", { hidden: true, onclick: () => { this.toggle(); this.button.blur(); void this.refresh(); } });
   private game: string;
   private title: string;
-  constructor(game = "", title = "") { super("list"); this.game = game; this.title = title; }
+  constructor(game = "", title = "") { super("list"); this.game = game; this.title = title; this.fill("Achievements", [], []); }
+  override toggle(on = this.box.hidden): void { super.toggle(on); if (on) void this.refresh(); }
 
   async refresh(): Promise<void> {
     let all: Listing;
     try { all = await (await fetch("/achievements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: playerCode }), signal: AbortSignal.timeout(3000) })).json(); }
-    catch { return; }
+    catch { this.fill("Achievements", [], [el("p", {}, "The server does not answer now. Try again in a moment.")]); return; }
     const own: [string, Listed[]][] = this.game ? [[this.title, all[this.game] ?? []]] : Object.entries(GAMES).map(([id, g]) => [g.name, all[id] ?? []]);
     const parts = [...own, ["In all games", all[""] ?? []] as [string, Listed[]]].filter(([, list]) => list.length), got = (list: readonly Listed[]) => `${list.filter((a) => a.earned).length} of ${list.length}`;
-    this.button.hidden = !parts.length;
-    this.button.textContent = `Achievements (${got(parts.flatMap(([, list]) => list))})`;
     this.fill("Achievements", [], parts.flatMap(([title, list]) => [el("h2", {}, title, el("small", {}, got(list))), el("ul", { className: "earnable" }, ...list.map(row))]));
   }
 }

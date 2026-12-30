@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField } from "../../core/shared/common.ts";
-import { anyway, bool, color, fair, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, every, fair, fine, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units (1 = default player width). Times are in seconds.
 // "Knock" is how many units a hit pushes a target that has 0% damage.
@@ -7,12 +7,12 @@ export const SPEC = {
   world: {
     practice: practiceField(60),
     speedScale: num(1, 0.2, 3, "Multiplies everyone's walking speed"),
-    knockScale: num(1, 0, 5, "Multiplies all knockback"),
-    damageScale: num(1, 0, 5, "Multiplies all damage"),
-    cooldownScale: num(1, 0, 3, "Multiplies all cooldowns and reloads"),
+    knockScale: fine(1, 0, 5, "Multiplies all knockback"),
+    damageScale: fine(1, 0, 5, "Multiplies all damage"),
+    cooldownScale: fine(1, 0, 3, "Multiplies all cooldowns and reloads"),
     damageToKnock: num(3.6, 0, 10, "Extra knockback per 100% damage. 1 = double at 100%, 3.6 = nearly five times as far"),
     fewPeople: num(0.12, 0, 1, "Extra damage for every player short of eight, in modes where you come back, so that small matches are lively too"),
-    knockDecay: num(4, 1, 15, "Higher = knockback is snappier over the same distance"),
+    knockDecay: fine(4, 1, 15, "Higher = knockback is snappier over the same distance"),
     knockControlLoss: num(0.7, 0, 1, "How much steering you lose during strong knockback"),
     playerRadius: num(0.5, 0.2, 1.5),
     coyoteTime: num(0.07, 0, 0.5, "Grace time over a hole before you fall"),
@@ -32,9 +32,9 @@ export const SPEC = {
     slamDamage: num(22, 0, 100),
     finaleKnock: num(1.15, 1, 5, "How much further everybody flies in the last seconds"),
     ghosts: fair(anyway, bool(true, "Knocked out for the rest of the round? Then you float around and can push the others a little")),
-    ghostSpeed: num(6, 1, 20),
-    ghostLeash: num(5, 1, 30, "How far a ghost can float away from the floor, or it would be out of the picture"),
-    ghostPush: num(1, 0, 10, "How far a boo pushes, in units. Does no damage"),
+    ghostSpeed: fine(6, 1, 20),
+    ghostLeash: fine(5, 1, 30, "How far a ghost can float away from the floor, or it would be out of the picture"),
+    ghostPush: fine(1, 0, 10, "How far a boo pushes, in units. Does no damage"),
     ghostRange: num(2, 0.5, 8, "How close a ghost has to be"),
     ghostCooldown: num(4, 0.2, 30),
     ghostRest: num(1.5, 0, 10, "Seconds in which the same player can't be pushed by a ghost again"),
@@ -45,8 +45,8 @@ export const SPEC = {
     lookAhead: num(0.16, 0, 0.6, "How far the camera shifts toward the cursor"),
     lean: num(0.32, 0, 1, "How far the camera leans toward the others and the middle"),
     follow: num(10, 1, 40, "Camera follow speed"),
-    shake: num(1, 0, 4, "Screen shake"),
-    particles: num(1, 0, 3),
+    shake: fine(1, 0, 4, "Screen shake"),
+    particles: fine(1, 0, 3),
     volume: num(0.5, 0, 1),
   },
   bots: {
@@ -80,7 +80,7 @@ export const SPEC = {
     wallDamage: num(1, 0, 200, "Damage to barriers per hit"),
     blastRadius: num(0, 0, 12, "0 = no explosion"),
     blastIgnoresWalls: bool(false),
-    fuse: num(1, 0, 10, "Lobbed only: seconds from throw to explosion"),
+    fuse: fine(1, 0, 10, "Lobbed only: seconds from throw to explosion"),
     tileHits: num(0, 0, 2, "Hits to the tile at the centre. 2 = drops a solid tile"),
     tileSplash: num(0, 0, 2, "Hits to surrounding tiles"),
     tileSplashRadius: num(2.3, 0, 12),
@@ -135,7 +135,7 @@ export const SPEC = {
     roomSize: num(5, 3, 13, "Square only: smallest room, in tiles"),
     randomHoles: num(0, 0, 0.6, "Share of tiles missing"),
     randomCracks: num(0, 0, 1, "Share of tiles already cracked"),
-    seed: num(1, 1, 999, "Changes the random layout"),
+    seed: every(1, num(1, 1, 999, "Changes the random layout")),
     map: text("", "Optional hand-drawn map, replaces the shape. Or the letter of an obstacle. Hex: # floor, x cracked, . hole, odd rows shift half a tile. Square: # wall, . floor, x cracked, _ hole.", true),
     smallMap: text("", "Another map, for when there are fewer than 8 players. Empty = always the same one", true),
     randomObstacles: num(0, 0, 0.5, "Share of tiles with an obstacle. Only without a Map text"),
@@ -156,7 +156,7 @@ export const SPEC = {
     regenRate: num(20, 0, 500, "Health per second after that. 0 = never"),
     respawnWait: num(0, 0, 20, "Extra seconds before you come back"),
     spawnShield: num(0, 0, 10, "Seconds of protection at the start and after coming back. Shooting and ramming end it"),
-    knockScale: num(1, 0, 5, "Multiplies all knockback and recoil"),
+    knockScale: fine(1, 0, 5, "Multiplies all knockback and recoil"),
     breaksFloor: bool(true, "Bombs and rockets damage the floor"),
     sight: bool(false, "You only see enemies that you or your teammates have in view"),
     tileRegrow: num(0, 0, 120, "Seconds until a tile returns. 0 = never"),

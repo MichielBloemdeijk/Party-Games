@@ -8,6 +8,7 @@ import { pointed } from "../../../core/client/frame.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { joinToWatch } from "../../../core/client/long.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { pick } from "../../../core/client/options.ts";
 import { volume } from "../../../core/client/audio.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -417,18 +418,11 @@ const hud = new FlareHud({ showClash: (from, to) => {
 } });
 // The help opens by itself the first time, but nobody can close it on a big screen.
 if (watch) document.getElementById("help")!.hidden = true;
-const extra = el("div");
 /** Only looks and sound. The rules stay the same. */
-const skinButtons = SKIN_IDS.map((id) => el("button", { onclick: () => room.send("content", { op: "set", group: "world", id: "main", key: "skin", value: id }) }, SKINS[id]?.name ?? "Space"));
-const skinChoice = el("div", {}, el("h2", {}, "Skin"), el("div", { className: "chips" }, ...skinButtons), el("p", { className: "note" }, "How everything looks and sounds. The rules stay the same."));
-function showSkins(): void {
-  const you = state.players.get(me), may = !!you?.host || state.openAdmin;
-  skinChoice.hidden = !!content!.modes[state.mode]?.chapters;
-  skinButtons.forEach((b, i) => { b.disabled = !may; b.classList.toggle("on", SKIN_IDS[i] === skinOf(content!)); });
-}
+const skins = pick("Skin", SKIN_IDS.map((id) => [SKINS[id]?.name ?? "Space", id] as const), () => skinOf(content!), (value) => room.send("content", { op: "set", group: "world", id: "main", key: "skin", value }), { note: "How everything looks and sounds. The rules stay the same.", when: () => !content!.modes[state.mode]?.chapters });
 const menu = session && new Menu(saved("name"), {
   ...session.actions, console: () => admin!.toggle()
-}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), extra: [skinChoice, extra], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), shared: [skins], resume: { name: "campaign", act: () => send({ k: "revive" }) }, watch: () => (content?.modes[state.mode]?.chapters ? "/flare?watch" : ""), map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
@@ -544,7 +538,7 @@ function frame(now: number): void {
     hud.update(state, w, you, hex, camp.on && head && goods ? { head, goods, planning: camp.planning, score: (n) => camp.score(n), note: (n) => camp.note(n), wonder: camp.canWonder && o ? { ...camp.wonder(w), on: camp.raising } : null } : undefined);
     if (watch && state.phase === "lobby") hud.idle(state.winner || "Nobody has started yet");
     else if (watch && !camp.on && !holding) hud.broadcast(state, counts, content, hex);
-    extras(); showSkins();
+    extras();
     label(w, v, o, act, places, marks);
     marked = marks;
     // What else is at the bottom of the screen has to stay above the bar.
@@ -671,14 +665,12 @@ const self_ = () => state.players.get(me);
 let extraKey = "";
 /** What the menu and the explanation say about campaigns. */
 function extras(): void {
-  const mode = content!.modes[state.mode], long = mode?.chapters > 0, old = state.phase === "lobby" && state.players.get(me)?.host ? state.old ?? "" : "", key = `${long}${old}${state.mode}${mode?.together}${mode?.suns}${hintsNow()}`;
+  const mode = content!.modes[state.mode], long = mode?.chapters > 0, key = `${long}${state.mode}${mode?.together}${mode?.suns}${hintsNow()}`;
   if (key === extraKey) return;
   extraKey = key;
   // Nobody can take a Capital in a campaign, and there is no final round.
   const help = mode?.suns && !long ? sunsHelp(mode.together) : standardHelp(!!mode?.together, long);
   hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^You also win as soon|^In the mode Black/.test(x))])] : help);
-  extra.replaceChildren(...(old ? [el("h2", {}, "The campaign before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${old}.`))] : []),
-    ...(long ? [el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/flare?watch", target: "_blank" }, "open the map without buttons"), ".")] : []));
 }
 /** Without factions there is nothing to choose. */
 function menuContent(c: Content): MenuContent {

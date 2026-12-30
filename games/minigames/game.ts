@@ -5,7 +5,7 @@ import { PartySim } from "./sim.ts";
 
 /** Every minigame is a mode. The name of this folder is the name of its room and its page. */
 export default defineGame({
-  store, bots: 5,
+  store, levelsAreRules: true, bots: 5,
   tvEvents: ["out", "greet"] satisfies Fx["k"][],
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1] },

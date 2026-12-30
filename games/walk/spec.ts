@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { bool, color, fine, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in metres, times in seconds. x goes to the front of the bus, y to its right side.
 export const SPEC = {
@@ -46,7 +46,7 @@ export const SPEC = {
     pay: num(1.6, 0.2, 20, "Seconds at the wheel for one point"),
     few: num(1.3, 0.2, 10, "With two or three people it takes this many times longer"),
     seat: num(1.4, 0.5, 4, "How close you must be to take the wheel"),
-    belt: num(2, 0, 5, "Seconds that nobody can pull out a new driver"),
+    belt: fine(2, 0, 5, "Seconds that nobody can pull out a new driver"),
     ring: num(1.3, 1, 2, "People at the wheel keep this many times more room between them than anywhere else, so that you can see who is who"),
     pull: num(1.6, 0.1, 5, "Seconds of pulling to get somebody out of the seat"),
     behind: num(1.4, 0, 3, "Somebody without points pulls this much faster than the leader"),
@@ -89,8 +89,8 @@ export const SPEC = {
     crowd: num(9, 3, 99, "With this many people there is a longer bus with two wheels"),
   },
   view: {
-    shot: num(1, 0, 2, "How far the camera goes ahead of the bus to see who flies out"),
-    shake: num(1, 0, 4), particles: num(1, 0, 3), volume: num(0.5, 0, 1), fog: num(1, 0.2, 3, "Higher = you see less far"),
+    shot: fine(1, 0, 2, "How far the camera goes ahead of the bus to see who flies out"),
+    shake: fine(1, 0, 4), particles: fine(1, 0, 3), volume: num(0.5, 0, 1), fog: num(1, 0.2, 3, "Higher = you see less far"),
   },
   bots: {
     name: text("New difficulty"),

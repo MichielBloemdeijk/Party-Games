@@ -5,11 +5,12 @@ import { el } from "../../../core/client/dom.ts";
 import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
+import { onOff } from "../../../core/client/options.ts";
 import { padOn } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, mirror, saved, startSound } from "../../../core/client/session.ts";
+import { Session, mirror, save, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { stepCar, type Car, type Road } from "../drive.ts";
 import { store } from "../library.ts";
@@ -19,7 +20,7 @@ import type { Content } from "../spec.ts";
 import { highlight } from "./highlight.ts";
 import { Controls, type Key } from "./hud/controls.ts";
 import { wholeCups, withCups } from "./hud/cups.ts";
-import { Garage } from "./hud/garage.ts";
+import { carKit } from "./hud/garage.ts";
 import { Hud, rulesText } from "./hud/hud.ts";
 import { levelMap } from "./hud/map.ts";
 import { Touch } from "./hud/touch.ts";
@@ -54,11 +55,9 @@ const practice = new Practice(() => lessonOf(state, content!, me, (f) => happene
 
 const hud = new Hud(() => { menu.open = true; }, touch.buttons);
 /** Steering by yourself is for who wants it, and only counts for you. */
-const helpKey = "race-help", helpButtons = [true, false].map((on) => el("button", { type: "button", onclick: () => { try { localStorage.setItem(helpKey, on ? "1" : "0"); } catch { /* private window */ } helping(); } }, on ? "On" : "Off"));
-const helping = (): void => { steers = saved(helpKey) !== "0"; helpButtons.forEach((b, i) => { b.classList.toggle("on", steers === (i === 0)); b.setAttribute("aria-pressed", String(steers === (i === 0))); }); };
-let steers = true; helping();
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), extra: [el("h2", {}, "Steering help"), el("div", { className: "chips" }, ...helpButtons), el("p", { className: "note" }, "Keeps your car on the road a little. Without it you can be faster.")], minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), facts: (m: Content["modes"][string]) => (m.races > 1 ? [`${m.races} tracks`, `about ${Math.round(m.races * 2.3)} minutes`] : []), pickerLabels: { get place() { return wholeCups(content, state.mode) ? "Cup" : "Track"; } } } as never);
-const garage = new Garage();
+let steers = saved("race-help") !== "0";
+const steering = onOff("Steering help", () => steers, (on) => { steers = on; save("race-help", on ? "1" : "0"); }, { note: "Keeps your car on the road a little. Without it you can be faster." });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), personal: [steering], kit: carKit(() => content!), minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), pickerLabels: { get place() { return wholeCups(content, state.mode) ? "Cup" : "Track"; } } } as never);
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -113,7 +112,7 @@ function frame(now: number): void {
   if (part !== wasTrack) { wasTrack = part; if (lesson || state.stage === "lights") view.chase.cut(); }
   view.target = me;
   help.set(rulesText(settings, shown, touch.active));
-  menu.update(state as never, withCups(content!, state.mode, state.level) as never, me); if (menu.visible) garage.update(content!, real);
+  menu.update(state as never, withCups(content!, state.mode, state.level) as never, me);
   touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table" && !(real.time > 0), exact.boosting || exact.power > settings.drive.main.boostFrom, !!self.item && !self.roll);
   // The first lap says that you can pull to brake.
   touch.teach(!!lesson || (state.race === 0 && real.lap <= 1 && state.stage === "race"));

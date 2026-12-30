@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { anyway, bool, color, fair, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, fine, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units: a cell of a map is 2 wide. Times are in seconds.
 export const SPEC = {
@@ -28,7 +28,7 @@ export const SPEC = {
     weight: num(5, 1, 20, "How many times heavier a heavy ball is"),
     sticks: num(15, 2, 45, "Faster than this even a sticky ball goes over the cup"),
     magnet: num(10, 0, 40, "How hard the hole pulls with a magnet"),
-    reach: num(5, 1, 20, "From how far away"),
+    reach: fine(5, 1, 20, "From how far away"),
     crooked: num(0.75, 0, 4, "How crooked an egg rolls, in radians a second"),
     frost: num(0.4, 0.05, 1, "How fast a frozen ball slows down, where 1 is as always"),
     afterBounce: num(2.5, 0, 20, "How far the dotted line goes on after the first bounce"),
@@ -36,11 +36,11 @@ export const SPEC = {
   view: {
     height: num(19, 8, 50, "Camera height"),
     tilt: num(9, 0, 40, "How far the camera sits behind you"),
-    lead: num(3, 0, 10, "How far the camera looks ahead to the cup"),
-    follow: num(5, 1, 30, "Camera follow speed"),
+    lead: fine(3, 0, 10, "How far the camera looks ahead to the cup"),
+    follow: fine(5, 1, 30, "Camera follow speed"),
     pull: num(0.34, 0.1, 0.8, "How far you pull for a full shot, as a part of the short side of the screen"),
-    shake: num(1, 0, 4, "Screen shake"),
-    particles: num(1, 0, 3),
+    shake: fine(1, 0, 4, "Screen shake"),
+    particles: fine(1, 0, 3),
     volume: num(0.5, 0, 1),
   },
   bots: {

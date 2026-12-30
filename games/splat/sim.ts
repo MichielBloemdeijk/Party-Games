@@ -198,7 +198,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     }
   }
   private dismiss(): void { for (const id of this.crowd) super.removePlayer(id); this.crowd.clear(); }
-  override startMatch(): void { this.goals.on = true; if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true; this.goals.restore(); this.dismiss(); this.gather(); super.startMatch(); }
+  override startMatch(): void { this.goals.on = true; if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true; this.goals.restore(); this.dismiss(); /* The very first match has no field yet to put them on. */ if (this.field) this.gather(); super.startMatch(); }
   override toLobby(): void { this.goals.on = false; this.goals.restore(); this.dismiss(); super.toLobby(); }
   override setBots(count: number): void { const live = this.goals.on && this.crowd.size > 0; if (live) this.dismiss(); super.setBots(count); if (live) this.gather(); }
   protected override teamHomes(level: string): number { const l = this.content.levels[level]; return l ? homesOf(l) : 0; }
