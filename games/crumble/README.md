@@ -8,7 +8,7 @@ WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q use
 
 With a controller: the left stick walks and the right stick aims. The right trigger shoots, the left trigger uses your second weapon, the lowest button or the left shoulder dashes, the right shoulder or the right button puts up a barrier, the left button reloads and the top one picks another fighter. Push the right stick less far to throw a bomb closer. A ring shows where it lands. Without the right stick you aim where you walk.
 
-In the lobby, tap **Change** on the game card to choose a round and a place. If they do not fit together, the last choice decides and the other follows. Tap your fighter’s name to change fighter. In a fight for knockouts, switching keeps the share of ammo left in the magazine and the time until you can fire, reload, dash or put up a barrier again. In elimination rounds you pick for the next round.
+In the lobby, tap the card to choose a mode and a map. If they do not fit together, the last choice decides and the other follows. Tap your fighter’s name to change fighter. In a fight for knockouts, switching keeps the share of ammo left in the magazine and the time until you can fire, reload, dash or put up a barrier again. In elimination rounds you pick for the next round.
 
 The number above somebody is how hurt they are. Below 60% a hit makes them stumble, from there on it is a real shove, and from about 120% they fly off. A white arrow points where you aim and a small cross flashes when you hit someone. A bomb’s ring fills up as its fuse burns down.
 

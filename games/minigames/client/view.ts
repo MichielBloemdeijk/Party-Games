@@ -208,6 +208,8 @@ export class View {
 
   private drawPlayers(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number): void {
     const stage = this.stage!, size = content.world.main.size;
+    // In Magnets the outfit colour could be mistaken for a pole. Its stage draws the charge and target rings.
+    const magnets = state.phase === "playing" && content.modes[state.mode]?.game === "magnets";
     let blobs = 0;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.dropActor(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
@@ -238,7 +240,7 @@ export class View {
       else if (p.alive) {
         hero.obj.position.set(at.x, at.z, at.y);
         if (state.phase === "results") pose.body = p.place === 1 ? "cheer" : "stand";
-        if (p.shield > 0) this.marks.ring(at.x, at.y, 0.95 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.07, alpha: Math.min(0.9, p.shield * 2) });
+        if (p.shield > 0) this.marks.ring(at.x, at.y, 0.95 * size, magnets ? "#f8fbff" : colorOf(p), { y: Math.max(0, at.z), width: 0.07, alpha: Math.min(0.9, p.shield * 2) });
         if (p.stun > 0) pose.spin = Math.sin(performance.now() / 45) * 0.25;
         // Hello, this is you.
         if (id === this.me && this.intro > 0.5 && state.phase === "countdown") { pose.aim = Math.PI / 2 - this.side + Math.sin(performance.now() / 700) * 0.25; pose.arms = "up"; }
@@ -248,8 +250,8 @@ export class View {
         hero.pose(pose);
         if (state.phase !== "lobby") this.trail(a, at, dt);
         const followed = id === this.watch?.focus && stage.together && stage.outlines && content.modes[state.mode]?.game !== "blanket" && state.phase === "playing";
-        if (followed || id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
-        else if (state.phase === "playing" && stage.outlines && at.z < 0.6) this.marks.ring(at.x, at.y, 0.6 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.055, alpha: 0.6 });
+        if (followed || !magnets && id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
+        else if (!magnets && state.phase === "playing" && stage.outlines && at.z < 0.6) this.marks.ring(at.x, at.y, 0.6 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.055, alpha: 0.6 });
         feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
       }

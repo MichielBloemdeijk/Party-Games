@@ -9,7 +9,7 @@ import { BEND, CRATER } from "../../tracks/volcano.ts";
 import { bore, cliff, Cones, rock } from "./basalt.ts";
 import { Puffs } from "./frost.ts";
 import { drift } from "./green.ts";
-import { Kit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { Kit, rgb, type Paint, type RGB, type Steps, type V3, ease } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { crusted, ribs, SPAN, span, WAVE, wave } from "./obsidian.ts";
 import { paper, plain, poly, signs } from "./paper.ts";
@@ -44,7 +44,6 @@ const BRIDGE = { from: 866, to: 928 };
 const FACE = 54, DOOR = { x: -58, half: 13 };
 const RIVER: [number, number][] = [[24, 118], [6, 160], [-34, 214], [-60, 306], [-78, 400], [-40, 560], [-60, 900]], POND: [number, number][] = [[176, 60], [216, 92], [262, 84], [330, 40], [430, -40], [600, -160], [900, -260]];
 const lineTo = (x: number, z: number, list: readonly (readonly [number, number])[]) => { let least = Infinity; for (let i = 0; i + 1 < list.length; i++) { const [ax, az] = list[i], bx = list[i + 1][0] - ax, bz = list[i + 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz))); least = Math.min(least, Math.hypot(x - ax - bx * t, z - az - bz * t)); } return least; };
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, DEG = Math.PI / 180;
 /** The angle around the crater, in degrees from 112, where the climb ends, to 472. */
 const angle = (x: number, z: number) => { let a = Math.atan2(z - CRATER.y, x - CRATER.x) / DEG; while (a < 112) a += 360; return a; };

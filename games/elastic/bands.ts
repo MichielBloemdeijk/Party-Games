@@ -1,11 +1,9 @@
-import { hanging, holds, knotOf, matesOf, strandsOf, tension, tied, type Point } from "./group.ts";
+import { YANK_GAP, hanging, holds, knotOf, matesOf, strandsOf, tension, tied, type Point } from "./group.ts";
 import type { Fx, Note, Player } from "./schema.ts";
 import type { ElasticSim } from "./sim.ts";
 
 /** Seconds before the same player can be swept or bowled over again. */
 const AGAIN = 0.6;
-/** How close a yank brings your partner. */
-const GAP = 1;
 /** Seconds after somebody let go in which the last hit still counts. */
 export const CREDIT = 4;
 
@@ -16,6 +14,8 @@ export class Bands {
   private pulledBy = new Map<string, string>();
   /** Whose partner's time ran out: they are dragged along. */
   private doomed = new Set<string>();
+  /** One rescue per pull, even when two partners land on different ticks. */
+  private rescues = new Set<{ id: string; who: Set<string> }>();
   private sim: ElasticSim;
   private emit: (fx: Fx) => void;
   private note: (n: Note) => void;
@@ -24,7 +24,13 @@ export class Bands {
 
   mates(id: string): [string, Player][] { return matesOf<Player>(this.sim.state.players as never, id, this.sim.groupSize); }
   /** Somebody comes back into the game, or has left it. */
-  forget(id: string): void { this.doomed.delete(id); this.hitAt.delete(id); this.pulledBy.delete(id); }
+  forget(id: string): void {
+    this.doomed.delete(id); this.hitAt.delete(id); this.pulledBy.delete(id);
+    for (const pull of this.rescues) {
+      pull.who.delete(id);
+      if (pull.id === id || !pull.who.size) this.rescues.delete(pull);
+    }
+  }
 
   private drag(q: Player, dx: number, dy: number, left: number): void {
     const d = Math.hypot(dx, dy) || 1;
@@ -33,13 +39,13 @@ export class Bands {
 
   /** Pulls your group towards you at full speed, also back over the edge. */
   yank(id: string, p: Player): void {
-    const { sim } = this, { mode } = sim, to: string[] = [], saved: string[] = [];
+    const { sim } = this, { mode } = sim, to: string[] = [], hangers: string[] = [];
     if (p.dashCd > 0 || !sim.active(p) || this.doomed.has(id)) return;
     for (const [other, q] of this.mates(id)) {
       const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
-      if (!tied(q) || (d < GAP + 0.3 && !hanging(q))) continue;
-      if (hanging(q)) saved.push(other);
-      this.drag(q, dx, dy, Math.max(0.05, (d - GAP) / mode.yankSpeed));
+      if (!tied(q) || (d < YANK_GAP + 0.3 && !hanging(q))) continue;
+      if (hanging(q)) hangers.push(other);
+      this.drag(q, dx, dy, Math.max(0.05, (d - YANK_GAP) / mode.yankSpeed));
       this.pulledBy.set(other, id);
       to.push(other);
     }
@@ -49,7 +55,10 @@ export class Bands {
     // You brace yourself, so that saving somebody does not pull you over the edge as well.
     p.vx *= 0.3; p.vy *= 0.3;
     this.emit({ k: "yank", id, to });
-    if (saved.length) this.note({ k: "save", id, who: saved });
+    if (hangers.length) {
+      this.note({ k: "attempt", id, who: hangers });
+      this.rescues.add({ id, who: new Set(hangers) });
+    }
   }
 
   /** Says whether it did anything. */
@@ -81,6 +90,18 @@ export class Bands {
       if (!tied(p) || mates.some(([other, q]) => tied(q) && other < id) || all.some((q) => q.hang > 0 || q.yankT > 0) || sim.state.phase === "countdown") continue;
       this.sweep(id, all);
     }
+    // Contacts can push a partner off the floor even on the last tick of a yank.
+    for (const pull of this.rescues) {
+      let flying = false;
+      for (const id of pull.who) {
+        const p = sim.state.players.get(id);
+        if (!p || !holds(p) || this.doomed.has(id) || this.pulledBy.get(id) !== pull.id) pull.who.delete(id);
+        else if (p.yankT > 0 || !sim.solidAt(p.x, p.y)) flying = true;
+      }
+      if (flying) continue;
+      this.rescues.delete(pull);
+      if (pull.who.size) this.emit({ k: "save", id: pull.id, who: [...pull.who] });
+    }
   }
 
   /** Decides whether somebody can keep dangling. */
@@ -100,7 +121,7 @@ export class Bands {
   private follow(p: Player, to: Player | undefined): void {
     if (!to || !tied(to)) return;
     const dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy);
-    if (d > GAP) { p.yankX = dx / d; p.yankY = dy / d; p.yankT = Math.max(1e-3, (d - GAP) / this.sim.mode.yankSpeed); }
+    if (d > YANK_GAP) { p.yankX = dx / d; p.yankY = dy / d; p.yankT = Math.max(1e-3, (d - YANK_GAP) / this.sim.mode.yankSpeed); }
     else p.yankT = Math.min(p.yankT, 1e-3);
   }
 

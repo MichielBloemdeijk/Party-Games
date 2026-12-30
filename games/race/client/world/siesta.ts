@@ -6,7 +6,7 @@ import { clock } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import type { Path, Track } from "../../track.ts";
 import { drift, floorOf, Leaves, verge } from "./green.ts";
-import { Kit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { Kit, rgb, type Paint, type RGB, type Steps, type V3, ease } from "./kit.ts";
 import { landOf, lines, sweep } from "./land.ts";
 import { dot, paper, plain, signs, words } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -22,7 +22,6 @@ const LOW = -2.4, WHITE = ["#fff8ec", "#fff4e2", "#f8ecd8", "#fffaf2", "#fbe9d6"
 /** One house in three is not white. */
 const PASTEL = ["#ffbe8c", "#f79a80", "#ffd98a", "#f5a9b8", "#9fd6e4", "#ef8a62"];
 const CLOTHES = ["#ff5f6d", "#ffd84a", "#19b9c4", "#fff8ec", "#ff9ac2", "#1e88c9", "#7ed07a", "#ff9f45"];
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 const S = signs({
   shh: plain("SHHH", "#1e88c9", "#ffffff", (g) => { words(g, "z", "#a8dcff", { x: 50, y: 88, size: 54 }); words(g, "z", "#a8dcff", { x: 466, y: 48, size: 70 }); }, { size: 100, wide: 320 }),

@@ -6,13 +6,14 @@ import type { Path, Track } from "../../track.ts";
 import { nearest } from "../../track.ts";
 import { CRATERS, SKY } from "../../tracks/moon.ts";
 import { Canvases, earth, Glow, milkyWay, Plywood, ridges } from "./moonpaint.ts";
-import { Kit, lamplit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { Kit, lamplit, rgb, type Paint, type RGB, type Steps, type V3, ease } from "./kit.ts";
 import { filmFloor } from "./moonfloor.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { dot, paper, plain, poly, signs, type Cell } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import { stone, tube } from "./shapes.ts";
+import { RND, NZ } from "./glsl.ts";
 
 // The Moon, until you drive through the sky. Then it is a shed with a film studio in it: the back of the stars, plywood walls, a canteen, a cardboard city with a
 // man in a lizard suit who has a break, and a ramp through the title of the film, back onto the Moon.
@@ -42,7 +43,6 @@ const LOOK = { hazeFrom: 170, hazeTo: 1150, haze: "#0d1024", power: 4.3, fill: 1
 const SHED = { x0: -312, x1: 268, z0: -266, high: 46, floor: -0.35 };
 /** The gap in the stars where the ramp comes out, and the holes that cars have left: their middles, and how many next to each other. */
 const DOOR = { x: -232, half: 27, high: 31 }, HOLES: [x: number, cars: number][] = [[126.7, 3], [86.6, 1]];
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Height of the Moon. It follows the road that is near, stays below it, and has a wall around both craters. */
 function shapeOf(t: Track): (x: number, z: number) => number {
@@ -59,7 +59,7 @@ function shapeOf(t: Track): (x: number, z: number) => number {
 
 let dust: THREE.Material | null = null;
 /** Grey dust with small craters in it, lit from the side of the lamp. */
-const moonMaterial = (): THREE.Material => (dust ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.95 }), { key: software ? "racemoon" : "racemoonmax", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+const moonMaterial = (): THREE.Material => (dust ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.95 }), { key: software ? "racemoon" : "racemoonmax", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; " + NZ + " " + RND,
   vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = mat3(modelMatrix) * objectNormal;",
   color: `vec2 q = vAt.xz; vec4 n = nz(q * .011), m = nz(q * .13), g = nz(q * .8); float e = fwidth(q.x) + fwidth(q.y); vec3 c = diffuseColor.rgb * (.8 + .36 * n.r) * (.9 + .18 * m.g) * mix(1., .84 + .32 * g.b, 1. - smoothstep(.1, .8, e)); c *= mix(vec3(1.), vec3(.86, .89, 1.), smoothstep(.5, .68, n.g) * .8);
     for (int k = 0; k < ${software ? 2 : 3}; k++) { float z = k == 0 ? 13. : k == 1 ? 4.6 : 37.; vec2 p = q / z + float(k) * 7.3, i = floor(p), o = vec2(rnd(i + 2.), rnd(i + 5.)) * .4 - .2, f = fract(p) - .5 - o; float r = .1 + .17 * rnd(i + 9.), l = length(f) / r, on = step(.45, rnd(i)) * (1. - smoothstep(.15, .7, e / z * 3.)), side = dot(f / max(length(f), .001), vec2(-.79, .61));

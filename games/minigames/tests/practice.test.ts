@@ -118,12 +118,29 @@ it("keeps a custom round playable when the small-party floor would miss the spaw
   expect(live.content.magnets.main.few).toBe(0.3);
 });
 
+it("Magnets only celebrates a throw by the person practising", () => {
+  const live = countdown("magnets"), events: Fx[] = [];
+  const play = lessonOf(live.state, live.content, me, (f) => events.push(f));
+  const [[id, bot], [, rival]] = play.sim.up().filter(([key]) => key !== me);
+  // Two bots are close together on the other side. The local flip changes colour but has no charge.
+  Object.assign(bot, { x: -2.2, y: 0, tag: 1 });
+  Object.assign(rival, { x: -3.4, y: 0, tag: 2 });
+  play.sim.state.players.get(me)!.barrierCd = 0;
+  play.sim.apply(id, { ...IDLE, a: true }, dt);
+  play.step({ ...IDLE, a: true }, dt);
+  expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "sling" }));
+  expect(play.got).toBe(false);
+});
+
 it.each(["small", "normal", "big"])("Magnets keeps a charged first flip in reach until you act on %s", (level) => {
   const live = countdown("magnets");
   live.state.level = level;
   const play = lessonOf(live.state, live.content, me, () => {}), { state, content } = play.sim;
   const target = () => magnetTarget(state, me, content.magnets.main.kickRange), rival = target();
   expect(rival).toBeDefined();
+  for (const [, p] of play.sim.up()) for (const t of state.things.values()) {
+    if (t.kind === "core" || t.kind === "bumper" || t.kind === "pad") expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeGreaterThan(t.r + play.sim.radius);
+  }
   for (let i = 0; i < 6 * 60; i++) play.step(IDLE, dt);
   expect(play.tries).toBe(0);
   expect(target()).toBe(rival);
@@ -133,7 +150,7 @@ it.each(["small", "normal", "big"])("Magnets keeps a charged first flip in reach
   expect(state.players.get(rival!)!.alive).toBe(false);
 });
 
-it.each(["small", "normal", "big"])("Cheers has a clear run at the tap holder on %s", (level) => {
+it.each(["small", "normal", "big"])("Cheers teaches a shove, a pour and a covered return on %s", (level) => {
   const live = countdown("cheers"), fx: Fx[] = [];
   live.state.level = level;
   const play = lessonOf(live.state, live.content, me, (f) => fx.push(f)), { state, radius } = play.sim;
@@ -148,7 +165,15 @@ it.each(["small", "normal", "big"])("Cheers has a clear run at the tap holder on
   }
   expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "shoulder", id: holder }));
   expect(tap.owner).toBe(me);
-  for (let i = 0; i < 8 * 60 && !state.beat; i++) play.step(IDLE, dt);
+  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
+  expect(p.meter).toBeGreaterThan(0);
+  expect(play.got).toBe(false);
+  for (let i = 0; i < 3 * 60 && !play.got; i++) {
+    const d = Math.max(1, Math.hypot(p.x, p.y));
+    play.step({ ...IDLE, b: true, mx: -p.x / d, my: -p.y / d }, dt);
+  }
+  expect(p.score).toBeGreaterThan(0);
+  expect(p.meter).toBe(0);
   expect(play.got).toBe(true);
 });
 
@@ -163,6 +188,19 @@ it.each(["small", "normal", "big"])("Armed Sheep starts clear of the bales with 
   for (let i = 0; i < 60; i++) play.step(IDLE, dt);
   expect(fx).toContainEqual(expect.objectContaining({ k: "out", by: me }));
   expect(play.got).toBe(true);
+});
+
+it("Armed Sheep does not award practice success for shooting only yourself", () => {
+  const live = countdown("sheep"), fx: Fx[] = [];
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
+  // Walk past the starting sheep and shout into its face.
+  for (let i = 0; i < 54; i++) play.step({ ...IDLE, mx: 1 }, dt);
+  play.step({ ...IDLE, a: true }, dt);
+  for (let i = 0; i < 40; i++) play.step(IDLE, dt);
+  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "shot", id: me }));
+  expect(fx).toContainEqual(expect.objectContaining({ k: "out", id: me }));
+  expect(fx).not.toContainEqual(expect.objectContaining({ k: "out", by: me }));
+  expect(play.got).toBe(false);
 });
 
 it("keeps a longer shout from moving the player outside the pasture", () => {

@@ -4,6 +4,7 @@ import { TILE, HEX_FLOOR } from "../../../core/shared/floor.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import { botThink, newBrain } from "../bots.ts";
+import { rescueStep } from "../client/rescue.ts";
 import { hanging, matesOf, strandsOf, tension } from "../group.ts";
 import { IDLE, Input, type Command, type Fx } from "../schema.ts";
 import { ElasticSim } from "../sim.ts";
@@ -91,6 +92,25 @@ describe("dangling", () => {
     const g = setup(); dangle(g);
     g.run(DT, { a: { yank: true } }); g.run(1);
     expect(g.sim.active(g.p("b"))).toBe(true); expect(g.sim.solidAt(g.p("b").x, g.p("b").y)).toBe(true); expect(g.p("b").falls).toBe(0);
+  });
+  test("a short pull earns nothing until a second yank actually lands", () => {
+    const g = setup();
+    let rim = 14; while (g.sim.solidAt(rim + 0.02, 0)) rim += 0.02;
+    g.put("a", rim - 0.15, 0); g.put("b", rim + 1.55, 0); g.run(0.25);
+    expect(hanging(g.p("b"))).toBe(true);
+    g.run(DT, { a: { yank: true } }); g.run(0.4);
+    expect(hanging(g.p("b"))).toBe(true);
+    expect(g.fx.filter((f) => f.k === "save")).toEqual([]);
+    g.run(0.25, { a: { mx: -1 } }); g.run(1.7, { a: { yank: true } });
+    expect(g.sim.solidAt(g.p("b").x, g.p("b").y)).toBe(true);
+    expect(g.fx.filter((f) => f.k === "save")).toEqual([{ k: "save", id: "a", who: ["b"] }]);
+  });
+  test("replacing or respawning someone mid-pull cannot earn a rescue", () => {
+    for (const id of ["a", "b"]) {
+      const g = setup(); dangle(g); g.run(DT, { a: { yank: true } });
+      g.sim.spawn(id); g.run(0.5);
+      expect(g.fx.filter((f) => f.k === "save")).toEqual([]);
+    }
   });
   test("the one who dangles can't yank", () => {
     const g = setup(); dangle(g); g.run(0.5, { b: { yank: true } });
@@ -288,6 +308,37 @@ describe("three on one band", () => {
     expect(["b", "e"].map((id) => hanging(g.p(id)))).toEqual([true, true]);
     g.run(DT, { a: { yank: true } }); g.run(1);
     for (const id of ["a", "b", "e"]) expect(g.sim.active(g.p(id)) && g.sim.solidAt(g.p(id).x, g.p(id).y)).toBe(true);
+    expect(g.fx.filter((f) => f.k === "save")).toEqual([{ k: "save", id: "a", who: ["b", "e"] }]);
+  });
+  test("only the partner who reached the floor counts on a split landing", () => {
+    const g = setup(3); g.sim.setLevel("ruins");
+    // On the south rim one of the two lands over the corner of a gap.
+    g.put("a", 3.978, 14.846); g.put("b", 3.79, 16.657); g.put("e", 5.046, 16.32);
+    g.run(0.25);
+    expect(["b", "e"].every((id) => hanging(g.p(id)))).toBe(true);
+    g.run(DT, { a: { yank: true } }); g.run(0.75);
+    const safe = ["b", "e"].filter((id) => g.sim.active(g.p(id)) && g.sim.solidAt(g.p(id).x, g.p(id).y));
+    expect(safe).toHaveLength(1);
+    expect(g.fx.filter((f) => f.k === "save")).toEqual([{ k: "save", id: "a", who: safe }]);
+  });
+  test("the arrow makes room for two partners on a narrow lip of Ruins", () => {
+    const g = setup(3); g.sim.setLevel("ruins");
+    g.put("a", -16.237, -4.351); g.put("b", -17.711, -5.419); g.put("e", -18.048, -4.163);
+    g.run(0.25);
+    const a = g.p("a"), low = [g.p("b"), g.p("e")];
+    expect(low.every(hanging)).toBe(true);
+    const arrow = () => rescueStep(a, low, g.sim.safeAt.bind(g.sim), g.sim.rules.playerRadius);
+    expect(arrow()).not.toBeNull();
+    for (let i = 0; i < 60; i++) {
+      const to = arrow();
+      if (!to) break;
+      const dx = to.x - a.x, dy = to.y - a.y, d = Math.hypot(dx, dy);
+      g.run(DT, { a: { mx: dx / d, my: dy / d } });
+    }
+    expect(arrow()).toBeNull();
+    g.run(DT, { a: { yank: true } }); g.run(0.75);
+    expect(low.every((p) => g.sim.active(p) && g.sim.solidAt(p.x, p.y))).toBe(true);
+    expect(g.fx.filter((f) => f.k === "save")).toEqual([{ k: "save", id: "a", who: ["b", "e"] }]);
   });
   test("bots play a whole match, and save each other", () => {
     const fx: Fx[] = [], sim = new ElasticSim({ rng: rngFrom(4), emit: (f) => fx.push(f) }); let saves = 0, hung = new Set<string>();

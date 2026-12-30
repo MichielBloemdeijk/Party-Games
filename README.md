@@ -25,13 +25,14 @@ Friends on the same network scan the code in the main menu or the lobby with the
 **Good to know**
 
 - **War or Campaign?** Both have all other games in them, take one evening or a few days, and are saved after every step. In War you pick one planet per turn, so everybody can join at once. The Campaign is a mode of Flare: you move all your fleets over a large map, which takes more thinking.
-- **No time for a war?** Last Battle under One game is only the end of one, in about five minutes. A war that you saved waits until you go back.
-- **Party or One game?** In [Party](games/party/README.md) you can vote together each round or plan a **Tournament** with a playlist and one final score. Friends tap **Party** to join the same room. **One game** opens the browser for a standalone match.
+- **No time for a war?** Last Battle under Games is only the end of one, in about five minutes. A war that you saved waits until you go back.
+- **Party or Games?** In [Party](games/party/README.md) you vote together each round, or plan a **Tournament** with a playlist and one final score. Under **Games** you choose one yourself. Tap **+ Match** for a few matches of it in a row, each with its own mode, map and teams.
 - **Watch on TV.** Open `/?watch` or tap the TV icon. Choose **Full screen**, then **Auto TV** for a projector. You can bookmark `/?watch=auto` and open it before anyone starts. Friends can scan the join code while the TV waits. It switches between live games and stays for close finishes and replays.
 - **Pick a channel.** **Stay here** keeps the current game on screen. **Auto TV** resumes switching, **Next** jumps to another live game, and **Channels** opens the guide. The camera button lets you follow one player inside a game. In Party, War and Flare the screen follows the players into the next game and back. Watching takes no player seat.
 - **Every game has its own lobby**, and all can be played at the same time. The main menu shows who is where, and brings you back to where you were.
-- **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, or does nothing for a minute in the lobby, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
-- **Teams are in the same place in every game**, next to what you play. The host picks a number, none, or Any to leave it to the mode. Modes and maps that don't go with it turn grey and say what they need. Your teams stay when everybody goes to another game that can be played like that.
+- **The first person in a game is the host**, who picks the mode, map and bots, starts matches and has the console (T). When the host leaves, or does nothing for a minute in the lobby, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
+- **Every lobby works the same.** The gold card is what you play, the card at the other side is who plays, and the gear has the rest. The host chooses, and everybody else can look through all games, modes and maps. The game picks a random map unless the host chooses one.
+- **Teams:** the host picks a number, or none. What you choose last always counts: the mode or the map moves along when it has to. Your teams stay when everybody goes to another game that can be played like that.
 - **The lobby is a place.** Everybody who joins walks around in it while you wait, by tapping the ground or with WASD. You can wave, dance, cheer, jump and bump into each other.
 - **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.

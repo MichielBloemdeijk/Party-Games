@@ -31,7 +31,7 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **A bit of spying**: you hear them dig right behind the wall, and a peek shows their side for a moment.
 - **The wall falls** and nobody can move or get hurt for a few seconds, because everybody goes to look at it. You can move a moment before you can get hurt, so don't waste an arrow on somebody who still glows. Whoever stood next to it is thrown back.
 - **An arrow** and a glowing trail on the floor show the way to their core. When your own core is under attack they point back to it instead.
-- **The last stand**: after a while everybody comes back, all cores go out, and the cave comes down from the outside to the middle. What was left of a core turns into lives: one for every third. Everybody in a clan that broke a core gets one more for each, also whoever was already out. So going out to raid is a risk that pays, and two broken cores can win you the round. So hitting a core counts, also when it doesn't break, and every round ends with a fight. The hearts next to the names say how many lives everybody has.
+- **The last stand** begins when all cores go out and the cave comes down from the outside to the middle. If your core still stood, you come back straight away and get one extra life for each third left. If it was already gone, you keep your current life or the return already counting down. Any other spare lives expire. Everyone in your clan gets one more life for each core you broke, even players who were already out. The hearts next to the names show how many lives everybody has. The last clan standing wins the round.
 - **Rounds**: the first clan with two rounds wins the match, and Quick Raid is only one round. The lights under the name of a clan are the rounds it has won, and the card and the end of every round say the score.
 - **Four mountains**: The Old Mountain, Lava Mountain, The Great Cavern (a large open middle, so more bows) and The Honeycomb (many small caves with thin walls). Each works for 2, 3 and 4 clans.
 - **Lava** burns and slows you down. Dig around it, dash over it, or put a barricade on it: that is a bridge for everybody, until a bomb hits it. Whoever knocks you in gets the knockout.
@@ -61,7 +61,7 @@ A pick leaves a short rattle of loose rock. In the ice the same hit crunches and
 
 All skins play the same tune in `client/music.ts`. The dwarves have it low, with open fifths and a hammer on the beat. For the astronauts it floats, with long echoes and small notes that go round. The penguins have a music box that waddles. It is calm while you dig, silent when the wall groans and falls, quicker in the fight, and in minor for the last stand. In the last ten seconds before the cave starts to fall and again as the safe ground runs out, the drum answers itself. At five seconds the bass gets a high echo. When the match is over you hear the start of the tune once more, and it ends high. It is much quieter than the sounds of the game, because those tell you something.
 
-The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. Under Musical Statues there is only the march of the law. `STYLES` has the notes of every skin and `BANDS` the instruments.
+The **Music** slider under **Settings** turns it off on this device, together with the tune of the lobby. Under Musical Statues there is only the march of the law. `STYLES` has the notes of every skin and `BANDS` the instruments.
 
 ## Where things are
 

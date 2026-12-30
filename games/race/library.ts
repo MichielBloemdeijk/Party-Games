@@ -42,8 +42,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   modes: {
     grandprix: { name: "Grand Prix", about: "Four races on the four tracks of a cup. Most points wins it.", races: 4 },
     quick: { name: "Quick Race", about: "One race. First over the line wins.", races: 1 },
-    double: { name: "Double Trouble", about: "One race. Every item counts twice, and there are more of them.", races: 1, double: true },
-    pure: { name: "No Items", about: "The four tracks of a cup, without boxes. Only driving counts.", races: 4, items: false },
+    double: { name: "Double Trouble", about: "One race. Carry one stronger item at a time. Boxes refill faster.", races: 1, double: true },
+    pure: { name: "No Items", about: "Drift, boost and collect batteries. There are no item boxes.", races: 4, items: false },
     free: { name: "Free Driving", about: "No finish. Learn the tracks and hunt for the fastest lap.", winBy: "none", races: 1, items: true, countdown: 0 },
   },
 };

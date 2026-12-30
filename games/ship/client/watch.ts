@@ -57,6 +57,7 @@ await broadcast<ShipState, Content, Fx>("ship", canvas => {
         const left = [...s.pilots.values()].filter(p => !p.pest).length;
         return `${left} ${left === 1 ? "ship" : "ships"} left`;
       }
+      if (s.tourGoal) return `First to ${s.tourGoal} ${s.tourGoal === 1 ? "room" : "rooms"}`;
       return s.eve?.left ? "Party aboard!" : "";
     },
     pause() { view.hush(); },

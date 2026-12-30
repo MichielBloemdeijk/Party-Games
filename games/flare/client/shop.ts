@@ -28,7 +28,7 @@ export function buildHint(w: World, owner: number, what: Buildable, suns: boolea
   if (what === "gate") return { name: "Gate", stats: `${r.gateUpkeep} upkeep/round`, text: r.gatesShared ? "Link your supply lines. Fleets can jump to any gate, even a rival’s. They can jump to yours too." : "Link your supply lines and jump fleets between your gates." };
   const fort = what === "fort", defence = (fort ? r.fortDefence : r.shieldDefence) + faction(w, owner).shieldBonus;
   return { name: fort ? "Fortress" : "Shield", stats: `Defence ${defence} · ${fort ? r.fortUpkeep : r.shieldUpkeep} upkeep/round`,
-    text: `Protects this star and your ${area}.` + (fort ? " Can replace a shield." : suns ? " Also protects against bursts." : "") };
+    text: `Protects this star and your ${area}.` + (fort ? " Can replace a shield." : suns ? " Saves nearby stars from a burst. The bursting star always disappears." : "") };
 }
 
 export function energyHint(energy: number, money: Budget, mines: number, open: number): Hint {

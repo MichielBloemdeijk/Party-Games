@@ -30,6 +30,14 @@ export const hanging = (p: Body): boolean => tied(p) && p.hang > 0;
 /** Can this one keep somebody from falling? */
 export const holds = (p: Body): boolean => tied(p) && p.hang === 0;
 
+/** How far short of the rescuer a yank ends, on the side the partner came from. */
+export const YANK_GAP = 1;
+/** Leave a little room beyond the landing spot, including at the edges of holes. */
+export function roomToYank(p: Point, mate: Point, safe: (x: number, y: number) => boolean): boolean {
+  const d = Math.hypot(mate.x - p.x, mate.y - p.y) || 1;
+  return safe(p.x + ((mate.x - p.x) / d) * (YANK_GAP + 0.1), p.y + ((mate.y - p.y) / d) * (YANK_GAP + 0.1));
+}
+
 /** The point where the bands of a group come together. */
 export function knotOf(all: readonly Point[]): Point {
   let x = 0, y = 0;

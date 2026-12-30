@@ -11,7 +11,7 @@ export default defineAchievements<ElasticSim, Fx | Note>({
     on: {
       yank: (f, sim, memo) => { for (const id of f.to) memo.set(id, { by: f.id, at: sim.time }); },
       // Somebody who was over the edge already is not your fault.
-      save: (f, _, memo) => { for (const id of f.who) memo.delete(id); },
+      attempt: (f, _, memo) => { for (const id of f.who) memo.delete(id); },
       fall: (f, sim, memo) => { const yank = memo.get(f.id); return yank && sim.time - yank.at < 1 && yank.by; },
     },
   },

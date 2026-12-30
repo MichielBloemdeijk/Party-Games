@@ -124,7 +124,9 @@ export class Hud {
     }
     this.people.length = n;
     this.card.name = practising() ? "Fore!" : mode.name; this.card.goal = cups ? "Most points wins!" : strokes ? "Fewest strokes wins!" : pairs ? "Two on one ball!" : "Get it in first!";
-    this.card.tip = pairs ? (practising() ? "One aims, the other sets the power. Then you swap." : state.players.get(own)?.part === 2 ? `${mate?.name ?? "Your partner"} aims, you set the power. Then you swap.` : `You aim, ${mate?.name ?? "your partner"} sets the power. Then you swap.`) : mode.placeTime > 0 && !practising() ? "First, put something in their way." : cups ? "Hard holes pay more. Gold is the jackpot." : padOn() ? `Pull the stick back, press ${hint("Space")}.` : touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
+    if (pairs && practising()) this.card.tip = `Pull back and ${padOn() ? `press ${hint("Space")}` : "let go"}. Swap roles after each shot.`;
+    else if (pairs) this.card.tip = state.players.get(own)?.part === 2 ? `${mate?.name ?? "Your partner"} aims, you set the power. Then you swap.` : `You aim, ${mate?.name ?? "your partner"} sets the power. Then you swap.`;
+    else this.card.tip = mode.placeTime > 0 && !practising() ? "First, put something in their way." : cups ? "Hard holes pay more. Gold is the jackpot." : padOn() ? `Pull the stick back, press ${hint("Space")}.` : touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
     this.kit.update({
       phase: state.phase, timer: state.timer, me: own, touch, card: this.card, people: this.people, heads: this.heads, line,
       clock: playing && state.stage === STAGE.play && !practising() ? state.left : null,

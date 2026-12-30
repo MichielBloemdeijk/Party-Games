@@ -1,6 +1,6 @@
 # Party
 
-A row of games from the whole collection, with one winner. From the main menu, choose **Party** and then **Vote each round** or **Tournament**. In a tournament the host picks the games in advance. Both choices use the same room. Once somebody has opened a lobby, friends tap **Party** to join them there.
+A row of games from the whole collection, with one winner. Choose **Party** in the main menu. You vote for every round, or the host taps **Tournament** and picks the games in advance. Once somebody has opened a lobby, friends tap **Party** to join them there.
 
 ## Playing
 
@@ -19,7 +19,7 @@ Tap the menu button between rounds to open the menu. The host can choose **Start
 
 - **Late?** You take over from the bot with the fewest points. If a game is already underway, the bot finishes it for you and you get its points. Without bots you start with as many points as the last one has.
 - **Gone for a moment?** Your points stay until the prizes start. Come back before then to keep your place in the final standings.
-- **How long:** a Quick party has 4 rounds (about 15 minutes), a Full party 8 (about 30), and an All-night party 20 (about 70). The choice in the lobby says so too.
+- **How long:** 4 rounds (about 15 minutes), 8 (about 30) or 20 (about 70). The host chooses that on the card in the lobby.
 - **Which games:** all, only the short ones, or only the long ones. With all, there is a long one to vote for in every third round.
 
 ## Tournaments
@@ -53,6 +53,6 @@ The parts that every game has are in [How it works](../../docs/how-it-works.md#t
 | `client/prizes.ts` | The prizes at the end, one by one |
 | `client/main.ts` | The cards, the points that fly and the names. In the look of [the screen kit](../../docs/screen.md) |
 
-A game takes part by itself as soon as its `game.json` has `rounds`. Points, seconds and how many games there are to choose from are settings in the console (T). Cheers and Scrapyard stay out of the default draw because camping can still pay off. Both can be played directly. The `skip` setting keeps any exclusions you have saved.
+A game takes part by itself as soon as its `game.json` has `rounds`. Points, seconds and how many games there are to choose from are settings in the console (T). Cheers is back in the default draw. Scrapyard stays out because camping can still pay off. You can play both directly. The `skip` setting keeps any exclusions you have saved.
 
 The line and the picture on a card come from `about` in `game.json` and from `rounds/<mode>.jpg` next to it. Without them the card shows those of the whole game. `npm run round-pictures` makes the pictures of the minigames again.

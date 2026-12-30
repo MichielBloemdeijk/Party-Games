@@ -7,8 +7,8 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans in secret, and then it all happens at once, as a short film.
 
 1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. Before you move, a bolt shows energy per round, a question mark warns that a rival can match you, and a flame warns that the destination will burn this round. A red shield shows the defence you can beat now. Twin blue rings show where fleets can join, with their new strength. A thick arrow shows the order: white for a free star, red inside for an attack, and dashed when two of your fleets join. Your fleet stays where it is until everybody moves, and a pale copy stands where it will be. The mark there tells what will happen, with the strength you get: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
-2. **Buy something.** A fleet, a mine for more energy, or a shield that protects everything around it.
-3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. Every round there is more fire inside that line. Your stars that will burn have a small flame, and the ones that a shield saves have a blue shield. Then it bursts, and all that is left there is coals. Get out, or put a shield there.
+2. **Buy something.** In Burning Suns and Burning Sides everyone, including bots, can buy a single fleet, a mine for more energy or a shield. To attack a defended star, buy another fleet on one that can still move, then send the stronger fleet. Each purchase raises the price of the next one.
+3. **Watch the suns.** A flame counts down to a burst. The star at the center disappears even under a shield, so move your fleet away or cool that sun with a card. Inside the burning line, a blue shield marks a star that survives and a small flame marks one at risk. Place a shield where it can save several nearby stars.
 4. **Pick a card**, every second round. They are better when you are behind. A sun that somebody cools down never swells again: it stays white, with frost on it.
 
 **Practice.** Before a match, for as long as everybody needs: a tiny galaxy with one fleet of yours and one weak star next to it. Send the fleet, press Done, and you have seen a whole round. Nothing in there counts. Campaigns have no practice. `practice.ts` makes the tiny galaxy, and its numbers are `PRACTICE` in `spec.ts`.
@@ -19,7 +19,7 @@ After round 12 the largest empire wins. Tied leaders compare energy. If that is 
 
 Your fleet attacks with its strength plus any card bonus. The strongest nearby fleet, Capital or shield protects the defender, with bonuses for nebulas and cards. Defence wins ties. Strength 4 breaks through even a stronger defence. The board shows the first three and you. Tap it to see everybody.
 
-Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
+Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. On a keyboard, use 1-3 to build in Burning Suns and Burning Sides or 1-8 in the other modes. Z undoes, Space selects the next fleet, Enter finishes your plan, C shows the whole galaxy, X cancels and H shows how to play.
 
 With a controller, the left stick moves a ring that lands on systems and fleets by itself. The confirm button chooses and the back button cancels. The right stick moves the map, and the lower shoulder buttons zoom. The arrows go through the buttons and the shop, and the left stick goes back to the map. The left button undoes, the top button goes to your next fleet or skips the film, the left shoulder shows the whole galaxy, and the right shoulder means done.
 
@@ -29,7 +29,7 @@ With a controller, the left stick moves a ring that lands on systems and fleets 
 
 - **Suns prefer the largest empires** (`greed`), burst every second round, and reach twice as far in the last third. So a big lead is never safe. The place and the moment are known three rounds ahead, so it is a plan and not bad luck.
 - **The first sun swells in free space**, close to as many empires as possible. Everybody sees what a burst does, and nobody is punished for a good first turn.
-- **The last round still matters** (`doubts` and `doubtful`). Without the flickering suns the leader at the start of the last round won 63% with four empires, and with them less than 60%. They pick any empire, large or small: when they prefer the largest, leading with nine empires is worth very little: 28% instead of 46%.
+- **The last round still matters** (`doubts` and `doubtful`). Flickering suns can appear in any empire, large or small. A question mark means the star might disappear. Move valuable fleets away or protect the surrounding stars.
 - **Nobody is ever out.** A Capital can't burn. Whoever loses it gets another one, with a fleet. Every star counts for your place.
 - Burning Suns and Burning Sides charge 1, 3, 7 and 12 energy per round for fleet strengths 1 through 4. These shorter matches use half the standard fleet upkeep, rounded up. Shields and mines each cost 1 per round. There are no storms.
 - Select a fleet or buy one and look for twin rings. The merge label shows both strengths, the new strength and the new cost. Two single fleets cost 2 per round together. Merging them makes one strength-2 fleet costing 3 per round. Undo restores the previous bill. Keep enough energy for next round or you lose all fleets.
@@ -37,11 +37,11 @@ With a controller, the left stick moves a ring that lands on systems and fleets 
 
 | Empires | After 1/3 | After 1/2 | After 2/3 | After 5/6 | Start of the last round |
 |---|---|---|---|---|---|
-| 2 | 54% | 59% | 57% | 70% | 75% |
-| 4 | 33% | 38% | 44% | 55% | 57% |
-| 8 | 19% | 24% | 33% | 41% | 48% |
+| 2 | 51% | 53% | 60% | 68% | 69% |
+| 4 | 37% | 42% | 42% | 64% | 66% |
+| 8 | 16% | 25% | 33% | 53% | 58% |
 
-These are 120 matches each. With two people a lead just before the last round is still worth a lot.
+These are 120 matches per group with Medium bots and the same three purchases as players. When several empires share the lead, the training script follows the first one in seat order.
 
 Flare in a War is also Burning Suns, in ten rounds.
 
@@ -69,7 +69,7 @@ A quick glass note marks a selection. Two rising tones follow a move, with a low
 
 `client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. The low pulse comes in with ten seconds left to plan. At five the drum takes over from the tune. You hear both again during the film. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.
 
-In a campaign the calm music is for the map and the dark one for the finale. The pulse climbs an octave with ten seconds left in the finale, then another with five. The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
+In a campaign the calm music is for the map and the dark one for the finale. The pulse climbs an octave with ten seconds left in the finale, then another with five. The **Music** slider under **Settings** turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
 
 ## The other modes, and why
 
@@ -109,7 +109,7 @@ The mode Campaign: One Evening is Flare with the other games in it: four chapter
 - From chapter 2 the half of the empires with the fewest stars gets extra minerals and science every round (`aid`), so a campaign is not decided halfway.
 - Chapter 2 opens science, ideas, deals and the market, and chapter 3 wonders.
 - At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it. The finale compares crowns, then surviving units. Whoever holds every place for 20 seconds ends the act, and wins the battle in the last one. Without any place your ships hit harder, and every place you take steals a tenth of the crowns of its owner. If both are tied, the game draws lots among those still tied.
-- It needs two thirds of the people. After a 20-minute wait half can resume and keep playing. If they pause again, two thirds must return before the next restart. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, Go on with it in the menu brings it back.
+- It needs two thirds of the people. After a 20-minute wait half can resume and keep playing. If they pause again, two thirds must return before the next restart. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, **Go on with the last campaign** in the lobby brings it back.
 - After a chapter there is time to visit your ship and open the crates that it got. A ship with the right parts gives a little back: at most `shipGift` (2) of energy, minerals or science.
 - Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.
 - Every second chapter ends with a big game of a few minutes, such as Breach, and without laws.

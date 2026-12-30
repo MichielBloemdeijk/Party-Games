@@ -256,7 +256,7 @@ export class BreachHud {
     if (this.t < this.folkAt) return; this.folkAt = this.t + 0.25;
     this.faces ??= new Faces((...a) => view.mug(...a)); this.folk = [];
     for (const [id, p] of state.players) this.folk.push({ id, color: colorOf(p), own: PLAYER_COLORS[p.color % PLAYER_COLORS.length], skin: clothesOf(content as never, p), happy: p.ready && !p.host && !p.bot });
-    this.faces.set(this.folk, skinOf(content)); if (state.phase === "lobby") this.faces.lobby(this.folk);
+    this.faces.set(this.folk, skinOf(content));
   }
   private cardOf(content: Content, state: BreachState, goal: number, teams: number): Card {
     const skin = skinOf(content), won = Array.from({ length: teams }, (_, i) => state.teamWins[i + 1] ?? 0), lesson = practising(), round = Math.max(won.reduce((a, b) => a + b, 0), this.rounds.over) + 1, key = [skin, goal, lesson, round, ...won].join();

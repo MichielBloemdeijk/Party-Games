@@ -28,13 +28,13 @@ export function nearest(way: Way, now: Element, all: Iterable<HTMLElement>): HTM
   return best;
 }
 
-/** On a slider left and right change it, as the arrow keys do. A twentieth at a time, or it takes for ever. */
+/** On a slider left and right change it, as the arrow keys do. A twentieth at a time, or it takes for ever. With fewer than 45 places it goes through all of them. */
 export function slide(bar: Element | null, way: Way): boolean {
   if (!bar || sideOf(way) === "y") return false;
   // One that a page drew itself listens to the keys.
   if (bar.role === "slider") { const key = way === "right" ? "ArrowRight" : "ArrowLeft"; bar.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, cancelable: true })); return true; }
   if (!(bar instanceof HTMLInputElement) || bar.type !== "range" || bar.disabled) return false;
-  const low = Number(bar.min || 0), high = Number(bar.max || 100), one = Math.max(Number(bar.step) || 0, (high - low) / 20);
+  const low = Number(bar.min || 0), high = Number(bar.max || 100), step = Number(bar.step) || 0, one = step && (high - low) / step < 45 ? step : Math.max(step, (high - low) / 20);
   bar.value = String(Number(bar.value) + ahead(way) * one);
   for (const type of ["input", "change"]) bar.dispatchEvent(new Event(type, { bubbles: true }));
   return true;

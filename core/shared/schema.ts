@@ -41,6 +41,9 @@ export const matchFields = (start: { mode: string; level: string; bots: number }
   timer: t.float32().default(0),
   practice: t.uint8().default(0), // PRACTICE in match.ts
   rehearse: t.string().default(""), // when to practise: first | always | never, or empty where nobody can choose that
+  random: t.string().default(""), // does the game choose another place every time: on | off, or empty where there is nothing to choose
+  plan: t.string().default(""), // several matches after each other as JSON, see plan.ts
+  planIndex: t.uint8().default(0), // which of those this is
   winner: t.string().default(""),
   teamWins: t.array("uint8"), // by team number
   joinUrl: t.string().default(""),

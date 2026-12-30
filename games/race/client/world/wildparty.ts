@@ -4,6 +4,7 @@ import { clock, noiseUniform, patch, WORLD, WORLD_AT } from "../../../../core/cl
 import { spot } from "../../track.ts";
 import { Bag, lamplit, Light, rgb, type RGB, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { HS } from "./glsl.ts";
 
 // The wildest party in the world, for graphics on Max only. The road is made of something else in every part of the lap: a dance floor with lit tiles, the
 // grooves of a record, a woven rug, spilled punch, sequins, covers of books, a varnished table, wrapping paper and velvet. Over it hang a few huge things:
@@ -33,7 +34,7 @@ export const clear = (y: Yard, x: number, z: number, r: number): boolean => soft
 // ---------------------------------------------------------------- what the smooth things mirror
 
 const PARTY = `
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 vec3 lampC(float n) { return n < .28 ? vec3(1., .06, .42) : n < .5 ? vec3(1., .33, .05) : n < .76 ? vec3(.4, .1, 1.) : vec3(.07, .3, 1.); }
 vec3 ballIn(vec3 p, vec3 r, vec3 o, float R, float soft) {
   vec3 d = o - p; float b = dot(d, r); if (b < 0.) return vec3(0.); vec3 q = r * b - d; float l = length(q) / R;

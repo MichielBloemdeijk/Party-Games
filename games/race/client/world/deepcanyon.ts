@@ -6,6 +6,8 @@ import { near } from "./green.ts";
 import type { RGB, Steps, V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
 import { scatter, type Rock, type Spot } from "./redrock.ts";
+import { NZ } from "./glsl.ts";
+import { ease } from "./kit.ts";
 
 // The large things of Red Canyon that you remember: a road that belongs to the land, a gorge with a boulder stuck in it, and below the ridge an old
 // mine that opens into a cave with a lake and giant crystals. None of it is for Low graphics: whoever calls this checks `software`.
@@ -37,7 +39,7 @@ const deepMaterial = () => (deep ??= new THREE.ShaderMaterial({ side: THREE.Doub
   vertexShader: "attribute vec3 loc, turned; attribute vec4 kind; varying vec3 vLoc, vN, vWorld; varying vec4 vKind;\n#include <fog_pars_vertex>\nvoid main() { vLoc = loc; vN = turned; vKind = kind; vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
   fragmentShader: `varying vec3 vLoc, vN, vWorld; varying vec4 vKind; uniform float time; uniform sampler2D noise; uniform vec2 way;
 #include <fog_pars_fragment>
-vec4 nz(vec2 p) { return texture2D(noise, p); }${GLOOM}
+${NZ}${GLOOM}
 void main() {
   vec3 p = vLoc, n = normalize(vN), w = normalize(vWorld - cameraPosition), eye = vec3(dot(w.xz, way), dot(w.xz, vec2(-way.y, way.x)), w.y), c; float kind = floor(vKind.x + .5), far = distance(vWorld, cameraPosition);
   if (dot(n, eye) > 0.) n = -n;
@@ -98,7 +100,6 @@ class Dig {
   }
 }
 
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** The mine below the ridge, all in one shape: a tunnel, a cave with a lake that you cross on a bridge of planks, and a tunnel again. `floor` is the land above it, and the cave stays below that. */
 export function* mine(y: Yard, p: Path, from: number, to: number, floor: (x: number, z: number) => number): Steps {

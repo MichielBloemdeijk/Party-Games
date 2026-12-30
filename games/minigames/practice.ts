@@ -33,8 +33,8 @@ const GOT: Record<MiniId, Did> = {
   // It was on your back, and now it is not. Or you flew into somebody with it.
   rocket: ({ me, p, was }, fx) => (was.tag === TAPED && p.tag === 0 && p.alive && doing(fx, "pass")) || fx.some((f) => f.k === "out" && f.by === me),
   bitterbal: ({ me }, fx) => doing(fx, "bite", me),
-  magnets: ({ me }, fx) => doing(fx, "flip", me) && fx.some((f) => f.k === "do" && f.what === "sling" && f.id !== me),
-  sheep: ({ me }, fx) => doing(fx, "shot", me),
+  magnets: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "flip" && f.id === me && f.a > 0),
+  sheep: ({ me }, fx) => fx.some((f) => f.k === "out" && f.by === me),
   airlock: ({ p, was }, fx) => doing(fx, "close") && p.alive && (p.tag === BAR || was.tag === BAR),
   // Spray to move forward, then let go while still steering along the track.
   chairs: ({ sim, p, was, far }, _fx, cmd) => {
@@ -44,8 +44,7 @@ const GOT: Record<MiniId, Did> = {
   },
   chute: ({ p }) => p.tag === LANDED && p.score > 0,
   blanket: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "heave" && f.id === me && f.n > 1),
-  // You filled it yourself, and you did not have a hand on it at the bell.
-  cheers: (t, fx) => doing(fx, "toast") && t.far > 0.25 && !t.p.hold && t.p.tag > 0,
+  cheers: ({ me }, fx) => doing(fx, "bank", me),
   tiles: (t) => t.p.alive && t.far >= 3,
   behind: ({ me }, fx) => doing(fx, "bank", me),
   // The one in your hands turned away from you, and now it points at somebody.
@@ -69,7 +68,6 @@ const GOT: Record<MiniId, Did> = {
 /** What `far` counts, per step of the rules. */
 const FAR: { [K in MiniId]?: (t: Try, dt: number, fx: readonly Fx[], cmd: Command) => number } = {
   chairs: ({ sim, p, was }, _dt, _fx, cmd) => (cmd.a && p.meter < was.meter ? Math.max(0, p.score - was.score) * course(sim.state.r).long : 0),
-  cheers: ({ p, was }) => Math.max(0, p.meter - was.meter),
   tiles: ({ p, was }) => (p.hold ? 0 : Math.max(0, p.meter - was.meter)),
   // How far you turned the rocket in your hands.
   midnight: (t) => { const r = held(t), a = t.was.a; t.was.a = r?.a ?? NaN; return r && !Number.isNaN(a) ? turned(r.a, a) : 0; },
@@ -179,9 +177,9 @@ function setUp(sim: PartySim, me: string): void {
     }
     case "magnets": {
       // A clear line between two bumpers, with the other colour already in reach.
-      const x = r * 0.72, y = r * 0.28, gap = Math.min(r * 0.3, Math.max(2 * sim.radius, c.magnets.main.kickRange * 0.8));
-      put(p, x - gap, y, { x, y }); put(bot, x, y, p);
-      put(bots[1], -r * 0.6, -r * 0.5, mid); put(bots[2], -r * 0.65, r * 0.35, mid);
+      const x = r * 0.82, y = -r * 0.29, gap = Math.min(r * 0.3, Math.max(2 * sim.radius, c.magnets.main.kickRange * 0.8));
+      put(p, x - gap, y + gap * 0.3, { x, y }); put(bot, x, y, p);
+      put(bots[1], -r * 0.33, -r * 0.34, mid); put(bots[2], -r * 0.36, r * 0.27, mid);
       break;
     }
     case "sheep": {
@@ -211,11 +209,10 @@ function setUp(sim: PartySim, me: string): void {
     case "cheers": {
       const tap = things("tap").find((t) => t.n)!, { x, y } = spout(tap), n = Math.cos(tap.a), m = Math.sin(tap.a), far = 3;
       // Start on the clear side of the table, with a rival to shove off the tap.
-      put(p, x + n * far + m * sim.radius, y + m * far - n * sim.radius, tap); p.meter = Math.min(p.meter, 0.1);
+      put(p, x + n * far + m * sim.radius, y + m * far - n * sim.radius, tap); p.meter = 0;
       put(bot, x, y, tap);
       bots.slice(1).forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.63 + i * 0.28), r * (0.15 - i * 0.3), mid));
-      // Let the player see the result of the shove before the bots fight back.
-      s.clock = LOOK + 5;
+      // Give the player time to fill up and return to the ring before the bots fight back.
       sim.rest(s.clock);
       break;
     }

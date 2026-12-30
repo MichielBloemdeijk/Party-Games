@@ -82,7 +82,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     return {
       board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
       content: this.tuned, lit: this.state.lit, start,
-      extra: this.extra(d), fire: this.fire, calm: this.state.calm,
+      extra: this.extra(d), suns: this.mode.suns ? this.state.suns : undefined, fire: this.fire, calm: this.state.calm,
       breakthroughs: this.state.breakthroughs.length ? [...this.state.breakthroughs] : undefined,
       ...(d.card?.id === "overcharge" ? { strong: d.card.by } : d.card?.id === "bulwark" ? { hard: new Set([d.card.by]) } : {}),
       cls: (o) => this.empire(o)?.cls ?? "", team: (o) => this.teamOf(o),

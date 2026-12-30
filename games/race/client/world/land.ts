@@ -3,6 +3,7 @@ import { solid } from "../../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { heightAt, spot, type Path } from "../../track.ts";
 import { Bag, lamplit, rgb, type Kit, type Light, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { RND, NZ } from "./glsl.ts";
 
 // The land below the road, and shapes that follow the road, like tunnels.
 
@@ -33,7 +34,7 @@ const SHADES = [
 ];
 const mats: (THREE.Material | undefined)[] = [];
 function landMaterial(style: 0 | 1 | 2 | 3): THREE.Material {
-  return (mats[style] ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.92 }), { key: `raceland${style}`, uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; float landR; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+  return (mats[style] ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.92 }), { key: `raceland${style}`, uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; float landR; " + NZ + " " + RND,
     vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;", color: SHADES[style], rough: "roughnessFactor = clamp(roughnessFactor + landR, .1, 1.);" })));
 }
 

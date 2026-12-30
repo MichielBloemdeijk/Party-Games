@@ -3,6 +3,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { rgb, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { NZ } from "./glsl.ts";
 
 // Red rock that looks worn: buttes with layers, ledges and gullies. See canyon.ts. None of it is for Low graphics: whoever calls this checks `software`.
 
@@ -12,7 +13,7 @@ let red: THREE.Material | null = null;
 /** The layers are painted by height, so that they run on from one rock to the next. Warm in the sun, purple in the shade. */
 const redMaterial = () => (red ??= patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), {
   key: "redrock", uniforms: { noise: noiseUniform }, attributes: "attribute float deep;",
-  head: "varying vec3 vAt, vUp; varying float vDeep; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(float n) { return fract(sin(n * 91.73) * 4375.54); }",
+  head: "varying vec3 vAt, vUp; varying float vDeep; uniform sampler2D noise; " + NZ + " float rnd(float n) { return fract(sin(n * 91.73) * 4375.54); }",
   vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vDeep = deep;",
   color: `vec3 up = normalize(vUp); vec4 big = nz(vAt.xz * .0043), mid = nz(vec2(vAt.x + vAt.z, vAt.y * 2.) * .021), fine = nz(vec2(vAt.x - vAt.z, vAt.y * 1.6) * .11);
     float y = vAt.y + (big.g - .5) * 5. + (mid.r - .5) * 1.6, wide = fwidth(y);

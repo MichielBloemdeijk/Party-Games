@@ -60,12 +60,13 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
     "Small green batteries lie on the straights: every one is a sip. All alone? Golden ones fall in front of you. Boost into the side of somebody and you <b>shove</b> them away and take some of theirs.",
     "Close behind somebody on a straight with green lines? Your <b>wing</b> opens and you are faster.",
     "Drive over the pink arrows next to the road for <b>Surge</b>: you lose a moment, but your boost is stronger and cheaper for a while.",
-    ...(endless ? [] : ["In the <b>last lap</b> boosting is cheap and the boxes come back sooner, so keep something for it."]),
+    ...(endless ? [] : [items ? "On the <b>last lap</b> boosting costs less and boxes refill faster." : "On the <b>last lap</b> boosting costs less. Save some battery for it."]),
     ...(endless ? [] : ["Press Boost the moment the lights go out. Too early costs you."]),
   ]];
-  const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In this mode every item counts <b>twice</b>."] : [])]]] : [];
-  return touch ? [["Controls", ["Left thumb: steer. Pull it down to brake.", "Buttons on the right: drift, boost and item."]], rules, ...boxes]
-    : [rules, ["Controls", [`<kbd>${walkHint("AD")}</kbd>${padOn() ? "" : " or arrows"}: steer. <kbd>${hint("S")}</kbd> brake.`, `<kbd>${hint("Space")}</kbd> drift. <kbd>${hint("Shift")}</kbd> boost. <kbd>${hint("E")}</kbd>${padOn() ? "" : " or click"}: item.`, `${padOn() ? "" : "<kbd>H</kbd> this window, "}<kbd>${hint("Esc")}</kbd> menu.`]], ...boxes];
+  const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In <b>Double Trouble</b> you carry one item at a time. One press sends out two Toy Cars or drops two cones. Drop them during a warning to block both toys."] : [])]]] : [];
+  if (touch) return [["Controls", ["Steer with your left thumb. Pull it down to brake.", items ? "Use your right thumb to drift, boost and use items." : "Use your right thumb to drift and boost."]], rules, ...boxes];
+  const use = items ? ` Press <kbd>${hint("E")}</kbd>${padOn() ? "" : " or click"} to use an item.` : "";
+  return [rules, ["Controls", [`<kbd>${walkHint("AD")}</kbd>${padOn() ? "" : " or arrows"}: steer. <kbd>${hint("S")}</kbd> brake.`, `<kbd>${hint("Space")}</kbd> drift. <kbd>${hint("Shift")}</kbd> boost.${use}`, `${padOn() ? "" : "<kbd>H</kbd> this window, "}<kbd>${hint("Esc")}</kbd> menu.`]], ...boxes];
 }
 
 export interface Shown { state: RaceState; content: Content; me: string; view: View; list: readonly Seen[]; own: Pick<Player, "power" | "spark" | "boosting" | "surge" | "drift" | "lost" | "aim" | "path" | "s">; touch: boolean; down: (k: Key) => boolean; dt: number; /** Your own practice, in the small window. */ practice?: PracticeSim }
@@ -119,8 +120,10 @@ export class Hud {
     const held = self.item && !self.roll ? (self.item as Item) : "";
     // The numbers of the kit would run at the same time as the lights, so it stops at the number that takes the card away.
     const laps = lapsOf(s, content), cup = cupOf(s.level);
-    const first = waiting && s.race === 0 && content.modes[s.mode]?.countdown > 0;
-    this.card.about = content.modes[s.mode]?.about ?? ""; this.card.tip = content.modes[s.mode]?.double ? "Every item counts twice!" : TIP; this.card.goal = o.practice ? "First over the line wins!" : !laps ? "Beat your best lap!" : s.races > 1 ? `${cup ? `${cup.name}: ` : ""}${s.races} races, most points wins!` : `${content.levels[s.level]?.name ?? "Race"}, ${s.laps > 1 ? `${s.laps} laps` : "one lap"}`;
+    const mode = content.modes[s.mode], first = waiting && s.race === 0 && mode?.countdown > 0;
+    this.card.about = mode?.about ?? "";
+    this.card.tip = mode?.double && mode.items && content.items.main.on ? "Toy Cars coming? Drop both cones!" : TIP;
+    this.card.goal = o.practice ? "First over the line wins!" : !laps ? "Beat your best lap!" : s.races > 1 ? `${cup ? `${cup.name}: ` : ""}${s.races} races, most points wins!` : `${content.levels[s.level]?.name ?? "Race"}, ${s.laps > 1 ? `${s.laps} laps` : "one lap"}`;
     if (s.phase === "countdown") { const was = this.kit.root.querySelector(".gh-card .gh-film:not(.race-film)"); if (was) was.replaceWith(film(this.people.find((p) => p.id === me)?.color ?? "#4dffc3")); }
     this.kit.update({
       phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null, hold,
@@ -225,7 +228,7 @@ export class Hud {
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
     setText(this.lamps.children[1], `${o.touch ? "Tap Boost" : `Press ${hint("Shift")}`} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
-    if (intro) { const [a, b, c] = this.title.children; const cup = cupOf(s.track); setText(a, `${cup ? `${cup.name}, race` : "Race"} ${s.race + 1} of ${s.races}`); this.title.style.setProperty("--cup", cup?.color ?? "#ffd23d"); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
+    if (intro) { const [a, b, c] = this.title.children; const cup = cupOf(s.track); setText(a, s.races > 1 ? `${cup ? `${cup.name}, race` : "Race"} ${s.race + 1} of ${s.races}` : cup?.name ?? "Race"); this.title.style.setProperty("--cup", cup?.color ?? "#ffd23d"); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
   private view: View | null = null; private flies: { e: HTMLElement; x: number; y: number; t: number }[] = [];

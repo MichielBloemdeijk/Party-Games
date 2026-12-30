@@ -25,8 +25,9 @@
 | `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
 | `core/arena/` | Simulated matches and the balance report. `plain.ts` makes them faster, see [Testing the balance](balance.md) |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
-| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), what the back button of a phone closes there (`back.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
-| `core/shared/split.ts`, `core/client/split-bar.ts` | [Teams](#teams): what the host chose, what goes with it, and the row of buttons in every lobby |
+| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), what the back button of a phone closes there (`back.ts`), the [lobby](#the-lobby) and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
+| `core/shared/split.ts`, `core/client/choose.ts` | [Teams](#teams): what the host chose and what goes with it. `choose.ts` also knows which modes are one card |
+| `core/shared/plan.ts`, `core/client/matches.ts` | [Several matches](#several-matches-and-random-maps) after each other, and the numbers on the card |
 | `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
 | `core/shared/practice.ts`, `core/client/practice.ts`, `core/server/knowing.ts` | [Practice before a match](#practice): the small game, the window around it, and who knows which game |
 | `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
@@ -49,7 +50,7 @@ The window of the server says when somebody lost the connection and why, whether
 
 | Path in `games/<id>/` | What it does |
 |---|---|
-| `game.json`, `cover.jpg` | Name, description and picture for the main menu. `main` puts it on top |
+| `game.json`, `cover.jpg` | Name, description and picture for the main menu. `main` puts it on top. `families` says [which modes are one card](#the-lobby) |
 | `rounds/`, `places/` | A small picture of every mode and level, for the wall of pictures in the lobby. `npm run covers` makes them. Without one, the front of the box or a drawing of the level is shown |
 | `game.ts` | Tells the server what to run |
 | `spec.ts` | Every setting that exists, with its default, limits and help text |
@@ -72,15 +73,15 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** leads the row and opens the campaign lobby. **Party** asks how you want to play. **Vote each round** opens the regular Party lobby. **Tournament** goes to the same lobby with `#tournament`. Party clears that request on arrival. Only the host of an idle lobby can open the playlist. If friends already have a room, the Party tile takes you to them. Any game with `rounds` in its `game.json` can take part.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** leads the row and opens the campaign lobby. **Party** goes to its lobby, where the host can also plan a **Tournament** (a link with `#tournament` opens the playlist at once). If friends are already there, you join them. Any game with `rounds` in its `game.json` can take part.
 
-**My ship** walks you straight into your own ship, without a lobby. **One game** has two groups: the big games, and the minigames each with its own picture. That second group is every round of a game with `"collection": true` in its `game.json`, and a link such as `/minigames?play=rocket` opens the lobby with that one chosen. The host has the same screen in the lobby, under **What do we play?** (`core/client/browse.ts`), and takes everybody along to another game. And **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
+**My ship** walks you straight into your own ship, without a lobby. **Games** goes straight to a lobby: the one where people are, or else the game that you played last, with **What do we play?** open. There the minigames are every round of a game with `"collection": true` in its `game.json`, and a link such as `/minigames?play=rocket` opens the lobby with that one chosen. And **My look** is the dressing room. The cup in the corner opens the leaderboards, achievements and what happened tonight for all games together. In the lobby and on the Players page of the pause menu it shows just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
 The title, the main menu, the dressing room and the lobby are places on one small planet. `party-planet.ts` is the planet with its light and camera, `places.ts` furnishes the places and says from where you see them, `title-scene.ts` is the title and the main menu, and `actor.ts` is somebody who walks, waves and dances. `clay.ts` makes the rounded shapes. A page builds only the places it needs.
 
-`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then. `picker.ts` is where the host chooses game, round and place, each with a picture. What only the host needs is behind one small button.
+`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then.
 
 **From page to page** you fly in your own rocket. `flight.js` is a small script in the head of every page (the build puts it there), so the next page starts with exactly the picture that the last one ended with. `curtain.ts` starts it and takes it away when the page is ready. Its pictures (`core/client/flight/`) are made of the planet itself by `npm run covers -- --only=flight`.
 
@@ -88,11 +89,45 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 
 `steer.ts` lets the arrow keys and a controller move between buttons, and `pad-scroll.ts` scrolls whatever window is on top with the sticks, also a new one. `pad.ts` turns the buttons of a controller into the keys of a game, `pad-usb.ts` wakes a Switch 2 Pro Controller on a cable, and `pad-settings.ts` lets people choose other keys and buttons. `pad-pointer.ts` is the ring that a controller moves over a map, for games that you play by pointing. `qr.ts` makes the code that friends scan.
 
-On a phone, tap the code in the lobby to see the full address. The host can open the gear at the top to add or remove bots. This leaves the floor clear for the characters, even with twelve players.
+On a phone, tap the code in the lobby to see the full address. The code stays small, so the floor is clear for the characters, even with twelve players.
 
 **Your own volume.** Settings, in the main menu and in every game, has a slider for effects and one for music. They are saved on the device (`levels.ts`) and multiply `volume` in the console, which the host sets for everybody. Only the faders in `audio.ts` use them, so a game does nothing for it except ask for `speaker(0, "music")` when it plays music. The music button and the slider are one setting: off shows 0% and means no music at all, also not the march of Musical Statues, and on brings back the level from before. A level counts as chosen once it stays for a second, so steps with keys on the way to nothing do not.
 
 People can put an outfit together from the parts of all skins. It travels as a short text (`core/shared/outfit.ts`), and the server refuses what does not exist. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
+
+## The lobby
+
+Everybody sees the same lobby in every game (`lobby.ts`), and nothing lies over the people on the floor:
+
+- **The gold card** is what you play: the map, the mode, how long it takes, and [the matches after it](#several-matches-and-random-maps). Tapping the picture, the mode or the name of the game at the top opens **What do we play?** at that list.
+- **The card at the other side** is who plays: how many, in which teams, and how good the bots are.
+- **The bar at the bottom** has everybody who is there. Tap **+** for a bot and the cross on a bot to send it away.
+- **You** and the button next to it are yours: your look, your ship, your class and your settings. **The gear** at the top has what people need less often, such as practising first, whether friends may change things, and the advanced menu (the console).
+
+On an upright phone the cards are along the top. Whoever is not the host sees the same and can look through all lists, but not choose.
+
+**What do we play?** (`picker.ts`) is one list at a time: game, mode, map. A click chooses and goes on to the next list, and another game takes everybody along at once.
+
+**Modes that are the same to people are one card.** `families` in `game.json` lists them: `teams` for the same mode with and without teams, and `long` for a short and a long one, with what to call each length. The modes themselves stay as they are, with their own rules and leaderboards. Choosing a number of teams or a length picks the right one (`choose.ts`).
+
+**A game adds only what it alone has**, with the options of `Menu`. `options.ts` makes the controls, so they look the same everywhere:
+
+| Option | Where it goes |
+|---|---|
+| `personal` | Your own settings, on the page Settings |
+| `shared` | For everybody, behind the gear. Friends can read it |
+| `kit` | What you play with, such as a car: its picture on the button next to You |
+| `other` | Another way to play, as a button below the gold card, such as a tournament |
+| `beside` | Something about who plays with whom, on the card with the teams |
+| `suits`, `homes` | Which mode goes with which map, and how many teams a map has room for |
+| `pickerLabels` | Another word for "Map" or "Mode" |
+
+## Several matches and random maps
+
+The room takes care of both (`core/server/room.ts`), so a game does nothing for it.
+
+- **The game chooses the map** as long as `random` in the state is `on`: just before the start, one that goes with the mode and the teams, and not the same one twice in a row. Choosing a map turns it off. A game whose levels say something else than where you play, such as Solo or In pairs, sets `levelsAreRules`. A mode that is only played on one level names it as `level`.
+- **Several matches.** The host adds one with **+ Match**, up to nine, each with its own mode, map and teams. The state holds the list in `plan` and the selected match in `planIndex`. Each game keeps its own player turns. The next match starts by itself after the results, and the card remembers who won. **End match for everyone** goes back to the lobby and keeps that match for later. A game where one match is a whole evening sets `evening` and has no plan.
 
 ## Teams
 
@@ -100,7 +135,7 @@ The host chooses in the lobby how people are divided. That is `split` in the sta
 
 - A mode says what it can do. `teams` is the number when nobody chooses, and with `maxTeams` the host can pick 2 up to that many. With `ownSides` the game divides people itself during the match, as in Infected. A mode never has both teams and no teams, so the wall of modes always has a clear answer.
 - A map can have room for fewer teams. Then the game overrides `teamHomes` in its rules and gives `homes` to its menu, as Splat does.
-- In the lobby the choice may not go with the mode. The menu greys out what doesn't fit, and the match does not start until the host picks something else. During a match only teams that the mode can do are possible, and the match starts again.
+- Nothing is ever greyed out. What the host chooses last counts, and the rest moves along: another number of teams can pick the same mode for teams or another map, and a map for two teams makes it two teams. During a match only teams that the mode can do are possible, and the match starts again.
 - In the rules use `this.teams`. On a screen use `teamsIn(mode, state.split)` for the number. `mode.teams` alone only tells whether there are teams.
 - When the host takes everybody to another game, every page takes along `split` and its own team. The first one in the empty lobby sets it. A game that can't do it plays as usual, and the next one that can gets it back.
 
@@ -133,7 +168,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
 - A permanent room can implement `onAchievements(player, badges)` to hear which achievements a player has on arrival and whenever they earn another. The server sends only completed badges, each with a game and an id. An empty game means an achievement across games.
-- **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
+- **The list** is behind the cup in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
 ## Bags and loot boxes
@@ -144,7 +179,7 @@ Every match that counts brings something for your [ship](../games/ship/README.md
 
 ## Leaderboards
 
-**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows skill, stats and awards for one game (and mode) or all of them, and for all time, this month or tonight. **Rivals** follows your opponents across games tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+**Leaderboards**, behind the cup in the main menu and in the lobby and pause menu of every game, shows skill, stats and awards for one game (and mode) or all of them, and for all time, this month or tonight. **Rivals** follows your opponents across games tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
 
 **Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
 
@@ -209,6 +244,8 @@ The server makes its own certificate and keeps it in `saves/`. Nobody else vouch
 ## Settings and saves
 
 Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
+
+**The console** searches in all settings, also the ones of a single minigame, and understands typos and other words for the same thing: "walk faster" finds Move speed. Those words are in `core/client/find-settings.ts`. A slider only goes through values that are far enough apart to notice (`core/shared/steps.ts`), up to five times what is in the game. For something in between, put it in `library.ts`, or in the file in `saves/`.
 
 Two copies of the same game in the same folder save to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.
 

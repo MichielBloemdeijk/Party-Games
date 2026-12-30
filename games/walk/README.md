@@ -19,7 +19,7 @@ T console, H help, Esc menu.
 - **The wheel** is at the front. Walk into the seat when it is empty, or keep pushing against it to pull the driver out. The ring around the seat shows how far you are. The first two seconds nobody can pull out a new driver, so everybody gets one good swing. You get a point for every 1.6 seconds at the wheel. Whoever is behind pulls faster.
 - **Swinging:** left and right throw everybody through the bus. The longer you drive straight ahead, the harder the next swing. Whoever hits the side is stuck there for a moment, and can't pull you out.
 - **A red button** lights up somewhere else in the bus. The coin next to it says what it would give you right now: a point for everybody without a pole and two for a driver, but at most what is on the coin. That starts at 1, or higher in a full bus, and it grows. Keep the big button down and your hand lies on STOP: then it grows twice as fast, and it rings when you let go. A shove or a hard swing takes your hand off, and then you get nothing. Throw out everybody, with at least three of them, and the empty bus gives 3 points more. How long the bus drives before the next button lights up is different every time.
-- **A suitcase** lies on the floor. Pick it up and throw it: it goes to whoever is nearly in front of you. A driver who is hit flies out of the seat, and that is a point for you. With a suitcase in your arms you walk slower. In a swing they slide around and knock people over, and in a full bus they never take somebody off a pole.
+- **A suitcase** gets a white ring when you can pick it up. Press Grab, then press Throw to send it at someone in front of you. A driver who is hit flies out of the seat, and that is a point for you. With a suitcase in your arms you walk slower. In a swing they slide around and knock people over, and in a full bus they never take somebody off a pole.
 - **The crown** is on the head of whoever leads. Throw them out with STOP, a swing or a shove for 3 points more.
 - **A yellow pole** holds one person. The bell gives you nearly a second to get to one, and it is enough to keep Hold down while you run. A hand gets sweaty and slips after 2.4 seconds, but never while the bus brakes. Holding on through a stop gives a point.
 - **A shove** pushes somebody away and off their pole. If they fly out because of it you get a point. Hit nobody and you stumble yourself.
@@ -60,6 +60,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/hero.ts`, `client/props.ts` | Camera, people and the crow that brings them back |
 | `client/junk.ts` | What a hard swing shakes out of the rack, and what bursts out of a suitcase |
 | `client/acts.ts` | How people wait, panic, slide, fly, land, pull, laugh and cheer: where their hands and feet are at every moment |
+| `client/cues.ts` | Which suitcase to highlight and where the practice arrows point during a bell |
 | `client/hud.ts` | Who did it, what a button and the crown give, and what you see between two rides |
 | `client/road.ts`, `client/path.ts` | The road outside: which parts it has, and how it bends. The rules know nothing about it |
 | `client/sounds.ts` | The two notes of the stop bell, the hiss of the brakes and hands grabbing poles |

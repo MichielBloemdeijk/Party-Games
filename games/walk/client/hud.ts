@@ -5,10 +5,11 @@ import { GAMES } from "../../../core/client/games.ts";
 import { hint, orMouse, padOn, walkHint } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
-import { buttonAt, polesOf, seatAt } from "../move.ts";
+import { buttonAt, seatAt } from "../move.ts";
 import { HANDLE, LIT, REST, STOP, type BusState, type Fx } from "../schema.ts";
 import { isFinal, rideLength, ridesIn, worthOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
+import { practicePole } from "./cues.ts";
 import { tone } from "./sounds.ts";
 import type { View } from "./view.ts";
 
@@ -170,7 +171,7 @@ export class Hud {
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
     else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = $("shout").hidden ? 0 : $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
     this.between(state, rides, live, rehearsing, me, pile, touch); const free = riding && !!self?.alive && !seat && !self.held, part = rehearsing ? view.part : 0, bell = part === 2 && state.what !== REST;
-    view.guide = !free ? null : bell ? polesOf(state.poles).sort((a, b) => Math.hypot(a[0] - self.x, a[1] - self.y) - Math.hypot(b[0] - self.x, b[1] - self.y))[0] ?? null : part === 3 ? (state.what === LIT ? buttonAt(state.lit, state.long, state.wide, state.wheels.length) : null) : part !== 2 && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver ? seatAt(0, state.long) : null;
+    view.guide = !free ? null : bell ? practicePole(state.poles, self) : part === 3 ? (state.what === LIT ? buttonAt(state.lit, state.long, state.wide, state.wheels.length) : null) : part !== 2 && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver ? seatAt(0, state.long) : null;
 
     // Only what you have not done yet
     let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${hint(k)})`);
