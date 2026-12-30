@@ -4,7 +4,7 @@ import type { Entry } from "./spec.ts";
 /** The part of a player that movement touches. */
 export interface Mover {
   x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number;
-  stun: number; pace: number; tag: number; meter: number; dashCd: number; alive: boolean; ghost: boolean;
+  stun: number; pace: number; tag: number; meter: number; tray: number; dashCd: number; alive: boolean; ghost: boolean;
 }
 export interface Round { x: number; y: number; r: number }
 /** Where somebody walks. The rules and the browser both make one from what is synced. */

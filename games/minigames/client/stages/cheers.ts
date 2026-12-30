@@ -1,30 +1,25 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { play } from "../../../../core/client/audio.ts";
-import { software, solid } from "../../../../core/client/device.ts";
-import { $, el, setText } from "../../../../core/client/dom.ts";
-import { buzz } from "../shake.ts";
 import type { Mood } from "../../../../core/client/film.ts";
-import { LOOKS, Lamps, type Lamp } from "../../../../core/client/light.ts";
-import { dice, flowers, grass, scatter, trees, type TreeSpot } from "../../../../core/client/nature.ts";
-import { clock, patch } from "../../../../core/client/shade.ts";
-import { skyline } from "../../../../core/client/sky.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
-import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { Town } from "../../../../core/client/town.ts";
-import { giant, spout, toastTime, toastZone, toasting, yard } from "../../rules/cheers.ts";
+import { distance, nearTap, orderSize, points, readyToServe, spout, yard } from "../../cheers.ts";
+import { sizeOf } from "../../move.ts";
+import { detour } from "../../pub-route.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, drawn, dyed, mat, paint, put, still } from "../shapes.ts";
+import { buzz } from "../shake.ts";
+import { drawn } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { CENTRE, CLINK, TAP, cheersGuide, pointLabel } from "./cheers-guide.ts";
-import { Closing, barrel, beer, brass, foam, froth, glass, pubSound, shape, stand, turned } from "./pub.ts";
-import { Dizzy, Drops, Shouts, crowd, feel, smallHit, type Person } from "./tavern.ts";
+import { TABLE, TAP, cheersGuide, mugs } from "./cheers-guide.ts";
+import { DiningTable, draught, patron } from "./cheers-fixtures.ts";
+import { furnish } from "./cheers-room.ts";
+import { Tray } from "./cheers-tray.ts";
+import { Closing, pubSound, stand } from "./pub.ts";
+import { Drops, smallHit } from "./tavern.ts";
 
-const BEER = "#ffb02a", FOAM = "#fff6df", MUG = 0.41, TALL = 0.95;
-/** A foaming mug on a little hanging pub sign. Stays above the queue at an open tap. */
-function tapSign(fast = false): THREE.SpriteMaterial {
+const BEER = "#ffb02a", FOAM = "#fff6df";
+/** A foaming mug on a little hanging pub sign. Stays above a working tap. */
+function tapSign(): THREE.SpriteMaterial {
   const map = drawn(128, (g) => {
     g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#191732"; g.fillStyle = "#ffc33b";
     g.beginPath(); g.moveTo(45, 93); g.lineTo(64, 121); g.lineTo(83, 93);
@@ -34,424 +29,188 @@ function tapSign(fast = false): THREE.SpriteMaterial {
     g.fillStyle = "#ffab18"; g.beginPath(); g.roundRect(41, 38, 35, 38, 5); g.fill(); g.stroke();
     g.fillStyle = "#fff4ce"; g.fillRect(49, 48, 6, 18);
     for (const [x, y, r] of [[46, 37, 10], [59, 31, 12], [72, 36, 10]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-    if (fast) {
-      g.lineWidth = 6; g.strokeStyle = "#191732"; g.fillStyle = "#fff4ce";
-      g.beginPath(); g.moveTo(99, 14); g.lineTo(72, 53); g.lineTo(88, 53); g.lineTo(80, 77);
-      g.lineTo(112, 38); g.lineTo(95, 38); g.closePath(); g.stroke(); g.fill();
-    }
   });
   return new THREE.SpriteMaterial({ map, depthWrite: false, toneMapped: false });
 }
-/** A painted beer mat, level with the bricks so even a crowd can cross it.
- * The two mugs touch above the lettering. Stretch the letters along the ground
- * to make up for the low angle of the camera. */
-function coaster(): THREE.CanvasTexture {
-  return drawn(512, (g) => {
-    const disc = (x: number, y: number, r: number, color: string) => {
-      g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    };
-    const ink = "#123432";
-    disc(256, 256, 256, ink); disc(256, 256, 234, CENTRE);
-    disc(256, 256, 215, "#117158"); disc(256, 256, 174, "#0b5544");
-    for (let i = 0; i < 24; i++) {
-      const a = i * Math.PI / 12;
-      disc(256 + Math.sin(a) * 195, 256 + Math.cos(a) * 195, i % 2 ? 5 : 8, "#ffda77");
-    }
-    for (const side of [-1, 1]) {
-      g.save(); g.translate(256 + side * 48, 155); g.scale(side, 1); g.rotate(-0.41);
-      g.strokeStyle = FOAM; g.lineWidth = 11;
-      g.beginPath(); g.roundRect(6, -20, 52, 48, 13); g.stroke();
-      g.fillStyle = BEER; g.beginPath(); g.roundRect(-33, -40, 66, 88, 7); g.fill(); g.stroke();
-      g.fillStyle = FOAM; g.fillRect(-21, -19, 9, 44);
-      for (const x of [-21, 0, 21]) disc(x, -39, x ? 17 : 23, FOAM);
-      g.restore();
-    }
-    g.save(); g.translate(256, 288); g.scale(1, 1.48);
-    g.strokeStyle = ink; g.lineJoin = "round"; g.lineWidth = 23; g.fillStyle = FOAM;
-    g.font = "900 127px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.strokeText("Score", 0, 0, 370); g.fillText("Score", 0, 0, 370); g.restore();
-  });
-}
 
-interface Mug { all: THREE.Group; beer: THREE.Mesh; head: THREE.Mesh; lid: THREE.Group; rim: THREE.Mesh; x: number; z: number; vx: number; vz: number; lx: number; lz: number; up: number; side: number; px: number; pz: number; shown: number }
-
-const cream = solid({ color: "#fff6e2", roughness: 0.9, emissive: "#ffe9c4", emissiveIntensity: 0.38 });
-/** Only the edges of the glass and one streak of light, so that the beer stays bright. */
-const shine = patch(solid({ color: "#ffffff", roughness: 0.1, transparent: true, depthWrite: false }) as THREE.MeshStandardMaterial, { key: "pubshine", head: "varying vec3 vMine;", vertex: "vMine = position;", end: "float ge = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.5), gs = smoothstep(.035, .0, abs(vMine.x + .17)) * step(0., vMine.z) * smoothstep(.1, .3, vMine.y) * smoothstep(.9, .7, vMine.y); outgoingLight = vec3(.93, .97, 1.); diffuseColor.a = ge * .55 + gs * .6;" });
-/** The garden behind an old brewery, on the last warm evening of the summer. */
 export class CheersStage extends Stage {
   override readonly fixed = true;
-  override readonly mood: [Mood, StudioOptions] = ["dusk", { look: { key: "#ffc27e", power: 4.1, from: [-0.8, 0.62, 0.25], sky: "#a9a6ee", ground: "#7a5a58", fill: 1.02, edge: "#ffcf98", edgePower: 1.2, top: "#2c3a86", mid: "#8a6aae", horizon: "#ffb27a", haze: "#c98a96", hazeFrom: 30, hazeTo: 110 }, grade: { bloom: 0.55, glowFrom: 1.15, vignette: 0.26 } }];
-  private lights!: Lamps;
-  private sign = tapSign();
-  private fast = tapSign(true);
-  private open: number[] = [];
-  private own: { dispose(): void }[] = [];
+  override readonly outlines = false;
+  override readonly mood: [Mood, StudioOptions] = ["indoor", {
+    look: { key: "#ffe2bd", power: 3, from: [-0.5, 1, 0.38], sky: "#d8d1fa", ground: "#996661", fill: 1.09, edge: "#ffbc68", edgePower: 1.1 },
+    grade: { bloom: 0.45, glowFrom: 1.31, vignette: 0.28 },
+  }];
   private guide: ReturnType<typeof cheersGuide> = { hint: "", plate: "" };
-  private timerLabel = el("small");
-  private clock = el("b");
-  private says = el("strong");
-  private board = el("div", { className: "pub-board cheers", hidden: true }, el("div", { className: "time" }, this.timerLabel, this.clock), el("div", { className: "say" }, this.says));
-  private lastTick = 9;
-  private warning = 0;
-  private applause = 0;
+  private sign = tapSign();
+  private drops = new Drops();
+  private closing = new Closing();
+  private tables = new Map<number, DiningTable>();
+  private ahead = 0;
   private notice = "";
   private until = 0;
-  private speaking = new WeakMap<Player, number>();
-  private many = 0;
-  private shouts = new Shouts(this.k);
-  private drops = new Drops();
-  private dizzy = new Dizzy();
-  private guests: { cheer: { value: number } }[] = [];
-  private strings: { i: number; lamp: Lamp }[] = [];
-  private close = 0;
-  /** What happens in a toast: who was counted already, and the order. */
-  private count: { id: string; n: number }[] = []; private counted = 0; private clinked = true; private best = ""; private rockets = 0;
-  private firefly: THREE.Vector3[] = [];
 
-  build(): void {
-    this.own.push(this.sign, this.sign.map!, this.fast, this.fast.map!); ($("hud").parentElement ?? document.body).append(this.board);
-    const m = this.k.mode(), r = this.k.state().r, root = this.root, things = new THREE.Group(), rnd = dice(9), light = this.k.mobile;
-    const add = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, turn = 0, to: THREE.Object3D = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
-    root.userData.free = () => this.own.forEach((o) => o.dispose());
-    const cobble = surface("bricks", { color: "#a08c84", second: "#7c6a70", size: 0.7, wear: 0.9, relief: 1.2 }), stone = surface("plaster", { color: "#c9b8a4", second: "#a08c80", wear: 0.8 }), oak = surface("wood", { color: m.floorColor, size: 0.3 }), dark = surface("wood", { color: "#5a3826", size: 0.26 }), iron = mat("#2e3040", { metal: 0.5, rough: 0.5 });
-    const { hx, hy } = yard(r), W = hx * 2, H = hy * 2;
-    // Bricks in a terrace with a low edge of stone, and grass around it.
-    const floor = new THREE.Mesh(bevel(W + 0.3, 0.3, H + 0.3, 0.02), cobble); floor.position.y = -0.15; floor.receiveShadow = true; root.add(floor); this.own.push(floor.geometry);
-    for (const e of [-1, 1]) { add(bevel(W + 1.1, 0.5, 0.45, 0.06), stone, 0, -0.07 - (e > 0 ? 0.08 : 0), e * (hy + 0.33)); add(bevel(0.45, 0.5, H + 0.3, 0.06), stone, e * (hx + 0.33), -0.07, 0); }
-    // The border and the scoring circle in the middle.
-    { const flat = new THREE.Group(), pale = surface("plaster", { color: "#d8c4a6", second: "#b39c86", wear: 0.9 }), warm = surface("bricks", { color: "#b0785a", second: "#8a5648", size: 0.42, wear: 0.8 }), strip = (w: number, d: number, x: number, z: number, mt: THREE.Material, y = 0.006) => { add(bevel(w, 0.02, d, 0.005), mt, x, y, z, 0, flat).castShadow = false; };
-      for (const e of [-1, 1]) { strip(W, 0.62, 0, e * (hy - 0.31), warm); strip(W - 1.2, 0.13, 0, e * (hy - 0.68), pale, 0.008); strip(0.62, H - 1.24, e * (hx - 0.31), 0, warm); strip(0.13, H - 1.2, e * (hx - 0.68), 0, pale, 0.008); }
-      root.add(still(flat));
-      const zone = toastZone(this.k.state(), this.k.content().cheers.main);
-      const mat = coaster(), paint = new THREE.MeshBasicMaterial({ map: mat, transparent: true, depthWrite: false, toneMapped: false });
-      const tile = new THREE.Mesh(new THREE.PlaneGeometry(zone.r * 2, zone.r * 2).rotateX(-Math.PI / 2), paint);
-      tile.position.set(zone.x, 0.024, zone.y); tile.renderOrder = 1; root.add(tile);
-      this.own.push(mat, paint, tile.geometry);
-    }
-    // Leaves on the bricks.
-    const leaf = new THREE.InstancedMesh(new THREE.CircleGeometry(0.13, 5).rotateX(-Math.PI / 2), mat("#d98a35", { rough: 0.9, side: THREE.DoubleSide }), light ? 60 : 170), o3 = new THREE.Object3D(), tint = new THREE.Color(); for (let i = 0; i < leaf.count; i++) { const e = rnd(), x = e < 0.5 ? (rnd() - 0.5) * (W + 6) : (e < 0.75 ? -1 : 1) * (hx - rnd() ** 2 * 2.4), z = e < 0.5 ? (e < 0.25 ? -1 : 1) * (hy - rnd() ** 2 * 1.7) : (rnd() - 0.5) * (H + 3); o3.position.set(x, 0.03, z); o3.rotation.set((rnd() - 0.5) * 0.5, rnd() * 6, (rnd() - 0.5) * 0.5); o3.scale.set(0.6 + rnd() * 0.8, 1, 0.5 + rnd() * 0.5); o3.updateMatrix(); leaf.setMatrixAt(i, o3.matrix); leaf.setColorAt(i, tint.set(["#e8a03c", "#c9612c", "#b98a3a", "#8a9a44"][i % 4])); } leaf.receiveShadow = true; leaf.userData.free = () => { leaf.geometry.dispose(); leaf.dispose(); }; root.add(leaf);
-
-    const out = (x: number, z: number) => Math.max(Math.abs(x) - hx, Math.abs(z) - hy);
-    const lawn = new THREE.Mesh(shape("lawn", () => new THREE.PlaneGeometry(110, 90).rotateX(-Math.PI / 2)), surface("grass", { color: "#6f9a4e", second: "#4f7d44" })); lawn.position.set(0, -0.08, -14); lawn.receiveShadow = true; root.add(lawn);
-    root.add(grass(scatter(light ? 1300 : 4200, -hx - 9, -hy - 7, hx + 9, hy + 5, (x, z) => out(x, z) > 0.75 ? 1 : 0, 4), { color: "#4f7d44", tip: "#b9cf6a", high: 0.34 }), flowers(scatter(130, -hx - 5, -hy - 3, hx + 5, hy + 4, (x, z) => { const d = out(x, z); return d > 0.85 && d < 2.6 ? 1 : 0; }, 8)));
-
-    // Long tables with benches, left and right, with what people left on them.
-    const checks = drawn(256, (c, s) => { c.fillStyle = "#f6ead2"; c.fillRect(0, 0, s, s); const q = s / 8; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { c.fillStyle = i % 2 && j % 2 ? "#c23a2c" : "#e58a74"; if (i % 2 || j % 2) c.fillRect(i * q, j * q, q, q); } }), cloth = solid({ map: checks, roughness: 0.9 }), people: Person[] = [], shirts = ["#d8503e", "#3f8a7a", "#e0a53c", "#5a6fb8", "#b85a8a", "#7a9a4a", "#e8e0d0"]; this.own.push(checks, cloth);
-    const long = (x: number, z: number, turn: number) => {
-      const t = new THREE.Group(); t.position.set(x, 0, z); t.rotation.y = turn; things.add(t);
-      add(bevel(3.6, 0.12, 1.15, 0.03), oak, 0, 0.92, 0, 0, t); add(shape("runner", () => new THREE.PlaneGeometry(1.5, 1.17).rotateX(-Math.PI / 2)), cloth, 0, 0.985, 0, 0, t).castShadow = false; for (const s of [-1, 1]) { add(bevel(0.12, 0.9, 0.95, 0.03), dark, s * 1.4, 0.45, 0, 0, t); add(bevel(3.6, 0.1, 0.42, 0.03), oak, 0, 0.5, s * 1.05, 0, t); for (const q of [-1.3, 1.3]) add(bevel(0.1, 0.48, 0.34, 0.02), dark, q, 0.24, s * 1.05, 0, t); }
-      for (let i = 0; i < 3; i++) this.little(t, -1.2 + i * 0.95 + rnd() * 0.3, 0.98, (rnd() - 0.5) * 0.7, 0.3 + rnd() * 0.6);
-      add(puck(0.09, 0.22, 0.02, 12), mat("#ffdf9a", { glow: 1.6 }), 0.1, 1.1, 0.1, 0, t);
-      // Guests on both benches, turned to the table.
-      for (const e of [-1, 1]) for (const q of [-1.05, 0.05, 1.1]) { if (rnd() < 0.18) continue; const c = Math.cos(turn), s = Math.sin(turn), lx = q + rnd() * 0.2, lz = e * 1.08; people.push({ x: x + lx * c + lz * s, y: 0, z: z - lx * s + lz * c, turn: turn + (e > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.7, shirt: shirts[people.length % 7], pose: "sit", has: "beer", size: 1.08, cut: Math.floor(rnd() * 6) }); }
-    };
-    long(-hx - 2.9, -hy - 2.3, 0.3); long(hx + 2.9, -hy - 2.4, -0.28); long(-hx - 3.6, hy * 0.62, 1.4); long(hx + 3.7, hy * 0.72, 1.76);
-    for (const [x, z, turn, has, pose] of [[-3.3, -hy - 5, 0.3, "beer", "stand"], [3.4, -hy - 4.9, -0.4, "beer", "stand"], [4.6, -hy - 5.4, -0.9, "", "stand"], [-hx - 1.4, -hy * 0.95, 0.9, "beer", "dance"], [hx + 1.5, -hy * 0.9, -0.9, "beer", "dance"]] as [number, number, number, Person["has"], Person["pose"]][]) people.push({ x, y: 0, z, turn, has, pose, shirt: shirts[people.length % 7], size: 1.1 });
-    const seen = crowd(people, light); root.add(seen.mesh); this.guests.push(seen); root.add(this.drops.mesh, this.dizzy.mesh);
-    // The giant opens for double points.
-    { const t = giant(r), k = t.r / 0.95, b = new THREE.Group(); b.position.set(t.x, 0, t.y); b.rotation.y = -t.a; b.scale.setScalar(k); things.add(b); cask(b, surface("wood", { color: "#b5763f", size: 0.24, own: true }), iron); }
-
-    // The brewery: brick, tall windows with light, copper kettles behind them, and a gate.
-    const Z = -hy - 13; add(bevel(34, 12, 4, 0.1), surface("bricks", { color: "#9a5140", second: "#7a3e38", size: 0.6 }), -3, 6, Z); add(bevel(35, 0.6, 4.8, 0.1), stone, -3, 12, Z); add(bevel(35, 0.4, 4.4, 0.1), stone, -3, 0.7, Z);
-    const pane = mat("#ffb04a", { glow: 1.1 }); for (let i = 0; i < 6; i++) { const x = -17 + i * 5.6; add(bevel(3, 6.4, 0.3, 0.08), stone, x, 3.7, Z + 2); const arch = add(puck(1.5, 0.3, 0.06, 28), stone, x, 6.9, Z + 2); arch.rotation.x = Math.PI / 2; add(bevel(2.4, 5.8, 0.3, 0.05), pane, x, 3.7, Z + 2.08); const p2 = add(puck(1.2, 0.3, 0.05, 28), pane, x, 6.7, Z + 2.08); p2.rotation.x = Math.PI / 2; for (const q of [-0.6, 0, 0.6]) add(bevel(0.1, 7, 0.1, 0.02), iron, x + q, 4.1, Z + 2.3); for (let q = 0; q < 4; q++) add(bevel(2.4, 0.1, 0.1, 0.02), iron, x, 1.9 + q * 1.5, Z + 2.3); }
-    for (const x of [-19.5, 13.8]) { add(bevel(2.2, 17, 2.2, 0.1), surface("bricks", { color: "#8a4638", size: 0.6 }), x, 8.5, Z - 1); add(bevel(2.7, 0.5, 2.7, 0.1), stone, x, 17, Z - 1); }
-    { const name = drawn(1024, (g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = "#fff0cf"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${s * 0.15}px Georgia, serif`; g.fillText("BROUWERIJ", s / 2, s * 0.42); g.font = `900 ${s * 0.1}px Georgia, serif`; g.fillText("DE VOLLE BUIK", s / 2, s * 0.57); }), mt = new THREE.MeshBasicMaterial({ map: name, transparent: true, depthWrite: false, color: "#ffe0a8" }), o = new THREE.Mesh(new THREE.PlaneGeometry(13, 13), mt); o.position.set(-3, 10.7, Z + 2.2); root.add(o); this.own.push(name, mt, o.geometry); }
-    const town = new Town({ street: -0.2, lit: 0.5, haze: "#c98a96", seed: 5 }); for (let i = 0; i < 9; i++) { const x = -52 + i * 13 + rnd() * 3; if (Math.abs(x + 3) < 17) continue; town.house({ x, z: Z - 6 - rnd() * 8, w: 9, d: 8, top: 6 + rnd() * 5, roof: "gable" }); } root.add(town.mesh(), skyline("city", { ...LOOKS.dusk, haze: "#c98a96" }, { near: 70, far: 120, layers: 2, high: 7, foot: -2 }));
-    // Old trees around it, that hold the lamps.
-    const wood: TreeSpot[] = [[-hx - 5.6, -hy - 4.4, 1.5], [hx + 5.8, -hy - 4.8, 1.6], [-hx - 7.6, 1.5, 1.35], [hx + 7.8, 0.6, 1.3], [-hx * 0.62, -hy - 8, 1.1], [hx * 0.66, -hy - 8.4, 1.15], [-hx - 12, -9, 1.6], [hx + 12.5, -10, 1.7]].map(([x, z, size]) => ({ x, z, size })); root.add(trees("round", wood, { dark: "#35603e", light: "#b9b24e", bark: "#5a4038", dots: "#ffcf6a" }, light ? 0.45 : 1, 3));
-    root.add(trees("hedge", Array.from({ length: 11 }, (_, i) => { const a = Math.PI * 0.06 + (i / 10) * Math.PI * 0.88; return { x: Math.cos(a) * (hx + 7.6), z: Math.sin(a) * (hy + 5), size: 0.95, turn: -a + Math.PI / 2 }; }).filter((s) => Math.abs(s.x) > hx * 1.05), { dark: "#2f5a3a", light: "#6f9a4a" }, light ? 0.4 : 0.8, 6));
-
-    // Coloured lamps from tree to tree, over the far half.
-    const L = (this.lights = new Lamps(64)); root.add(L.obj); this.own.push(L);
-    const poles = 6, bulb = shape("gardenbulb", () => new THREE.SphereGeometry(0.13, 10, 8)), cols = ["#ffcf7a", "#ff7f5e", "#8fe08a", "#7fc4ff", "#ffcf7a", "#ff9fd0"]; let prev: THREE.Vector3 | null = null, n = 0;
-    for (let i = 0; i < poles; i++) { const p = [[-hx - 1.1, 4.3, hy * 0.62], [-hx - 1.1, 4.6, -hy - 0.9], [-hx * 0.2 - 1.1, 5.3, -hy - 1.6], [hx * 0.2 + 1.1, 5.3, -hy - 1.6], [hx + 1.1, 4.6, -hy - 0.9], [hx + 1.1, 4.3, hy * 0.62]].map(([x, y, z]) => new THREE.Vector3(x, y, z))[i]; add(puck(0.07, p.y, 0.02, 10), dark, p.x, p.y / 2, p.z); add(G.ball, brass, p.x, p.y + 0.05, p.z).scale.setScalar(0.13);
-      if (prev) { const pts: THREE.Vector3[] = []; for (let k = 0; k <= 14; k++) { const t = k / 14, q = prev.clone().lerp(p, t); q.y -= Math.sin(t * Math.PI) * 0.95; pts.push(q); if (k % 2) { const c = cols[n++ % 6]; const o = add(bulb, mat(c, { glow: 2.4 }), q.x, q.y - 0.17, q.z); o.castShadow = false; if (k % 4 === 1) { const lamp = { x: q.x * 0.97, y: q.y - 0.17, z: q.z * 0.97, color: c, size: 1.15, pool: 3, power: 0.3, floor: 0 }; this.strings.push({ i: L.add(lamp), lamp }); } } } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.02, 5); add(g, iron, 0, 0, 0).castShadow = false; this.own.push(g); }
-      prev = p; }
-    for (const [x, z] of [[-hx - 2.9, -hy - 2.3], [hx + 2.9, -hy - 2.4], [-hx - 3.6, hy * 0.62], [hx + 3.7, hy * 0.72]]) L.add({ x, y: 1.3, z, color: "#ffb45a", size: 1.4, pool: 2.6, power: 0.7, floor: 0, flicker: 0.25 });
-    for (let i = 0; i < 6; i++) L.add({ x: -17 + i * 5.6, y: 5.5, z: Z + 3.5, color: "#ffab4e", size: 4.5, pool: 4.5, power: 0.55, floor: 0 });
-    for (let i = 0; i < 7; i++) this.open.push(L.add({ x: 0, y: -99, z: 0, color: "#ffc45a", power: 0 }));
-    L.add({ x: 0, y: -99, z: 0, color: "#ffbf7a", size: 0, pool: r * 1.2, power: 0.12, floor: 0.02 });
-    for (let i = 0; i < 9; i++) this.firefly.push(new THREE.Vector3((rnd() - 0.5) * hx * 3, 1 + rnd() * 2, -hy - 2 - rnd() * 5));
-
-    // Half barrels with flowers around the front, and crates.
-    for (let i = 0; i < 9; i++) { if (i === 4) continue; const a = 0, x = (i / 8 - 0.5) * (W + 2.2), z = hy + 1.05 + (i % 2) * 0.12; if (i % 4 === 2) { add(bevel(0.5, 0.12, 0.5, 0.03), iron, x, 0.06, z, a); add(bevel(0.36, 0.55, 0.36, 0.05), mat("#ffb84a", { glow: 1.3 }), x, 0.38, z, a); add(puck(0.36, 0.2, 0.05, 4, 0.12), iron, x, 0.74, z, a + 0.785); add(G.ball, brass, x, 0.9, z).scale.setScalar(0.07); L.add({ x, y: 0.5, z, color: "#ffb45a", size: 1.1, pool: 2.4, power: 0.6, floor: 0, flicker: 0.2 }); continue; } add(turned("halftub", [[0.01, 0], [0.42, 0], [0.55, 0.5], [0.48, 0.5], [0.46, 0.42], [0.01, 0.42]], 20), oak, x, 0, z); add(puck(0.51, 0.07, 0.02, 24), iron, x, 0.3, z); for (let q = 0; q < 11; q++) { const e = q * 2.4, w = 0.11 + (q % 4) * 0.1; add(G.low, mat(["#ff6f7a", "#ffd25e", "#fff1e0", "#c98af0"][(q + i) % 4], { rough: 0.8 }), x + Math.cos(e) * w, 0.62 + rnd() * 0.16, z + Math.sin(e) * w).scale.setScalar(0.11 + rnd() * 0.04); if (q < 7) { const o = add(G.low, mat(q % 2 ? "#4f8a4a" : "#6fa552", { rough: 0.9 }), x + Math.cos(e + 1) * w * 1.2, 0.5, z + Math.sin(e + 1) * w * 1.2); o.scale.set(0.2, 0.13, 0.2); } } }
-    // More barrels in a pile, for when these are empty.
-    for (const [x, z, y, s, t] of [[-hx * 0.98, -hy - 3.6, 0.8, 0.8, 1.2], [-hx * 0.98 + 1.7, -hy - 3.9, 0.8, 0.8, 1.2], [-hx * 0.98 + 0.85, -hy - 3.75, 2.15, 0.8, 1.2], [hx * 0.98, -hy - 3.9, 0.85, 0.85, 1.9]]) { const b = barrel(things, surface("wood", { color: "#8a5a36", size: 0.24, own: true }), iron); b.position.set(x, y, z); b.rotation.y = t; b.scale.setScalar(s); }
-    root.add(still(things));
+  override build(): void {
+    furnish(this.root, this.k.state().r);
+    this.root.add(this.drops.mesh);
   }
-  /** A glass that somebody left behind. */
-  private little(to: THREE.Object3D, x: number, y: number, z: number, full: number): void {
-    const g = new THREE.Group(); g.position.set(x, y, z); to.add(g);
-    put(g, turned("mugglass", LINE, 20), glass, 0, 0, 0, [0.16, 0.38, 0.16], false); put(g, G.tube, beer(), 0, 0.03 + full * 0.14, 0, [0.13, full * 0.28, 0.13]); put(g, froth(), foam, 0, 0.03 + full * 0.28, 0, [0.14, 0.05, 0.14]);
-  }
+  override dispose(): void { this.sign.map!.dispose(); this.sign.dispose(); }
 
   override thing(t: Thing): THREE.Object3D | null {
-    const oak = surface("wood", { color: "#a8703f", size: 0.22, own: true }), iron = mat("#2e3040", { metal: 0.5, rough: 0.5 }), g = new THREE.Group();
+    if (t.kind === "tap") return draught(this.sign);
     if (t.kind === "table") {
-      // A barrel on its end, with a round top, a cloth and a candle.
-      put(g, turned("tub", [[0.01, 0], [0.55, 0], [0.7, 0.45], [0.6, 0.98], [0.01, 0.98]], 28), oak); for (const [y, s] of [[0.16, 0.615], [0.8, 0.655]]) put(g, puck(s + 0.02, 0.09, 0.02, 28), iron, 0, y, 0);
-      const top = surface("wood", { color: "#c98f56", size: 0.24, own: true }); put(g, puck(t.r, 0.1, 0.03, 40), top, 0, 1.03, 0); put(g, puck(t.r * 0.62, 0.02, 0.005, 32), mat(t.a % 2 ? "#3f7a8a" : "#c8463a", { rough: 0.9 }), 0, 1.09, 0);
-      put(g, puck(0.075, 0.24, 0.02, 12), mat("#fff1cf", { glow: 0.5 }), 0.1, 1.2, -0.1); put(g, G.ball, mat("#ffb347", { glow: 3 }), 0.1, 1.37, -0.1, [0.045, 0.09, 0.045], false); this.little(g, -0.32, 1.09, 0.2, 0.25); if (t.a % 2) this.little(g, 0.36, 1.09, 0.3, 0.7);
-      return shade(still(g), oak, top);
+      const table = new DiningTable(t, orderSize(t), TABLE);
+      this.tables.set(t.n, table);
+      return table;
     }
-    if (t.kind !== "tap") return null;
-    // A big barrel on a cradle, with its tap towards the yard. The one in front lies low, so that you can look over it, and the giant is there already.
-    const k = t.r / 0.95, b = new THREE.Group(), end = { value: new THREE.Vector3(1.5, 0.8, 0) }; g.add(b); b.scale.setScalar(k);
-    if (t.target !== "last") { cask(b, oak, iron, t.r < 0.8); shade(still(b), oak); }
-    const low = t.r < 0.8, from = new THREE.Vector3(1.3 * k, (low ? 0.95 : 1.24) * k, 0);
-    const ring = new THREE.Mesh(G.flat, paint("#ffd25e", 0.9)), spot = new THREE.Mesh(G.spot, paint("#ffbf4a", 0.3)), knob = put(g, G.ball, mat("#ffcf4a", { glow: 1.7 }), from.x - 0.1 * k, from.y + 0.62 * k, 0, 0.13 * k, false);
-    // The beer bends from the tap into the glass of whoever stands there.
-    const fm = patch(solid({ color: "#ffb52e", roughness: 0.15, emissive: "#c86a08", emissiveIntensity: 0.7 }) as THREE.MeshStandardMaterial, { key: "pubflow", uniforms: { time: clock, start: { value: from }, end }, attributes: "uniform float time; uniform vec3 start, end;", move: "float ft = 1. - position.y; vec3 fp = mix(start, end, ft); fp.y += ft * (1. - ft) * .9; transformed = fp + vec3(position.x, 0., position.z) * (1. + .22 * sin(ft * 16. - time * 26.)) * (1. - ft * .35);" });
-    const flow = new THREE.Mesh(shape("flow", () => new THREE.CylinderGeometry(0.085, 0.085, 1, 10, 14, true).translate(0, 0.5, 0)), fm); flow.frustumCulled = false; g.add(flow);
-    ring.position.y = 0.05; spot.position.y = 0.04; ring.renderOrder = spot.renderOrder = 2; g.add(ring, spot);
-    const sign = new THREE.Sprite(t.target === "last" ? this.fast : this.sign); g.add(sign);
-    g.userData = { ring, spot, flow, knob, end, sign, slot: this.many++ % 7, pop: 0, free: () => { b.userData.free?.(); fm.dispose(); ring.material.dispose(); spot.material.dispose(); } };
-    return g;
+    if (t.kind === "patron") return patron(t);
+    return null;
   }
+
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
-    const u = o.userData;
-    if (t.kind !== "tap") return;
-    const on = t.n > 0 && !toasting(this.k.state()), at = spout(t), r = at.r * this.k.content().cheers.main.tapRange, i = this.open[u.slot], d = Math.hypot(at.x - t.x, at.y - t.y);
-    u.sign.visible = u.ring.visible = u.spot.visible = u.knob.visible = on; u.flow.visible = on && !!t.owner;
-    this.lights.set(i, on ? { x: at.x, y: 1.6, z: at.y, color: "#ffc45a", size: 0, pool: 3.2 * at.r, power: 0.75, floor: 0 } : { x: 0, y: -99, z: 0, color: "#000000", power: 0 });
-    o.rotation.y = -t.a; u.pop = on ? Math.min(1, u.pop + dt * 3) : 0; if (!on) return;
-    const beat = t.owner ? 1 : 1 + Math.sin(this.time * 5) * 0.045, k = (u.pop < 1 ? 1 + Math.sin(u.pop * Math.PI) * 0.35 : 1) * beat;
-    const mine = t.owner === this.k.me, big = t.target === "last";
-    u.ring.material.color.set(mine ? FOAM : TAP);
-    u.spot.material.color.set(mine ? "#ffed9c" : "#ffbf4a");
-    // Mount the final sign on the barrel face, below the countdown.
-    u.sign.position.set(big ? d : t.r < 0.8 ? -0.3 : t.r * 0.85, (t.r < 0.8 ? 1.25 : 2.9) + Math.sin(this.time * 4 + u.slot) * 0.08, 0);
-    u.sign.scale.setScalar(k * (big ? 1.18 : 1.04));
-    u.ring.position.x = u.spot.position.x = d; u.ring.scale.setScalar(r); u.spot.scale.setScalar(r); u.knob.scale.setScalar(0.13 * (t.r / 0.95) * (1 + Math.sin(this.time * 7) * 0.18));
-    const a = t.owner ? this.k.actor(t.owner) : undefined, m = a?.own.mug as Mug | undefined;
-    if (!a || !m) return;
-    const w = m.all.position, dx = w.x - t.x, dz = w.z - t.y, c = Math.cos(t.a), s = Math.sin(t.a); u.end.value.set(dx * c + dz * s, w.y + TALL * 0.8, -dx * s + dz * c);
-    if ((u.next = (u.next ?? 0) - dt) < 0) { u.next = 0.09; this.drops.splash(w.x, w.y + TALL, w.z, 1, FOAM, { speed: 1.2, up: 1.8, size: 0.06 }); }
-    if ((u.glug = (u.glug ?? 0) - dt) < 0) { u.glug = 0.32; pubSound("pour", this.k.near(t.x, t.y) * (t.owner === this.k.me ? 0.7 : 0.2), 0.8 + (this.k.state().players.get(t.owner)?.meter ?? 0) * 0.9); }
+    const u = o.userData, target = this.guide.destination;
+    o.rotation.y = 0;
+    if (t.kind === "patron") {
+      o.rotation.y = Math.PI / 2 - t.a;
+      if (this.k.state().phase === "playing") u.step = (u.step ?? t.n) + dt * Math.abs(t.v) * 4.1;
+      u.walk(u.step ?? 0);
+    } else if (t.kind === "table") {
+      const active = target?.color === TABLE && this.guide.table === t.n;
+      (o as DiningTable).show(active, this.time, dt);
+    } else if (t.kind === "tap") {
+      const position = spout(t, this.k.content().cheers.main), active = target?.color === TAP && target.x === position.x;
+      u.handle.rotation.x = t.n ? 0.68 : -0.15;
+      u.sign.scale.setScalar(active ? 1.3 + Math.sin(this.time * 6) * 0.06 : 0.92);
+      if (!active) this.k.marks.ring(position.x, position.y, position.r, TAP, { width: 0.065, alpha: 0.65 });
+    }
   }
 
-  private mug(): Mug {
-    // The front is open: you look at the pale inside of the back, and at the beer. Glass you cannot see is no use to anybody.
-    const all = new THREE.Group(), T = TALL, shell = put(all, shape("mugshell", () => {
-      const tint = (g: THREE.BufferGeometry, c: string) => { const f = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(f.attributes)) if (k !== "position" && k !== "normal") f.deleteAttribute(k); return dyed(f, c); }, ring = (r: number, q: number, y: number) => new THREE.TorusGeometry(r, q, 8, 32).rotateX(Math.PI / 2).translate(0, y, 0);
-      const back = new THREE.LatheGeometry([[MUG * 1.0, T], [MUG * 0.93, T * 0.5], [MUG * 0.9, 0.05]].map(([x, y]) => new THREE.Vector2(x, y)), 32), list = [tint(back, "#b9cbe0"), tint(ring(MUG, 0.035, T), "#f4fbff"), tint(new THREE.CylinderGeometry(MUG * 0.94, MUG * 0.98, 0.12, 32).translate(0, 0.06, 0), "#8fb2c8"), tint(ring(MUG * 0.93, 0.03, 0.14), "#dff0fa")];
-      list.push(tint(new THREE.TorusGeometry(T * 0.27, 0.062, 10, 24, Math.PI).rotateZ(-Math.PI / 2).translate(MUG * 0.92, T * 0.52, 0), "#9cc0d6")); return mergeGeometries(list);
-    }), solid({ vertexColors: true, roughness: 0.18, emissive: "#8fb0c4", emissiveIntensity: 0.12 }), 0, 0, 0, 1);
-    const front = put(all, shape("mugfront", () => new THREE.CylinderGeometry(MUG * 1.02, MUG * 0.95, T * 0.94, 32, 1, true).translate(0, T * 0.5, 0)), shine, 0, 0, 0, 1, false); front.renderOrder = 4; front.visible = !software;
-    const inside = put(all, shape("brew", () => new THREE.CylinderGeometry(0.97, 0.9, 1, 28).translate(0, 0.5, 0)), beer("#ffae22", "#d9700c"), 0, 0, 0, 1), head = put(all, froth(), cream, 0, 0, 0, 1); inside.castShadow = head.castShadow = false; inside.matrixAutoUpdate = head.matrixAutoUpdate = false;
-    const lid = new THREE.Group(), gm = mat("#58e0b0", { glow: 0.5 }); put(lid, puck(MUG * 1.18, 0.1, 0.03, 28), mat("#f1e3c6", { rough: 0.9 }), 0, 0, 0); put(lid, puck(MUG * 0.86, 0.05, 0.02, 28), gm, 0, 0.06, 0); put(lid, G.ball, gm, 0, 0.14, 0, 0.09); lid.position.y = TALL + 0.05; all.add(lid);
-    const rim = put(all, G.ring, mat(CLINK, { glow: 1.6 }), 0, TALL, 0, [MUG * 1.25, 0.5, MUG * 1.25], false);
-    this.root.add(all); this.mugs.push(shell);
-    return { all, beer: inside, head, lid, rim, x: 0, z: 0, vx: 0, vz: 0, lx: 0, lz: 0, up: 0, side: 1, px: 0.9, pz: 0.2, shown: 0 };
-  }
-  private mugs: THREE.Mesh[] = [];
-  /** Seconds since the bell of this toast, or -1. */
-  private get into(): number { const s = this.k.state(), C = this.k.content().cheers.main; return s.clock < 0 && s.phase === "playing" ? toastTime(C, s.beat) + s.clock : -1; }
-  private get last(): boolean { return this.k.state().beat >= this.k.content().cheers.main.toasts; }
-  /** When all the glasses touch. */
-  private get clinkAt(): number { return this.last ? 1.25 : 0.92; }
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
-    const own = a.own, C = this.k.content().cheers.main, u: Mug = (own.mug ??= this.mug()), mine = a.id === this.k.me, t = this.into, o = a.hero.obj.position;
-    u.all.visible = true; u.up = Math.max(0, u.up - dt * 1.5); pose.arms = "hold";
-    // What is in it swings on a spring: it stays behind when you start, and runs on when you stop.
-    const vx = p.mx + p.vx, vy = p.my + p.vy, ax = Math.max(-60, Math.min(60, (vx - u.lx) / Math.max(dt, 0.004))), ay = Math.max(-60, Math.min(60, (vy - u.lz) / Math.max(dt, 0.004))); u.lx = vx; u.lz = vy;
-    if (dt > 1e-4) for (let left = Math.min(dt, 0.05); left > 0; left -= 0.01) { const h = Math.min(left, 0.01); u.vx += (-ax * 0.6 - u.x * 150 - u.vx * 3.6) * h; u.vz += (-ay * 0.6 - u.z * 150 - u.vz * 3.6) * h; u.x += u.vx * h; u.z += u.vz * h; }
-    const speed = Math.hypot(vx, vy), rough = p.hold || t >= 0 ? 0 : Math.max(0, speed - C.calm), wob = Math.min(0.3, rough * 0.07), tilt = (v: number) => Math.max(-0.7, Math.min(0.7, v)), kx = tilt(u.x + Math.sin(this.time * 17) * wob), kz = tilt(u.z + Math.cos(this.time * 13) * wob);
-    // Beside the body, on the side they walk to, and always a little to the front: you never lose sight of a glass.
-    const c = Math.cos(a.aim); if (Math.abs(c) > 0.3) u.side = Math.sign(c); if (t >= 0) u.side = o.x > 0.2 ? -1 : 1;
-    const ease = 1 - Math.exp(-dt * 11), tx = u.side * 0.86; u.px += (tx - u.px) * ease; u.pz += (0.18 + 0.5 * (1 - Math.min(1, Math.abs(u.px) / 0.86)) - u.pz) * ease;
-    let lift = Math.sin(Math.min(1, u.up) * Math.PI) * 0.8, x = o.x + u.px, z = o.z + u.pz, y = o.y + 0.5 + Math.sin(this.time * Math.min(6, a.speed) * 2.6) * 0.045 * Math.min(1, a.speed), lean = -kx * 0.35, tip = kz * 0.3, shown = p.meter;
-    if (t >= 0) {
-      const k = this.clinkAt, dip = Math.max(0, 1 - Math.abs(t - (k - 0.32)) / 0.2), up = smooth((t - k + 0.16) / 0.14) * (1 - smooth((t - k - 0.1) / 0.22)), drink = smooth((t - k - 0.35) / 0.2), i = this.count.findIndex((e) => e.id === a.id), told = i >= 0 && i < this.counted, none = !p.score, best = a.id === this.best;
-      if (none && t > 0.4) { pose.arms = "hold"; pose.lean = 0.24; y -= 0.15; }
-      else {
-        // Everybody leans back, and then all the glasses go to the middle.
-        pose.lean = dip * -0.3 + up * 0.32; if (t > k - 0.5) pose.arms = "up"; y += -dip * 0.25 + up * 1.35; x += (0 - x) * up * 0.45; z += (0.7 - z) * up * 0.45;
-        if (drink > 0 && !told) { y += 0.5 * drink; x += -u.px * 0.45 * drink; z += 0.25 * drink; lean += u.side * 0.55 * drink; }
-        if (told && best && this.counted >= this.count.length) { pose.body = "cheer"; pose.arms = "up"; y += 0.95 + Math.abs(Math.sin(this.time * 9)) * 0.3; a.hero.lift(Math.abs(Math.sin(this.time * 9)) * 0.35); }
-        else if (told) y += 0.2;
-      }
-      u.up = 0;
+    const tray: Tray = (a.own.tray ??= new Tray(a.hero.obj));
+    const tap = nearTap(this.k.state(), p, this.k.content().cheers.main);
+    pose.arms = "hold";
+    tray.update(p, a.hero.obj.position, pose.size, a.aim, tap, this.time, dt);
+    if (tap && a.speed < 0.4) pose.aim = Math.atan2(tray.all.position.z, tray.all.position.x);
+    if (!tray.stream.visible) { tray.glug = tray.foam = 0; return; }
+    if ((tray.foam -= dt) <= 0) {
+      const { x, y, z } = tray.tip;
+      this.drops.splash(x, y, z, 1, FOAM, { speed: 0.85, up: 1.8, size: 0.06 });
+      tray.foam = 0.09;
     }
-    if (lift > 0.1) pose.arms = "up"; y += lift;
-    if (p.stun > 0.25 && t < 0) { pose.body = "fall"; pose.lean = 1.45; pose.spin = 0; a.hero.lift(0.22); y = o.y + 0.3; lean = -u.side * 1.2; this.dizzy.add(o.x, o.y + 1.15, o.z, this.time); } else if (!(t >= 0 && pose.body === "cheer")) a.hero.lift(0);
-    if (p.hold && t < 0) pose.lean = 0.14;
-    if (t >= 0) (own.tip ??= new THREE.Vector3()).set(x, y + TALL + 0.1, z);
-    else own.tip = null;
-    u.all.position.set(x, y, z); u.all.rotation.set(tip, 0, lean);
-    // A slanted surface is a skewed cylinder.
-    u.shown += (shown - u.shown) * Math.min(1, dt * (shown > u.shown ? 9 : 14)); const full = Math.max(0.015, Math.pow(Math.min(1, u.shown), 0.8)), h = full * TALL * 0.8, R = MUG * (0.91 + 0.06 * full), base = 0.1;
-    u.beer.visible = u.head.visible = u.shown > 0.02;
-    u.beer.matrix.set(R, 0, 0, 0, kx * R * full * 0.9, h, kz * R * full * 0.9, base, 0, 0, R, 0, 0, 0, 0, 1); const e = R * 1.0, foamy = 0.17 + Math.min(0.1, rough * 0.025) + (p.meter > 0.97 ? 0.1 + Math.sin(this.time * 20) * 0.03 : 0);
-    u.head.matrix.set(e, 0, 0, 0, kx * e * 0.9, foamy, kz * e * 0.9, base + h - 0.03, 0, 0, e, 0, 0, 0, 0, 1); u.beer.matrixWorldNeedsUpdate = u.head.matrixWorldNeedsUpdate = true;
-    u.lid.visible = !!p.hold; u.rim.visible = p === this.guide.rival && !p.hold; if (u.rim.visible) u.rim.scale.setScalar(MUG * (1.25 + 0.08 * Math.sin(this.time * 10)));
-    if (mine && !p.hold && p.meter >= 1 && t < 0 && Math.random() < dt * 14) this.drops.splash(x, y + TALL + 0.1, z, 1, FOAM, { speed: 1.4, up: 2.4, size: 0.09 });
-  }
-  override away(a: Actor): void { if (a.own.mug) a.own.mug.all.visible = false; }
-  /** The practice window hides the match board. Keep the next step beside the glass.
-   * Replace the local badge for a beat on a delivery instead of putting two labels on it. */
-  override plate(p: Player): string {
-    if (p === this.guide.rival) return (this.speaking.get(p) ?? 0) > this.time ? "" : "Clink";
-    if (p !== this.k.state().players.get(this.k.me) || this.k.state().clock <= 0) return "";
-    if (this.warning > this.time && p.meter > 0) return p.hold ? "Covered" : "Cover!";
-    return this.time < this.until ? this.notice : this.guide.plate;
-  }
-  private shout(id: string, text: string, kind: string, life = 0.75): void {
-    if (id === this.k.me) { this.notice = text; this.until = this.time + life; return; }
-    const p = this.k.state().players.get(id);
-    if (p) this.speaking.set(p, this.time + life);
-    this.shouts.say(id, text, kind, life, innerWidth >= 500);
+    if ((tray.glug -= dt) <= 0) {
+      pubSound("pour", a.id === this.k.me ? 0.8 : this.k.near(p.x, p.y) * 0.12, 0.84 + p.meter * 0.32);
+      tray.glug = 0.32;
+    }
   }
 
-  private showBoard(): void {
-    const s = this.k.state(), p = s.players.get(this.k.me), C = this.k.content().cheers.main;
-    this.guide = cheersGuide(s, this.k.me, C, this.k.practice());
-    this.board.hidden = s.phase !== "playing" || !p?.alive || !p.inGame || this.k.practice();
-    if (s.phase !== "playing") { this.warning = this.until = 0; return; }
-    const last = s.beat + 1 >= C.toasts, done = s.clock <= 0, left = Math.ceil(s.clock), hot = !done && left <= 3;
-    const zone = toastZone(s, C), marks = this.k.marks, carrying = !!p?.meter;
-    if (!done) marks.ring(zone.x, zone.y, zone.r, CENTRE, { width: carrying ? 0.19 : 0.11, alpha: carrying ? 1 : 0.75 });
-    if (!p?.alive || !p.inGame) return;
-    const { destination, rival } = this.guide, at = this.k.actor(this.k.me) ?? p;
-    if (destination) {
-      const dx = destination.x - at.x, dy = destination.y - at.y, d = Math.hypot(dx, dy);
-      // The tip touches the inside of the ring and leaves the painted sign clear.
-      if (d > destination.r) {
-        const k = 1 - destination.r * 0.75 / d;
-        marks.line(at.x, at.y, at.x + dx * k, at.y + dy * k, destination.color, { width: 0.31 });
-      }
-    }
-    if (rival) marks.ring(rival.x, rival.y, 0.67, CLINK, { width: 0.15 });
-    const danger = !done && carrying && this.warning > this.time && !p.hold;
-    if (danger) marks.ring(at.x, at.y, 0.86, "#ff4935", { width: 0.2, urgent: 1 });
-    if (this.board.hidden) return;
-    setText(this.timerLabel, done ? "Final" : last ? "×2 points" : "New taps in");
-    setText(this.clock, done ? "★" : `${left}s`);
-    setText(this.says, done ? `Total ${Math.round(p.score)}` : danger ? "Hold Cover!" : this.guide.hint);
-    this.board.classList.toggle("hot", hot);
-    this.board.classList.toggle("good", !danger && (done || carrying));
-    this.board.classList.toggle("bad", danger);
-    if (hot && left !== this.lastTick) sound("tick", last ? 0.75 : 0.35, 1 + (4 - left) * 0.12);
-    this.lastTick = left;
+  override away(a: Actor): void {
+    const tray: Tray | undefined = a.own.tray;
+    if (tray) tray.all.visible = tray.stream.visible = false;
   }
-  /** Bell, slide, raise, one big clink, and then every glass is counted. The highest score comes last. */
-  private party(dt: number): void {
-    const t = this.into, F = this.k.fx, s = this.k.state(), C = this.k.content().cheers.main, last = this.last, { hy } = yard(s.r);
-    this.close += ((t >= 0 && t < toastTime(C, s.beat) - 0.3 ? 1 : 0) - this.close) * (1 - Math.exp(-dt * (t >= 0 ? 5.5 : 4)));
-    for (const g of this.guests) g.cheer.value += ((t > this.clinkAt - 0.35 || this.applause > this.time ? 1 : 0) - g.cheer.value) * Math.min(1, dt * 7);
-    for (const e of this.strings) if (t >= 0 || s.beat + 1 >= C.toasts) { const on = 0.5 + 0.5 * Math.sin(this.time * (t >= 0 ? 7 : 3) + e.i * 2.1); this.lights.set(e.i, { ...e.lamp, power: 0.25 + on * (last && t >= 0 ? 0.9 : 0.4), size: 1 + on * (last && t >= 0 ? 1.2 : 0.35) }); }
-    if (t < 0) return;
-    const k = this.clinkAt;
-    if (!this.clinked && t >= k) {
-      this.clinked = true; this.count = [...s.players].filter(([, p]) => p.alive && p.inGame).map(([id, p]) => ({ id, n: Math.round(p.score) })).sort((p, q) => p.n - q.n); const top = 2.3, z = 0.5; pubSound("clink", 1, 0.72); pubSound("clink", 0.8, 0.95); pubSound("splash", 0.8, 0.8); pubSound("cheer", 1, last ? 0.9 : 1); feel()?.hit(0.1); feel()?.punch(last ? 0.7 : 0.45); F.shake(last ? 0.55 : 0.35);
-      this.drops.splash(0, top, z, last ? 70 : 40, FOAM, { speed: 5.5, up: 5.5, size: 0.13 }); this.drops.splash(0, top, z, last ? 60 : 30, BEER, { speed: 6, up: 6, size: 0.12 }); F.ring(0, z, last ? 6 : 4.2, "#fff6df", 0.5, 1.6); F.star(0, top, z, last ? 1.7 : 1.15, "#fff0b0", 0.12);
-      if (last) for (const e of [-1, 1]) F.confetti(e * 5, 4, -1, 50, { up: 7, speed: 4 });
-    }
-    const from = k + 0.45, whole = toastTime(C, s.beat) * C.pay - from - 0.12, n = this.count.length;
-    while (this.counted < n && t >= from + ((this.counted + 1) / n) * whole) {
-      const e = this.count[this.counted++], end = e.id === this.best && e.n > 0, left = toastTime(C, s.beat) - t; this.shouts.say(e.id, String(e.n), !e.n ? "bad" : end ? "gold" : "good", left - 0.1, end);
-      if (e.n) sound("ding", end ? 0.9 : 0.45, 0.7 + (this.counted / n) * 0.75); else sound("honk", 0.3, 0.8);
-      const a = this.k.actor(e.id); if (end && a) { const o = a.hero.obj.position; pubSound("cheer", 0.8, 1.15); feel()?.punch(0.25); F.confetti(o.x, 3, o.z, last ? 70 : 34, { up: 6, speed: 3 }); F.ring(o.x, o.z, 1.8, "#ffd25e", 0.5); }
-    }
-    if (last && t > k && (this.rockets -= dt) < 0) { this.rockets = 0.22; const x = (Math.random() - 0.5) * 17, y = 6 + Math.random() * 3.5, c = ["#ffcf4a", "#ff6f5e", "#8fe08a", "#7fc4ff", "#ff9fd0"][Math.floor(Math.random() * 5)]; F.sparks(x, y, -hy - 7, 26, c, { speed: 8, up: 3, size: 0.24, life: 0.9, glow: 2 } as object); F.glow(x, y, -hy - 7, 4, c, 0.35); play("boom", 0.22, 0.5); }
-  }
+
   override update(dt: number): void {
-    super.update(dt); this.party(dt); this.showBoard(); this.drops.update(dt); this.dizzy.flush(); this.shouts.update(dt, this.into >= 0, this.k.practice());
-    if (this.k.mobile) return;
-    for (const f of this.firefly) { f.x += Math.sin(this.time * 0.7 + f.z) * dt * 0.7; f.y += Math.cos(this.time * 1.1 + f.x) * dt * 0.3; if (Math.random() < dt * 2.2) this.k.fx.glow(f.x, f.y, f.z, 0.5, "#e8ff8a", 0.5, 1.4); }
+    super.update(dt);
+    this.drops.update(dt);
+    const { k } = this, s = k.state();
+    this.guide = cheersGuide(s, k.me, k.content().cheers.main, k.practice());
+    const goal = this.guide.destination, at = k.actor(k.me);
+    // Let portrait players see a little farther towards a committed order.
+    // Keep the frame still while the player is choosing at the tap.
+    const following = at && goal?.color === TABLE && s.players.get(k.me)?.hold !== "top";
+    const ahead = following ? THREE.MathUtils.clamp((goal.x - at.x) * 0.23, -1.6, 1.6) : 0;
+    this.ahead += (ahead - this.ahead) * (1 - Math.exp(-5 * dt));
+    if (!at || !goal) return;
+    k.marks.ring(goal.x, goal.y, goal.r, goal.color, { width: 0.18 });
+    if (distance(at, goal) <= goal.r) return;
+    // On a cross-room delivery, show which side of a blocking table to take.
+    const bend = detour(at, goal, s, sizeOf(k.content().world.main));
+    if (bend) k.marks.line(at.x, at.y, bend.x, bend.y, goal.color, { width: 0.27 });
+    const from = bend ?? at, d = distance(from, goal);
+    if (d <= goal.r) return;
+    const along = 1 - 0.75 * goal.r / d;
+    k.marks.line(from.x, from.y, from.x + (goal.x - from.x) * along, from.y + (goal.y - from.y) * along, goal.color, { width: 0.27 });
   }
+
   override event(f: Fx): boolean {
     if (f.k === "hit") return smallHit(this.k, f);
     if (f.k !== "do") return false;
-    const F = this.k.fx, D = this.drops, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.6, a = f.id ? this.k.actor(f.id) : undefined, m = a?.own.mug as Mug | undefined, at = m?.all.position ?? { x: f.x, y: 0.5, z: f.y };
+    const mine = f.id === this.k.me, volume = mine ? 1 : this.k.near(f.x, f.y) * 0.32;
+    const tray: Tray | undefined = this.k.actor(f.id)?.own.tray;
+    const at = tray?.tip ?? { x: f.x, y: 1.18, z: f.y };
+    const fx = this.k.fx;
     switch (f.what) {
-      case "cover": sound("lid", mine ? 0.9 : near * 0.3); break;
-      case "bare": break;
-      case "raise": a?.hero.act("throw"); if (m) m.up = 0.75; play("throw", near * 0.5); break;
-      case "incoming":
+      case "pour":
+        if (mine) this.until = 0;
+        pubSound("pop", volume * 0.52, 1.12);
+        break;
+      case "full":
+        fx.star(at.x, at.y, at.z, 0.58, "#fff6be", 0.18);
+        sound("ding", volume * 0.74, 1 + f.n * 0.18);
+        if (mine) { this.until = 0; buzz(18); }
+        break;
+      case "spill": {
+        const { x, y: high, z } = at, count = Math.min(18, 3 + f.n * 0.38);
+        this.drops.splash(x, high, z, count, BEER, { a: f.a, cone: 2.4, speed: 4.1, up: 3.2, size: 0.12 });
+        this.drops.splash(x, high, z, count * 0.45, FOAM, { speed: 2.6, up: 3.8, size: 0.085 });
+        pubSound("splash", volume, 1.12);
+        if (mine) { this.notice = "Lost " + f.n / 100 + " mug"; this.until = this.time + 0.64; buzz(28); }
+        break;
+      }
+      case "reroute":
         if (mine) {
-          this.warning = this.time + this.k.content().cheers.main.windup;
-          sound("doors", 0.6, 1.6); buzz(35);
+          this.notice = f.n ? `${mugs(f.a)} left · Table ${f.n}` : "Refill at the bar";
+          this.until = this.time + 1.15;
         }
         break;
-      case "bank": {
-        const C = this.k.content().cheers.main, centre = toastZone(this.k.state(), C);
-        this.shout(f.id, `+${pointLabel(f.n)}`, "good");
-        this.applause = this.time + 0.42;
-        F.ring(centre.x, centre.y, centre.r, CENTRE, 0.36);
-        F.burst(f.x, 0.6, f.y, mine ? 14 : 6, TAP, { speed: 2, up: 4, size: 0.18, life: 0.65, gravity: 8, kind: "stars" });
-        sound("ding", mine ? 0.9 : near * 0.34, 1 + f.n / C.full * 0.28);
-        if (mine) { this.warning = 0; pubSound("cheer", 0.52, 1.15); buzz(28); }
+      case "serve": {
+        const table = this.tables.get(f.n);
+        if (!table) break;
+        table.serve(at.x, at.y - 0.5, at.z);
+        const { x, z } = table.position;
+        fx.ring(x, z, 1.48, TABLE, 0.34);
+        fx.burst(x, 1.13, z, mine ? 14 : 6, TAP, { speed: 2, up: 4, size: 0.18, life: 0.65, gravity: 8, kind: "stars" });
+        pubSound("clink", volume * 0.84, 1.13);
+        if (mine) {
+          const value = points(table.size, this.k.content().cheers.main);
+          this.notice = "+" + value + (value === 1 ? " point" : " points"); this.until = this.time + 0.7;
+          pubSound("cheer", 0.47, 1.12); buzz(35);
+        }
         break;
       }
-      case "cheers": pubSound("clink", near + 0.15, 0.9 + Math.random() * 0.2); pubSound("splash", near * 0.5); D.splash(f.x, 1.6, f.y, 14, BEER, { speed: 4, up: 4.5, size: 0.11 }); D.splash(f.x, 1.6, f.y, 10, FOAM, { speed: 3.5, up: 4.5, size: 0.11 }); F.star(f.x, 1.6, f.y + 0.3, 0.9, "#fff0b0", 0.12); F.ring(f.x, f.y, 1.7, "#ffe27a", 0.35); feel()?.hit(mine ? 0.09 : 0.04 * near); F.shake(mine ? 0.3 : 0.08 * near);
-        this.shout(f.id, f.n > 100 ? `Stole ${f.n - 100}%` : "Stole a sip!", "good"); break;
-      case "shared":
-        if (m) m.up = 0.7;
-        if (mine) this.warning = 0;
-        this.shout(f.id, f.n < 100 ? `Lost ${100 - f.n}%` : "Lost a sip!", "bad"); break;
-      case "shoulder":
-        this.shout(f.id, "Shoved!", "bad", 0.45);
-        D.splash(f.x, 1, f.y, 10, FOAM, { a: f.a, cone: 1, speed: 4, up: 3, size: 0.1 });
-        pubSound("thud", near, 1.2);
-        break;
-      case "blocked":
-        if (mine) this.warning = 0;
-        sound("lid", near + 0.2, 0.7); F.star(at.x, at.y + 1.1, at.z + 0.3, 0.6, "#8affd8", 0.12);
-        this.shout(f.id, "Blocked!", "good"); break;
-      case "miss": if (mine) { sound("plop", 0.4); this.shout(f.id, "Missed!", "bad", 0.5); } break;
-      case "tap": if (f.n) { pubSound("thud", 1, 0.7); F.shake(0.4); F.confetti(f.x, 4, f.y, 40, { up: 8, speed: 4 }); F.glow(f.x, 2.6, f.y + 1, 6, "#ffd25e", 0.7); } sound("ding", 0.4, f.n ? 0.7 : 1.2); break;
-      case "toast": {
-        this.count = []; this.counted = 0; this.clinked = false; this.best = f.id; this.shouts.clear(); this.rockets = 0;
-        sound("ding", 0.9, 0.6); sound("ding", 0.6, 0.9); play("throw", 0.7); break;
-      }
-      case "run": sound("ding", 0.7, 1.4); break;
       default: return false;
     }
     return true;
   }
+
+  override plate(p: Player): string {
+    if (p !== this.k.state().players.get(this.k.me) || !this.guide.hint) return "";
+    return this.time < this.until ? this.notice : this.guide.plate;
+  }
   override threats(): { x: number; y: number; color: string }[] {
     return this.guide.destination ? [this.guide.destination] : [];
   }
-  override buttons(): [string, string] { return this.k.state().clock < 0 ? ["", ""] : ["Clink", "Hold Cover"]; }
-  override how(): [string, string] { return ["Clink to steal a nearby drink", "Hold Cover to block a clink"]; }
+  override buttons(): [string, string] { return ["Pour", "Steady"]; }
+  override how(): [string, string] {
+    const max = Math.floor(this.k.content().cheers.main.maxMugs);
+    return [max === 1 ? "Hold to fill a mug" : `Hold to fill up to ${max} beers`, "Hold to walk and spill less"];
+  }
   override ready(p: Player, b: 0 | 1): number {
-    if (b) return 1;
-    const C = this.k.content().cheers.main, centre = toastZone(this.k.state(), C);
-    if (p.hold || p.stun > 0 || p.meter >= 1 || Math.hypot(p.x - centre.x, p.y - centre.y) <= centre.r) return 0;
-    return 1 - p.dashCd / Math.max(C.windup, C.cheersPause);
+    const C = this.k.content().cheers.main;
+    if (b) return readyToServe(p, C) ? 1 : 0;
+    return p.stun <= 0 && p.meter < Math.floor(C.maxMugs) && nearTap(this.k.state(), p, C) ? 1 : 0;
   }
-  override textAt(x: number, y: number): [number, number, number] { return [x, 2.6, y]; }
-  override score(p: Player): string { return String(Math.round(p.score)); }
-  private closing = new Closing();
-  /** Everybody has a glass in front of them, and their colour would shine through it in spots. */
-  override readonly outlines = false;
-  override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
-    const s = this.k.state(), { hx, hy } = yard(s.r), zone = toastZone(s, this.k.content().cheers.main);
-    // Portrait follows the player but needs room for a side tap and the whole scoring mat.
-    // stand() caps the camera distance at near + 10 with a 46 degree field of view.
-    const aspect = innerWidth / Math.max(1, innerHeight), span = hx + 1.9 + zone.r + 0.6;
-    const near = Math.max(7, span / (2 * aspect * Math.tan(23 * Math.PI / 180)) - 10);
-    const a = stand(overview || !self ? null : at, { wide: hx + 1.9, deep: hy + 0.6, pitch: 0.6, z: -0.5, near }) as { from: [number, number, number]; to: [number, number, number] }, k = this.close;
-    if (k < 0.004) return this.closing.shot(this.k.state(), a, overview);
-    // Into the circle, from low by: every face and every glass. Few people make a small circle, so then it goes closer.
-    const wide = Math.min(1.9, Math.max(1, 1.42 / aspect)) * (s.players.size < 5 ? 0.76 : 1), e = k * k * (3 - 2 * k), b = { from: [0, 3.5 * wide, -0.4 + 7.2 * wide], to: [0, 1.5, -0.8] }, mix = (p: number[], q: number[]) => p.map((v, i) => v + (q[i] - v) * e) as [number, number, number];
-    return this.closing.shot(this.k.state(), { from: mix(a.from, b.from), to: mix(a.to, b.to) }, overview);
+  override status(): string { return this.guide.hint; }
+  override score(p: Player): string { return p.score + (p.score === 1 ? " point" : " points"); }
+  override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
+    const s = this.k.state(), { hx, hy } = yard(s.r);
+    const tall = innerWidth < innerHeight;
+    // Keep the tap and the front tables between the practice panel and the touch controls.
+    // On a phone, follow the player across the room with very little forward travel.
+    const follow = overview || !self ? null : tall ? { ...at, x: at.x + this.ahead, y: at.y * 0.24 } : at;
+    const compact = tall ? 0 : THREE.MathUtils.clamp((760 - innerWidth) / 190, 0, 1);
+    const shot = stand(follow, {
+      wide: hx + 1.45, deep: (hy + 2) * (1 + 0.16 * compact), pitch: 0.87,
+      z: tall ? hy * 0.16 : -0.42, up: 0.36, near: hy * 4.12 - 10,
+    });
+    return this.closing.shot(s, shot, overview);
   }
-  override dispose(): void { this.board.remove(); this.shouts.dispose(); for (const m of this.mugs) (m.material as THREE.Material).dispose(); }
 }
-const smooth = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
-/** A barrel on its side with a tap at +x, for a radius of 0.95. The low one lies half in the ground. */
-function cask(b: THREE.Group, oak: THREE.Material, iron: THREE.Material, low = false): void {
-  const Y = low ? 0.12 : 1.32, body = barrel(b, oak, iron); body.position.set(-0.35, Y, 0); body.scale.setScalar(1.02);
-  if (!low) for (const x of [-0.95, 0.25]) put(b, bevel(0.24, 0.62, 2, 0.05), surface("wood", { color: "#5a3826", size: 0.24 }), x, 0.31, 0);
-  put(b, puck(0.62, 0.05, 0.02, 36), mat("#7a2f22", { rough: 0.6 }), 0.87, Y + 0.1, 0).rotation.z = Math.PI / 2; put(b, puck(0.5, 0.05, 0.02, 36), mat("#f0d9a0", { rough: 0.7 }), 0.89, Y + 0.1, 0).rotation.z = Math.PI / 2;
-  // A glass is painted on the front.
-  put(b, bevel(0.05, 0.4, 0.3, 0.02), mat("#e08a1e", { rough: 0.5 }), 0.92, Y + 0.02, 0.03); put(b, bevel(0.06, 0.12, 0.36, 0.03), foam, 0.92, Y + 0.26, 0.03);
-  const T = low ? 0.95 : 1.24; put(b, puck(0.085, 0.42, 0.02, 12), brass, 1.1, T + 0.02, 0).rotation.z = Math.PI / 2; if (low) put(b, puck(0.085, 0.6, 0.02, 12), brass, 0.95, T - 0.25, 0); put(b, puck(0.075, 0.24, 0.02, 12), brass, 1.3, T - 0.06, 0); put(b, puck(0.12, 0.14, 0.03, 14), brass, 1.2, T + 0.1, 0); put(b, bevel(0.1, 0.4, 0.14, 0.04), mat("#d8402e", { rough: 0.35 }), 1.2, T + 0.34, 0);
-}
-/** Only the big parts throw a shadow. Nobody sees the shadow of a hoop, and it costs as much as the hoop. */
-function shade(g: THREE.Group, ...by: THREE.Material[]): THREE.Group { g.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = by.includes(o.material as THREE.Material); }); return g; }
-/** Outline of a mug: thick at the bottom. */
-const LINE: [number, number][] = [[0.01, 0], [0.88, 0], [0.95, 0.03], [0.93, 0.08], [0.96, 0.5], [1, 0.97], [1.02, 1], [0.95, 1.01], [0.92, 0.95], [0.87, 0.5], [0.84, 0.1], [0.01, 0.08]];

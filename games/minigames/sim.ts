@@ -117,7 +117,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!, all = this.all(), n = this.starting++;
     const at = this.mini.spot(n % Math.max(1, all.length), all.length);
     this.put(p, at.x, at.y, at.aim ?? Math.atan2(-at.y, -at.x));
-    Object.assign(p, { ghost: false, tag: 0, meter: 0, score: 0, place: 0, lives: 1, hold: "", shield: 0, pace: 1, dashCd: 0 });
+    Object.assign(p, { ghost: false, tag: 0, tray: 0, meter: 0, score: 0, place: 0, lives: 1, hold: "", shield: 0, pace: 1, dashCd: 0 });
     Object.assign(m, { outAt: Infinity, finalRank: undefined, scoreAt: 0, luck: this.rng(), respawnIn: 0 });
     if (m.brain) { Object.assign(m.brain, newBrain()); m.hands = newHands(); }
     this.equip(p, m.nextClass);
@@ -144,7 +144,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     if (this.state.phase !== "playing") return super.enter(id);
     // Even in a solo round, spawning a newcomer would hand out everybody's starting gear again.
     if (p.alive) return;
-    Object.assign(p, { inGame: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, lives: 0, score: 0, tag: 0, meter: 0, hold: "", ghost: true });
+    Object.assign(p, { inGame: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, lives: 0, score: 0, tag: 0, tray: 0, meter: 0, hold: "", ghost: true });
     this.watching.add(p);
     m.outAt = -1; m.respawnIn = 0; m.finalRank = undefined;
   }
@@ -354,7 +354,8 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
 
   /** Puts everybody in order. From people with the same score the first to have it is in front, and otherwise they share the place, also the first one: nobody likes to lose to a coin. */
   private orderNow() {
-    const all = this.standing.map((o) => ({ ...o, first: o.p.score ? -this.scoreAt(o.id) : 0, luck: this.meta.get(o.id)!.luck, place: 0, earlier: false }));
+    // In Cheers, beer delivered already breaks ties in points. Identical deliveries share the place.
+    const all = this.standing.map((o) => ({ ...o, first: this.id !== "cheers" && o.p.score ? -this.scoreAt(o.id) : 0, luck: this.meta.get(o.id)!.luck, place: 0, earlier: false }));
     all.sort((x, y) => compare(y.rank, x.rank) || y.first - x.first || y.luck - x.luck);
     all.forEach((o, i) => {
       const previous = all[i - 1], even = !!previous && compare(o.rank, previous.rank) === 0;

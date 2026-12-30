@@ -18,7 +18,7 @@ import { View } from "./view.ts";
 // Keep stage instructions under the hidden player HUD. TV has its own clock and scores.
 $("hud").append(el("div", { id: "gh" }));
 await loadHeroes();
-const highlights = new Set(["fly", "joust", "ate", "sling", "chain", "climb", "lap", "crash", "bull", "won", "blocked", "finish", "caught", "gotcha", "heart", "feast", "scorch", "saved", "top", "blame", "slap"]);
+const highlights = new Set(["fly", "joust", "ate", "sling", "chain", "climb", "lap", "crash", "bull", "won", "blocked", "finish", "caught", "gotcha", "heart", "feast", "scorch", "saved", "top", "blame", "slap", "serve", "spill"]);
 
 await broadcast<PartyState, Content, Fx>("minigames", (canvas) => {
   const watch = { focus: "" }, view = new View(canvas, watch);
@@ -83,11 +83,7 @@ await broadcast<PartyState, Content, Fx>("minigames", (canvas) => {
       switch (content.modes[state.mode]?.game) {
         case "magnets": return state.beat >= content.magnets.main.rings ? "Last floor" : "";
         case "chute": return `Jump ${state.beat + 1} of ${content.chute.main.jumps}`;
-        case "cheers": {
-          if (state.clock <= 0) return "Cheers!";
-          const left = Math.ceil(state.clock);
-          return state.beat + 1 >= content.cheers.main.toasts ? `Double points · ${left}s left` : `Taps change in ${left}s`;
-        }
+        case "cheers": return state.clock <= 0 ? "Last orders!" : "Big orders pay more";
         case "lift": return view.stage instanceof LiftStage ? view.stage.caption : "";
         case "photo": {
           if (state.clock <= ALBUM) return "The album";

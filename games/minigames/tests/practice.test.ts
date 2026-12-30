@@ -5,7 +5,7 @@ import { human, newBrain, newHands } from "../bots.ts";
 import { magnetTarget } from "../client/magnet-target.ts";
 import { defaultContent } from "../library.ts";
 import { lessonOf } from "../practice.ts";
-import { spout } from "../rules/cheers.ts";
+import { goalTable, nearTap } from "../cheers.ts";
 import { FALLING, OPEN, openingHeight } from "../rules/chute.ts";
 import { CALL } from "../rules/lift.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
@@ -150,30 +150,26 @@ it.each(["small", "normal", "big"])("Magnets keeps a charged first flip in reach
   expect(state.players.get(rival!)!.alive).toBe(false);
 });
 
-it.each(["small", "normal", "big"])("Cheers teaches a shove, a pour and a covered return on %s", (level) => {
+it.each(["small", "normal", "big"])("Cheers lets you pour, then walk straight to your first order on %s", (level) => {
   const live = countdown("cheers"), fx: Fx[] = [];
   live.state.level = level;
-  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f)), { state, radius } = play.sim;
-  const p = state.players.get(me)!, tap = [...state.things.values()].find((t) => t.kind === "tap" && t.n)!;
-  for (const t of state.things.values()) if (t.kind === "table") expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeGreaterThan(t.r + radius);
-  for (let i = 0; i < 1.5 * 60; i++) play.step(IDLE, dt);
-  const holder = tap.owner, to = spout(tap);
-  expect(state.players.get(holder)?.bot).toBe(true);
-  for (let i = 0; i < 60 && tap.owner !== me; i++) {
-    const x = to.x - p.x, y = to.y - p.y, d = Math.max(1, Math.hypot(x, y));
-    play.step({ ...IDLE, mx: x / d, my: y / d }, dt);
-  }
-  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "shoulder", id: holder }));
-  expect(tap.owner).toBe(me);
-  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
-  expect(p.meter).toBeGreaterThan(0);
-  expect(play.got).toBe(false);
-  for (let i = 0; i < 3 * 60 && !play.got; i++) {
-    const d = Math.max(1, Math.hypot(p.x, p.y));
-    play.step({ ...IDLE, b: true, mx: -p.x / d, my: -p.y / d }, dt);
-  }
-  expect(p.score).toBeGreaterThan(0);
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f)), { state, content } = play.sim;
+  const p = state.players.get(me)!, table = goalTable(state, p)!;
+  for (let i = 0; i < 3 * 60; i++) play.step(IDLE, dt);
+  expect(nearTap(state, p, content.cheers.main)).toBeDefined();
+  expect(content.cheers.main.maxMugs).toBe(1);
+  expect(live.content.cheers.main.maxMugs).toBe(3);
+  expect(table.v).toBe(1);
   expect(p.meter).toBe(0);
+  expect(table.y).toBeGreaterThan(p.y);
+  for (let i = 0; i < 4 * 60; i++) play.step({ ...IDLE, a: true }, dt);
+  expect([p.tray, p.meter]).toEqual([1, 1]);
+  expect(p.score).toBe(0);
+  expect(play.got).toBe(false);
+  for (let i = 0; i < 6 * 60 && !play.got; i++) play.step({ ...IDLE, my: 1, b: true }, dt);
+  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "serve", id: me, n: table.n }));
+  expect(p.score).toBe(content.cheers.main.single);
+  expect([p.tray, p.meter]).toEqual([0, 0]);
   expect(play.got).toBe(true);
 });
 
@@ -211,12 +207,15 @@ it("keeps a longer shout from moving the player outside the pasture", () => {
   expect(Math.hypot(p.x, p.y) + sim.radius).toBeLessThan(sim.state.r);
 });
 
-it("lets a straight run into the Cheers barrel settle inside the tap ring", () => {
+it("Cheers practice needs a full pour, even if you reach the table", () => {
   const live = countdown("cheers"), play = lessonOf(live.state, live.content, me, () => {});
-  const tap = [...play.sim.state.things.values()].find((t) => t.kind === "tap" && t.n)!;
-  for (let i = 0; i < 51; i++) play.step({ ...IDLE, mx: -Math.cos(tap.a), my: -Math.sin(tap.a) }, dt);
-  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
-  expect(tap.owner).toBe(me);
+  const p = play.sim.state.players.get(me)!;
+  for (let i = 0; i < 60 && p.meter < 0.6; i++) play.step({ ...IDLE, a: true }, dt);
+  expect(p.meter).toBeGreaterThan(0);
+  expect(p.meter).toBeLessThan(1);
+  for (let i = 0; i < 4 * 60; i++) play.step({ ...IDLE, my: 1 }, dt);
+  expect(p.score).toBe(0);
+  expect(play.got).toBe(false);
 });
 
 it.each(["small", "normal", "big"])("Chairs teaches a burst and release while steering forward on %s", (level) => {

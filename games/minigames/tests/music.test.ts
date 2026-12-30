@@ -10,24 +10,27 @@ const content = defaultContent();
 
 test("every minigame has a tune and honours an earlier time limit", () => {
   const state = new PartyState();
+  state.clock = content.cheers.main.time;
   for (const game of GAMES) {
     expect(themes[game]).toBeTruthy();
     expect(musicLeft(game, state, content, 4)).toBe(4);
   }
 });
 
-test("the score lands on the final toast or flash, and leaves room for the album", () => {
+test("the music follows the bar shift or the final flash, and leaves room for the album", () => {
   const s = new PartyState();
   for (const game of ["photo", "cheers"] as const) {
-    s.beat = (game === "photo" ? content.photo.main.photos : content.cheers.main.toasts) - 1;
+    s.beat = game === "photo" ? content.photo.main.photos - 1 : 0;
     s.clock = 6;
     expect(musicLeft(game, s, content, 22)).toBe(6);
     expect(musicLeft(game, s, content, 4)).toBe(4);
-    s.beat++; s.clock = -0.5;
+    s.clock = 0;
     expect(musicLeft(game, s, content, 12)).toBeNull();
-    s.clock = 3;
-    expect(musicLeft(game, s, content, 35)).toBe(3);
   }
+  s.beat = content.photo.main.photos; s.clock = -0.5;
+  expect(musicLeft("photo", s, content, 12)).toBeNull();
+  s.clock = 3;
+  expect(musicLeft("photo", s, content, 35)).toBe(3);
 });
 
 test("the flag, the collapsing bridge and the last lift have their own clocks", () => {

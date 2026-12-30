@@ -1,84 +1,114 @@
 import { expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { CENTRE, TAP, cheersGuide, pointLabel } from "../client/stages/cheers-guide.ts";
-import { defaultContent } from "../library.ts";
+import { goalTable, nearTap, points, serveReach, spout } from "../cheers.ts";
+import { TABLE, TAP, cheersGuide, cheersTiebreak } from "../client/stages/cheers-guide.ts";
 import { lessonOf } from "../practice.ts";
-import { spout, toastPoints, toastZone } from "../rules/cheers.ts";
-import { IDLE, PartyState, Player, Thing } from "../schema.ts";
+import { IDLE } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
-function garden() {
-  const C = defaultContent().cheers.main;
-  const s = new PartyState();
-  s.phase = "playing"; s.clock = C.first; s.r = 7;
-  const me = Object.assign(new Player(), { alive: true, inGame: true, x: 4, y: 0 });
-  const tap = Object.assign(new Thing(), { kind: "tap", n: 1, x: 8, y: 0, r: 0.95, a: Math.PI });
-  s.players.set("me", me); s.things.set("open", tap);
-  return { s, C, me, tap, guide: (practice = false) => cheersGuide(s, "me", C, practice) };
-}
-
-it("points to the nearest open spout and explains an occupied one in practice", () => {
-  const { s, C, tap, me, guide } = garden();
-  s.things.set("far", Object.assign(new Thing(), { kind: "tap", n: 1, x: -8 }));
-  s.things.set("closed", Object.assign(new Thing(), { kind: "tap", n: 0, x: me.x }));
-  const at = spout(tap);
-  expect(guide().destination).toEqual({ x: at.x, y: at.y, r: at.r * C.tapRange, color: TAP });
-  tap.owner = "other";
-  expect(guide(true).plate).toMatch(/bump/i);
-  tap.owner = "";
-  s.players.set("other", Object.assign(new Player(), { x: at.x, y: at.y, alive: true, inGame: true, meter: 1 }));
-  expect(guide(true).plate).toMatch(/bump/i);
-  me.hold = "covered";
-  expect(guide(true).plate).toMatch(/release/i);
-});
-
-it("guides even a covered sip to the scoring ring and previews what it will earn", () => {
-  const { s, C, me, guide } = garden();
-  me.hold = "covered";
-  for (const meter of [0.002, 0.5, 1]) for (const last of [false, true]) {
-    me.meter = meter; s.beat = last ? C.toasts - 1 : 0;
-    expect(guide().destination).toEqual({ ...toastZone(s, C), color: CENTRE });
-    expect(guide().hint).toContain(` ${toastPoints(C, meter, last)} pt`);
-    expect(guide(true).plate).toMatch(/centre/i);
-  }
-  me.meter = 0;
-  expect(guide().destination?.color).toBe(TAP);
-  s.clock = -1;
-  expect(guide().destination).toBeUndefined();
-});
-
-it("offers Clink for an exposed rival even with an empty glass, never from the safe zone", () => {
-  const { s, me, guide } = garden();
-  const other = Object.assign(new Player(), { alive: true, inGame: true, x: 3, meter: 0.8 });
-  s.players.set("other", other);
-  expect(guide().rival).toBe(other);
-  other.hold = "covered";
-  expect(guide().rival).toBeUndefined();
-  other.hold = ""; me.dashCd = 0.5;
-  expect(guide().rival).toBeUndefined();
-  me.dashCd = 0; me.x = 1;
-  expect(guide().rival).toBeUndefined();
-});
-
-it.each(["small", "normal", "big"])("a player can follow the arrows to complete %s practice after reading", (level) => {
+function practice(level = "normal", giant = false) {
   const room = new PartySim({ rng: rngFrom(7) });
+  if (giant) Object.assign(room.content.world.main, { size: 2, radius: 1 });
   room.toLobby(); room.addPlayer("me", "Pilot"); room.addPlayer("other", "Crew");
   room.setMode("cheers"); room.setLevel(level); room.startMatch();
   const play = lessonOf(room.state, room.content, "me", () => {});
   const s = play.sim.state, C = play.sim.content.cheers.main, me = s.players.get("me")!;
-  const guide = () => cheersGuide(s, "me", C, true);
-  const dt = 1 / 60;
-  for (let i = 0; i < 3 * 60; i++) play.step(IDLE, dt);
+  return { play, s, C, me, guide: (lesson = false) => cheersGuide(s, "me", C, lesson) };
+}
+
+it("points to the nearest tap and asks you to keep pouring until the glass is full", () => {
+  const { s, C, me, play, guide } = practice();
+  const tap = nearTap(s, me, C)!;
+  expect(guide().destination).toEqual({ ...spout(tap), r: C.tapRange, color: TAP });
+  expect(guide(true).plate).toMatch(/pour/i);
+  for (let i = 0; i < 12; i++) play.step({ ...IDLE, a: true }, 1 / 60);
+  expect(me.meter).toBeGreaterThan(0);
+  expect(guide().hint).toMatch(/pour/i);
   expect(guide().destination?.color).toBe(TAP);
-  for (let i = 0; i < 5 * 60 && !play.got; i++) {
-    const { destination: to, plate } = guide();
-    if (!to) throw new Error("Missing practice arrow");
-    if (to.color === CENTRE && me.meter < 1) { play.step(IDLE, dt); continue; }
-    if (me.meter === 1) expect(plate).toContain(pointLabel(C.full));
-    const dx = to.x - me.x, dy = to.y - me.y, d = Math.max(0.1, Math.hypot(dx, dy));
-    play.step({ ...IDLE, mx: dx / d, my: dy / d }, dt);
+  expect(guide(true).plate).toContain("%");
+});
+
+it.each([1, 2, 3])("shows the right destination and price for %i mugs, even after a small spill", (size) => {
+  const { s, C, me, guide } = practice();
+  C.maxMugs = 3;
+  me.x = me.y = 0;
+  me.tag = 5; me.tray = size; me.meter = size - 1 + C.minimum;
+  const table = goalTable(s, me)!;
+  for (const hold of ["ready", "steady"]) {
+    me.hold = hold;
+    expect(guide().table).toBe(table.n);
+    expect(guide().destination).toEqual({ x: table.x, y: table.y, r: serveReach(table, C), color: TABLE });
+    expect(guide().hint.toLowerCase()).toContain(`table ${table.n}`);
+    expect(guide().hint).toContain(`+${points(size, C)}`);
   }
-  expect(me.score).toBe(C.full);
+});
+
+it("keeps the previous order highlighted while pouring the next mug", () => {
+  const { s, C, me, guide } = practice();
+  C.maxMugs = 3;
+  me.tray = 1; me.meter = 1.5; me.hold = "top";
+  expect(guide().table).toBe(goalTable(s, me, 1)!.n);
+  expect(guide().plate).toContain("50%");
+  me.tray = me.meter = 2;
+  expect(guide().table).toBe(goalTable(s, me, 2)!.n);
+});
+
+it("draws the serving ring outside a giant player's collision radius", () => {
+  const { s, me, guide, play } = practice("small", true);
+  me.tray = me.meter = 1;
+  expect(guide().destination?.r).toBeGreaterThanOrEqual(goalTable(s, me)!.r + play.sim.radius);
+});
+
+it("sends a player without a usable drink back to the bar", () => {
+  const { C, me, guide } = practice();
+  me.x = me.y = 0;
+  me.meter = C.minimum - 0.01;
+  expect(guide().destination?.color).toBe(TAP);
+  expect(guide().hint).toMatch(/refill/i);
+});
+
+it("hides the order when spectating or after the round", () => {
+  const { s, me, guide } = practice();
+  me.alive = false;
+  expect(guide().destination).toBeUndefined();
+  me.alive = true; me.inGame = false;
+  expect(guide().destination).toBeUndefined();
+  me.inGame = true; s.clock = 0;
+  expect(guide().destination).toBeUndefined();
+  s.clock = 2; s.phase = "results";
+  expect(guide()).toMatchObject({ plate: "", hint: "" });
+  expect(guide().destination).toBeUndefined();
+  s.phase = "playing"; s.players.delete("me");
+  expect(guide().destination).toBeUndefined();
+});
+
+it("only shows delivered volume when it breaks a tie in points", () => {
+  const { s, C, me } = practice(), other = [...s.players.values()].find((p) => p.bot)!;
+  s.phase = "results";
+  me.score = C.double; me.vz = 153;
+  other.score = C.single; other.vz = 100;
+  expect(cheersTiebreak(s, me)).toBeUndefined();
+  other.score = C.double; other.vz = 182;
+  expect(cheersTiebreak(s, me)).toBe("1.53 mugs");
+  expect(cheersTiebreak(s, other)).toBe("1.82 mugs");
+  other.inGame = false;
+  expect(cheersTiebreak(s, me)).toBeUndefined();
+  other.inGame = true; other.vz = me.vz;
+  expect(cheersTiebreak(s, me)).toBeUndefined();
+});
+
+it.each(["small", "normal", "big"])("a player can follow the arrows to complete %s practice after reading", (level) => {
+  const { play, guide, me, s, C } = practice(level), dt = 1 / 60;
+  for (let i = 0; i < 3 * 60; i++) play.step(IDLE, dt);
+  expect(guide(true).destination?.color).toBe(TAP);
+  for (let i = 0; i < 8 * 60 && !play.got; i++) {
+    const { destination: to, plate } = guide(true);
+    if (!to) throw new Error("Missing practice arrow");
+    if (to.color === TABLE) expect(plate.toLowerCase()).toContain(`table ${goalTable(s, me)!.n}`);
+    const dx = to.x - me.x, dy = to.y - me.y, d = Math.max(0.1, Math.hypot(dx, dy));
+    play.step({ ...IDLE, mx: dx / d, my: dy / d, a: to.color === TAP }, dt);
+  }
+  expect(me.score).toBe(C.single);
   expect(play.got).toBe(true);
   expect(guide().destination?.color).toBe(TAP);
 });

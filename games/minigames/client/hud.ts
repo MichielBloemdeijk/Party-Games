@@ -3,11 +3,14 @@ import { el } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import type { Demo } from "../../../core/client/game-demos.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { goalTable, nearTap, points, readyToServe } from "../cheers.ts";
 import { LIT } from "../rules/rocket.ts";
-import type { Fx, PartyState } from "../schema.ts";
-import type { Content, MiniId } from "../spec.ts";
+import type { Fx, PartyState, Player } from "../schema.ts";
+import type { Content, Entry, MiniId } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
 import { musicLeft, themes } from "./music.ts";
+import { cheersTiebreak, mugs } from "./stages/cheers-guide.ts";
+import { standing } from "./standings.ts";
 import { RoundClock } from "./time.ts";
 import type { View } from "./view.ts";
 
@@ -21,7 +24,7 @@ const WORDS: Record<MiniId, [goal: string, tip: string, film: Demo]> = {
   chairs: ["Finish your laps first!", "Follow your arrow. Spray, then release to refill.", "race"],
   chute: ["Open late, land on the target!", "Open your chute when your ring turns red.", "chute"],
   blanket: ["Keep the blanket on you!", "Pull when the ring meets your star.", "pull"],
-  cheers: ["Fill up. Score in the centre!", "Bump rivals off gold taps. Follow the green arrow.", "fill"],
+  cheers: ["Serve orders for points!", "Hold Pour longer for bigger orders.", "fill"],
   tiles: ["Friends see your trap. You don't!", "A face is missing on a tile? Don't step there.", "floor"],
   behind: ["Bring gold to the chest!", "Walk over a coin. Look back for the ghost.", "look"],
   midnight: ["Point the rockets at them!", "Hold next to a rocket to turn it away.", "aim"],
@@ -35,7 +38,7 @@ const WORDS: Record<MiniId, [goal: string, tip: string, film: Demo]> = {
 };
 
 /** These stages draw their own clock and hints. */
-const OWN = new Set<MiniId>(["lift", "photo", "cheers", "tooslow", "date"]);
+const OWN = new Set<MiniId>(["lift", "photo", "tooslow", "date"]);
 
 /** What the minigames say on the screen of core/client/game-hud.ts, and the texts that float up from the floor. */
 export class Hud {
@@ -47,6 +50,7 @@ export class Hud {
   private cursor = new Ghost();
   private clock = new RoundClock();
   private card: Card | null = null; private cardKey = "";
+  private orders?: HTMLElement;
   private people: Someone[] = [];
   /** By id: why they came before somebody with the same score. */
   private why = new Map<string, string>();
@@ -70,10 +74,32 @@ export class Hud {
     if (f.k === "do" && f.what === "tie") this.why.set(f.id, "Got there first");
   }
 
-  private cardOf(state: PartyState, content: Content): Card {
-    const m = content.modes[state.mode], key = [state.mode, m.name, m.floorColor, m.edgeColor].join();
-    if (key !== this.cardKey) { this.cardKey = key; this.card = { name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: WORDS[m.game][0], about: m.about, tip: WORDS[m.game][1], demo: WORDS[m.game][2], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
+  private cardOf(state: PartyState, content: Content, practice: boolean): Card {
+    const m = content.modes[state.mode], lesson = practice && m.game === "cheers";
+    const one = m.game === "cheers" && (lesson || content.cheers.main.maxMugs < 2);
+    const key = [state.mode, m.name, m.floorColor, m.edgeColor, lesson, one].join();
+    if (key !== this.cardKey) {
+      this.cardKey = key;
+      const [goal, tip, demo] = WORDS[m.game];
+      this.card = { name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: lesson ? "Serve one beer!" : goal, about: m.about, tip: one ? "Hold Pour, then follow your arrow." : tip, demo, colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) };
+    }
     return this.card!;
+  }
+
+  /** At the bar, compare all available orders before committing to a longer pour. */
+  private showOrders(state: PartyState, p: Player, C: Entry<"cheers">): void {
+    if (!this.orders) {
+      this.orders = el("div", { className: "pub-orders", ariaLabel: "Orders" });
+      this.kit.root.append(this.orders);
+    }
+    const key = [p.tag, p.tray, state.things.size, C.maxMugs, C.single, C.double, C.triple].join();
+    if (this.orders.dataset.key === key) return;
+    this.orders.dataset.key = key;
+    this.orders.replaceChildren(...Array.from({ length: C.maxMugs }, (_, i) => {
+      const size = i + 1, table = goalTable(state, p, size), value = points(size, C);
+      const className = size === p.tray ? "loaded" : size < p.tray ? "passed" : size === p.tray + 1 ? "next" : "";
+      return el("div", { className }, el("b", {}, mugs(size)), el("strong", {}, `+${value}`), el("small", {}, table ? `Table ${table.n}` : ""));
+    }));
   }
 
   update(state: PartyState, content: Content, me: string, view: View, touch: boolean, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number): void {
@@ -96,6 +122,16 @@ export class Hud {
       const score = stage.score(p), out = p.lives <= 0;
       s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.out = out; s.place = p.place; s.why = p.place ? this.why.get(id) : undefined; s.none = this.none.has(id);
       s.hearts = hearts ? p.lives : undefined; s.points = game === "shade" ? Math.round(100 - p.meter * 100) : p.score; s.text = hearts || /^\d+$/.test(score) ? undefined : score;
+      if (game === "cheers") {
+        // The extra fraction sorts ties by beer delivered. Only whole points go on the board.
+        if (live) {
+          s.points = standing(p, game);
+          s.text = String(p.score);
+        } else if (p.place) {
+          const beer = cheersTiebreak(state, p);
+          s.why = beer && (id === me ? beer : `They served ${beer}`);
+        }
+      }
     }
     this.people.length = i;
 
@@ -103,12 +139,19 @@ export class Hud {
       { label: labels[0], sign: game === "date" ? "heart" : undefined, key: "Space", how: how[0], ready: ready[0], down: down("a") },
       { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
-    if (game === "cheers" && !haunting) { actions[0].sign = "cheers"; actions[1].sign = "cover"; }
+    if (game === "cheers" && !haunting) {
+      actions[0].sign = "cheers"; actions[1].sign = "cover";
+      const target = self && readyToServe(self, content.cheers.main) ? "table" : "tap";
+      if (this.kit.root.dataset.cheers !== target) this.kit.root.dataset.cheers = target;
+    } else if (this.kit.root.dataset.cheers) delete this.kit.root.dataset.cheers;
+    const choosing = game === "cheers" && live && state.clock > 0 && !view.practice && self?.alive && self.inGame && content.cheers.main.maxMugs >= 2 && nearTap(state, self, content.cheers.main);
+    if (choosing) this.showOrders(state, self, content.cheers.main);
+    else if (this.orders) { this.orders.remove(); this.orders = undefined; }
     const clock = this.clock.remaining(state, content) ?? null;
     this.kit.update({
-      phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
+      phase, timer: state.timer, me, touch, card: this.cardOf(state, content, view.practice), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
       clock, music: live && { theme: themes[game], left: musicLeft(game, state, content, clock) },
-      line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
+      line: !live || choosing ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },
     }, dt);
     view.free = this.kit.free; view.covered = this.kit.covers; view.safe = this.kit.safe;

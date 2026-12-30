@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
-import { partner, toastPoints, toastZone } from "../rules/cheers.ts";
+import { goalTable, points, readyToServe, serveReach, spout } from "../cheers.ts";
 import { ALBUM, ALONE, CLIMB, HIDE, JUMP, judge, MIDDLE, TALL } from "../rules/photo.ts";
 import { BURNT, HOLDING, LOOSE, READY, TAKEN } from "../rules/bitterbal.ts";
 import { CALL, DOWN, FIGHT, UP, WAITING, outside } from "../rules/lift.ts";
@@ -129,113 +129,291 @@ describe("The Last Bitterbal", () => {
     run(3, [{ a: true }]);
     expect(sim.state.phase).not.toBe("playing");
   });
-  it("a tie goes on for the last one while it is there, but not after the last toast", () => {
+  it("a tie goes on while the last bitterbal is still there", () => {
     const { s, people: [a, b], run, sim } = round("bitterbal", 3, (c) => { c.bitterbal.main.time = 35; c.bitterbal.main.guest = 99; }), B = sim.content.bitterbal.main;
     run(B.time - s.timer - 0.3); a.score = b.score = 30; run(0.5);
     expect(s.phase).toBe("playing");
     const last = [...s.things.values()].find((o) => o.target === "last")!;
     put(a, last.x + 1, last.y); a.shield = 99; last.v = 1; run(3, [{ a: true }]);
     expect(s.phase).not.toBe("playing"); expect(a.place).toBe(1); expect(b.place).toBe(2);
-    const g = round("cheers", 3), [c, d] = g.people; g.s.beat = g.sim.content.cheers.main.toasts - 1; c.score = d.score = 200; g.s.clock = 0.1; g.run(12);
-    expect(g.s.phase).not.toBe("playing"); expect(g.events.some((e) => e.k === "do" && e.what === "sudden")).toBe(false);
   });
 });
 
 describe("Cheers", () => {
-  function bar() {
-    const g = round("cheers", 3), [a, b, c] = g.people, C = g.sim.content.cheers.main;
-    for (const t of g.s.things.values()) if (t.kind === "tap") t.n = 0;
-    put(a, -2, 0); put(b, -3.2, 0); put(c, 3, 0);
-    a.meter = 0.8; b.meter = 0; c.meter = 0.5;
-    return { ...g, a, b, c, C };
+  const aisle = -1.75, pour = [{ a: true }];
+  function bar(n = 1) {
+    const g = round("cheers", n, (c) => { c.cheers.main.patrons = 0; });
+    const things = [...g.s.things.values()], tap = things.find((t) => t.kind === "tap")!;
+    const atBar = (p: Player, dx = 0) => put(p, spout(tap).x + dx, spout(tap).y);
+    const atTable = (p: Player, t = goalTable(g.s, p)!) => {
+      const k = 1 - (t.r + g.sim.radius + 0.05) / Math.hypot(t.x, t.y);
+      put(p, t.x * k, t.y * k);
+    };
+    const orders = (p: Player) => [1, 2, 3].map((size) => goalTable(g.s, p, size)!.n);
+    const fill = (size: number) => {
+      const [p] = g.people;
+      atBar(p);
+      for (let frame = 0; frame < 6 * 60 && p.tray < size; frame++) g.run(DT, pour);
+      expect(p.tray).toBe(size);
+    };
+    return { ...g, C: g.sim.content.cheers.main, things, tap, atBar, atTable, orders, fill };
   }
 
-  it("banks every drink immediately, including a covered sip, and makes carrying more worth the risk", () => {
-    const { run, a, b, c, events, C } = bar();
-    a.meter = 1; b.meter = 0.001;
-    for (const p of [a, b, c]) put(p, 0, 0);
-    run(DT, [{}, { b: true }]);
-    expect(a.score).toBe(C.full);
-    expect(b.score).toBe(1);
-    expect(c.score).toBe(toastPoints(C, 0.5, false));
-    expect(c.score * 2).toBeLessThan(a.score);
-    expect([a.meter, b.meter, c.meter]).toEqual([0, 0, 0]);
-    run(0.5);
-    expect(events.filter((e) => e.k === "do" && e.what === "bank")).toHaveLength(3);
+  it("requires a complete pour at a tap before you can serve", () => {
+    const { people: [p], run, C, atBar, atTable } = bar();
+    put(p, 0, aisle); run(0.5, pour);
+    atBar(p); run(0.5); run(0.5, [{ b: true }]);
+    expect(p.meter).toBe(0);
+    run(0.7 / C.fill, pour);
+    expect(p.meter).toBeGreaterThan(C.minimum);
+    atTable(p); run(0.2);
+    expect([p.score, p.tray]).toEqual([0, 0]);
   });
 
-  it("an empty glass can steal a sip, with warning, a matching change to both glasses and no stun", () => {
-    const { run, a, b, events, C } = bar();
-    run(DT, [{}, { a: true }]);
-    expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "incoming", id: "f0" }));
-    expect(b.meter).toBe(0);
-    run(C.windup + DT);
-    const sip = 0.8 * C.steal;
-    expect(b.meter).toBeCloseTo(sip);
-    expect(a.meter).toBeCloseTo(0.8 - sip);
-    expect(a.stun).toBe(0);
-    expect(a.shield).toBeGreaterThan(0);
-    for (const [what, n] of [["cheers", 100 + Math.round(100 * sip)], ["shared", 100 - Math.round(100 * sip)]]) {
-      expect(events).toContainEqual(expect.objectContaining({ what, n }));
+  it("Steady only slows a player once the first mug is ready to serve", () => {
+    const { people: [p], C, atBar, fill, run } = bar();
+    atBar(p); run(0.7 / C.fill, pour);
+    expect(p.meter).toBeGreaterThan(C.minimum);
+    expect(p.tray).toBe(0);
+    run(0.1, [{ my: 1, b: true }]);
+    expect([p.pace, p.hold]).toEqual([1, ""]);
+    fill(1);
+    run(0.1, [{ my: 1, b: true }]);
+    expect([p.pace, p.hold]).toEqual([C.steadyPace, "steady"]);
+  });
+
+  it.each([1, 2, 3])("holding Pour for %i mugs only serves that order and rotates that table", (size) => {
+    const { people: [p], s, run, C, fill, atTable, orders, things, events } = bar();
+    const before = orders(p), order = before[size - 1];
+    fill(size);
+    run(C.grace / 2, pour);
+    expect(p.meter).toBe(size);
+    run(0.1);
+    expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "full", id: "f0", n: size }));
+    // A table with a different order and the other table of this size should both ignore the tray.
+    atTable(p, goalTable(s, p, size % 3 + 1)!); run(0.1);
+    atTable(p, things.find((t) => t.kind === "table" && t.n !== order && t.v === size)!); run(0.1);
+    expect([p.score, p.tray, p.meter]).toEqual([0, size, size]);
+    atTable(p); run(1);
+    const payout = [C.single, C.double, C.triple][size - 1];
+    expect([p.score, p.tray, p.meter, p.vz]).toEqual([payout, 0, 0, 100 * size]);
+    expect(orders(p)).toEqual(before.map((n) => n === order ? (n % 2 ? n + 1 : n - 1) : n));
+    expect(events.filter((e) => e.k === "do" && e.what === "serve")).toEqual([expect.objectContaining({ id: "f0", n: order })]);
+  });
+
+  it("leaving mid-pour keeps just the finished drinks and their payout", () => {
+    const { people: [p], C, fill, run, atTable } = bar();
+    C.double = 7;
+    fill(2); run(C.grace + 0.25 / C.fill, pour);
+    expect(p.meter).toBeGreaterThan(2);
+    expect(p.meter).toBeLessThan(3);
+    put(p, 0, aisle); run(0.1, pour);
+    expect([p.tray, p.meter]).toEqual([2, 2]);
+    atTable(p); run(0.1);
+    expect([p.score, p.vz]).toEqual([7, 200]);
+  });
+
+  it("two friends can serve the same table in the same tick without taking each other's points", () => {
+    const { people: [a, b], s, C, run, orders } = bar(2);
+    a.tag = b.tag = 0;
+    const table = goalTable(s, a, 1)!;
+    for (const p of [a, b]) {
+      p.tray = p.meter = 1;
+      put(p, table.x + (p === a ? -1 : 1) * (table.r + C.serveRange * 0.8), table.y);
     }
-    run(0.1, [{}, { a: true }]);
-    expect(events.filter((e) => e.k === "do" && e.what === "raise")).toHaveLength(1);
-  });
-
-  it("limits the sip to what fits, and gives a victim a break from other attackers", () => {
-    const { run, a, b, c, s, C } = bar();
-    b.meter = 0.95;
-    run(C.windup + 2 * DT, [{}, { a: true }]);
-    expect(b.meter).toBe(1);
-    expect(a.meter).toBeCloseTo(0.75);
-    put(c, -2, 1.3); b.hold = "covered";
-    expect(partner(s, c, C)).toBe(b);
-    put(b, 3, 0);
-    expect(partner(s, c, C)).toBeUndefined();
-  });
-
-  it.each([0, 1])("lets defender %i cover after the warning, even if their input comes last", (defender) => {
-    const { run, a, b, events, C } = bar();
-    const [target, attacker] = defender ? [b, a] : [a, b];
-    target.meter = 0.8; attacker.meter = 0;
-    run(C.windup / 2, defender ? [{ a: true }] : [{}, { a: true }]);
-    run(C.windup, defender ? [{}, { b: true }] : [{ b: true }]);
-    expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "blocked", id: "f" + defender }));
-    expect(target.meter).toBe(0.8);
-    expect(attacker.meter).toBe(0);
-    expect(Math.abs(attacker.vx)).toBeGreaterThan(0);
-    expect(attacker.stun).toBe(0);
-  });
-
-  it("locks onto the fullest exposed glass, and lets it escape into the ring without hitting a bystander", () => {
-    const { run, a, b, c, s, C } = bar();
-    put(c, -3.2, 1);
-    expect(partner(s, b, C)).toBe(a);
-    run(DT, [{}, { a: true }]);
-    put(a, -toastZone(s, C).r + 0.1, 0);
-    run(C.windup + DT);
-    expect(a.score).toBe(toastPoints(C, 0.8, false));
-    expect(c.meter).toBe(0.5);
-    expect(b.meter).toBe(0);
-    expect(partner(s, a, C)).toBeUndefined();
-  });
-
-  it("keeps a drink through a tap change and doubles only deliveries in the final wave", () => {
-    const { run, a, b, c, s, events, C } = bar();
-    s.beat = C.toasts - 2; s.clock = 0.01;
     run(DT);
-    expect(s.clock).toBe(C.finale);
-    expect(a.meter).toBe(0.8);
-    expect(a.score).toBe(0);
-    put(a, 0, 0);
-    s.clock = 0.01; run(DT);
-    expect(a.score).toBe(2 * toastPoints(C, 0.8, false));
-    expect(s.clock).toBeLessThan(0);
-    run(1);
-    for (const p of [a, b, c]) expect(Math.hypot(p.x, p.y)).toBeLessThan(3);
-    expect(c.score).toBe(0);
-    expect(events.filter((e) => e.k === "do" && e.what === "toast")).toHaveLength(1);
-    expect(events.filter((e) => e.k === "do" && e.what === "bank")).toHaveLength(1);
+    expect([a.score, b.score]).toEqual([C.single, C.single]);
+    expect(orders(a)[0]).not.toBe(table.n);
+    expect(orders(a)).toEqual(orders(b));
+  });
+
+  it("lets two friends pour at the same tap without blocking each other", () => {
+    const { people: [a, b], run, C, atBar, tap } = bar(2);
+    atBar(a, -0.2); atBar(b, 0.2);
+    const both = [{ a: true }, { a: true }];
+    run(0.4 / C.fill, both);
+    expect(tap.n).toBe(2);
+    run(0.7 / C.fill, both);
+    expect([a.meter, b.meter]).toEqual([1, 1]);
+    run(0.2);
+    expect(tap.n).toBe(0);
+  });
+
+  it.each([0, 1])("a head-on crash spills both drinks, less for player %i who steadies theirs", (steady) => {
+    const { people, run, C, events } = bar(2), [a, b] = people;
+    put(a, -1.7, aisle); put(b, 1.7, aisle);
+    a.tray = b.tray = a.meter = b.meter = 1;
+    const commands = [{ mx: 1, b: steady === 0 }, { mx: -1, b: steady === 1 }];
+    run(0.2, commands);
+    expect(Math.abs(people[steady].mx)).toBeLessThan(Math.abs(people[1 - steady].mx));
+    run(0.3, commands);
+    expect(people[steady].meter).toBeCloseTo(1 - C.steadySpill);
+    expect(people[1 - steady].meter).toBeCloseTo(1 - C.spill);
+    expect(events.filter((e) => e.k === "do" && e.what === "spill")).toHaveLength(2);
+    expect(a.score + b.score).toBe(0);
+  });
+
+  it("a collision with two players and a passing customer spills only once", () => {
+    const { people: [p, q, r], sim, C, run, events } = bar(3);
+    put(p, 0, aisle); put(q, -1.2, aisle); put(r, 1.2, aisle);
+    p.tray = p.meter = 3;
+    sim.add("patron", { x: -1.25, y: aisle, a: 0, v: 2, r: 0.4 });
+    run(0.45, [{}, { mx: 1 }, { mx: -1 }]);
+    expect(events.filter((e) => e.k === "do" && e.what === "spill" && e.id === "f0")).toHaveLength(1);
+    expect(p.meter).toBeCloseTo(3 - C.spill);
+    expect(p.tray).toBe(3);
+  });
+
+  it("a severe spill cannot create a full mug when a custom double drops to a single", () => {
+    const { people: [p, q], C, run, atTable } = bar(2);
+    C.minimum = 0.1; C.spill = 0.8;
+    put(p, -1.2, aisle); put(q, 1.2, aisle);
+    p.tray = 2; p.meter = 1.1;
+    run(0.3, [{ mx: 1 }, { mx: -1 }]);
+    expect(p.tray).toBe(1);
+    expect(p.meter).toBeCloseTo(0.3);
+    atTable(p); run(0.1);
+    expect([p.score, p.vz]).toEqual([C.single, 30]);
+  });
+
+  it.each([0.45, 1])("giants with radius setting %f can reach the shortest pour and serving ranges", (radius) => {
+    const { people: [p], s, sim, run } = round("cheers", 1, (c) => {
+      Object.assign(c.world.main, { size: 2, radius });
+      Object.assign(c.cheers.main, { tapRange: 0.8, serveRange: 0.6, patrons: 0 });
+    });
+    const C = sim.content.cheers.main, table = goalTable(s, p, 1)!;
+    expect(serveReach(table, C)).toBeGreaterThanOrEqual(table.r + sim.radius);
+    run(1.1 / C.fill, pour);
+    expect(p.tray).toBe(1);
+    run(3, [{ my: 1 }]);
+    expect(p.score).toBe(C.single);
+  });
+
+  it("even the widest pour and service circles leave a walk between them", () => {
+    const { sim, s } = round("cheers", 1, (c) => {
+      Object.assign(c.cheers.main, { arena: 5, tapRange: 2, serveRange: 1.6 });
+    });
+    const C = sim.content.cheers.main, floor = [...s.things.values()];
+    for (const tap of floor.filter((t) => t.kind === "tap")) for (const table of floor.filter((t) => t.kind === "table")) {
+      const start = spout(tap);
+      expect(Math.hypot(start.x - table.x, start.y - table.y)).toBeGreaterThan(C.tapRange + serveReach(table, C));
+    }
+  });
+
+  it("keeps a custom price in whole points on both the ticket and the scoreboard", () => {
+    const { people: [p], C, atTable, fill, run } = bar();
+    C.single = 5.75;
+    fill(1); atTable(p); run(0.1);
+    expect(points(1, C)).toBe(6);
+    expect(p.score).toBe(6);
+  });
+
+  it.each([0.2, 0.45, 0.675, 1, 2])("twelve players with radius %f can all stand clear at the counter", (radius) => {
+    const { people, sim, run } = round("cheers", 12, (c) => {
+      Object.assign(c.world.main, { size: radius > 1 ? 2 : 1, radius: Math.min(radius, 1) });
+      Object.assign(c.cheers.main, { arena: 5, tapRange: 0.8, patrons: 0 });
+    });
+    for (const [i, p] of people.entries()) for (const q of people.slice(i + 1)) {
+      expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(2 * sim.radius);
+    }
+    run(1.1, people.map(() => ({ a: true })));
+    expect(people.every((p) => p.tray === 1)).toBe(true);
+  });
+
+  it("a full room can start pouring together even with the shortest tap range", () => {
+    const { people, run } = round("cheers", 12, (c) => {
+      c.cheers.main.tapRange = 0.8; c.cheers.main.patrons = 0;
+    });
+    run(1.1, people.map(() => ({ a: true })));
+    expect(people.every((p) => p.tray === 1)).toBe(true);
+  });
+
+  it("one contact with a friend cannot drain a mug, even if they stay together", () => {
+    const { people: [a, b], sim, run, C, events } = bar(2);
+    put(a, -1.2, aisle); put(b, 1.2, aisle); a.tray = a.meter = 1;
+    run(0.3, [{ mx: 1 }, { mx: -1 }]);
+    put(a, -sim.radius, aisle); put(b, sim.radius, aisle);
+    run(3 * C.recover);
+    expect(a.meter).toBeCloseTo(1 - C.spill);
+    expect(b.meter).toBe(0);
+    expect(events.filter((e) => e.k === "do" && e.what === "spill")).toHaveLength(1);
+  });
+
+  it("a passing customer spills a drink, and you can top it up without losing the order", () => {
+    const { people: [p], sim, run, C, atBar, atTable, events } = bar();
+    const order = p.tag;
+    put(p, 0, aisle); p.tray = p.meter = 1;
+    sim.add("patron", { x: -1.25, y: aisle, a: 0, v: 2, r: 0.4 });
+    run(0.5);
+    expect(p.meter).toBeCloseTo(1 - C.spill);
+    expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "spill", id: "f0", n: Math.round(C.spill * 100) }));
+    expect(readyToServe(p, C)).toBe(true);
+    atBar(p); run(0.1, [{ a: true }]);
+    expect(readyToServe(p, C)).toBe(true);
+    run(0.5, [{ a: true }]);
+    expect([p.meter, p.tag]).toEqual([1, order]);
+    atTable(p); run(0.1);
+    expect([p.score, p.vz]).toEqual([C.single, 100]);
+  });
+
+  it.each([1, 2, 3])("two crashes carrying %i mugs leave a smaller order or require a refill", (size) => {
+    const { people: [p, q], run, C, atBar, atTable, orders, events } = bar(2);
+    const before = orders(p);
+    p.tray = p.meter = size;
+    for (let i = 0; i < 2; i++) {
+      put(p, -1.2, aisle); put(q, 1.2, aisle);
+      run(0.3, [{ mx: 1 }, { mx: -1 }]);
+      put(q, 3, aisle); run(C.recover);
+      if (!i) expect(p.tray).toBe(size);
+    }
+    expect(orders(p)).toEqual(before);
+    expect(p.tray).toBe(size - 1);
+    const reroutes = events.filter((e) => e.k === "do" && e.what === "reroute" && e.id === "f0");
+    expect(reroutes).toEqual([expect.objectContaining({ a: size - 1, n: size === 1 ? 0 : before[size - 2] })]);
+    if (size === 1) {
+      expect(p.meter).toBeCloseTo(1 - 2 * C.spill);
+      atTable(p); run(0.1);
+      expect(p.score).toBe(0);
+      atBar(p); run(0.3 / C.fill, pour);
+      expect(p.meter).toBeGreaterThan(C.minimum);
+      atTable(p); run(0.1);
+      expect(p.score).toBe(0);
+      atBar(p); run(0.5 / C.fill, pour);
+    } else {
+      expect(p.meter).toBe(size - 1);
+    }
+    atTable(p); run(0.1);
+    expect(p.score).toBe(points(Math.max(1, size - 1), C));
+  });
+
+  it("ranks points first, then beer served, sharing exact ties regardless of arrival time", () => {
+    const { s, people, run, atTable, C } = bar(4);
+    const serve = (who: number, beer: number) => {
+      const p = people[who];
+      p.tray = Math.ceil(beer); p.meter = beer; p.hold = "ready";
+      atTable(p); run(0.1);
+      put(p, 2 * who - 3, aisle);
+    };
+    serve(0, 3); serve(1, 0.5); serve(2, 3); serve(3, 2.7);
+    serve(1, 0.5); serve(1, 0.5);
+    s.timer = C.time - 0.05; run(0.2);
+    expect(s.phase).not.toBe("playing");
+    expect(people.map((p) => p.score)).toEqual([C.triple, 3 * C.single, C.triple, C.triple]);
+    expect(people.map((p) => p.vz)).toEqual([300, 150, 300, 270]);
+    expect(people.map((p) => p.place)).toEqual([2, 1, 2, 4]);
+  });
+
+  it("two equal shifts share the win without overtime", () => {
+    const { s, people, run, atTable, events, C } = bar(2);
+    for (const p of people) {
+      p.tray = p.meter = 1; atTable(p); run(0.1); put(p, 0, aisle);
+    }
+    s.timer = C.time - 0.05; run(0.2);
+    expect(s.phase).not.toBe("playing");
+    expect(people.map((p) => p.score)).toEqual([C.single, C.single]);
+    expect(people.map((p) => p.place)).toEqual([1, 1]);
+    expect(people.map((p) => p.wins)).toEqual([1, 1]);
+    expect(events.some((e) => e.k === "do" && e.what === "sudden")).toBe(false);
   });
 });
 

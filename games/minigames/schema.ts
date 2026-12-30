@@ -28,7 +28,7 @@ export const Player = schema({
   tray: t.uint8().default(0), // completed mugs in Cheers
 }, "MiniPlayer");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "stun", "pace", "tag", "meter", "dashCd", "alive", "ghost"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "stun", "pace", "tag", "meter", "tray", "dashCd", "alive", "ghost"] as const;
 
 /** Anything in the arena that is not a player. */
 export const Thing = schema({

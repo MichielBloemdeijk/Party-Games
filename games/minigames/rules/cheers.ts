@@ -1,252 +1,190 @@
-import { go, type Brain } from "../bots.ts";
-import { glide, walk, type Ground, type Step } from "../move.ts";
+import type { Brain } from "../bots.ts";
+import { canServe, distance, goalTable, nearTap, points, readyToServe, spout, yard } from "../cheers.ts";
+import { walk, type Ground, type Step } from "../move.ts";
+import { layout } from "../pub-layout.ts";
 import type { Command, Player, Thing } from "../schema.ts";
 import type { Entry } from "../spec.ts";
-import { Mini, type Moves, type Seen } from "./mini.ts";
+import { runOrder } from "./cheers-bot.ts";
+import { Mini, type Moves } from "./mini.ts";
 
-// Fill at the edge, bank in the middle. The open taps change without interrupting a trip.
-// beat counts finished waves. clock goes negative only for the closing group toast.
-// meter = drink left, tag = points from the last delivery, hold = "covered" or "", dashCd = clink cooldown.
-// Tap: n = open, v = glasses waiting, owner = who gets the pour. The giant has target "last".
-type Rules = Entry<"cheers">;
-export const yard = (r: number) => ({ hx: r * 1.24, hy: r * 0.76 });
-export const giant = (r: number) => ({ x: 0, y: -yard(r).hy - 1.35, a: Math.PI / 2, r: 1.5 });
-export function spout(t: { x: number; y: number; r: number; a: number }) {
-  const d = t.r + 0.62;
-  return { x: t.x + Math.cos(t.a) * d, y: t.y + Math.sin(t.a) * d, r: 1 };
-}
-export const toastZone = (s: Pick<Seen, "r">, C: Rules) => ({ x: 0, y: 0, r: s.r * C.bankRadius });
-export const toasting = (s: { clock: number }) => s.clock < 0;
-export const toastTime = (C: Rules, beat: number) => C.party * (beat >= C.toasts ? 1.5 : 1);
-/** Everybody faces the camera for the closing toast. */
-export function horseshoe(n: number, of: number): { x: number; y: number; aim: number } {
-  const r = 1.2 + Math.min(12, of) * 0.16, most = Math.min(4.4, ((of - 1) * 1) / r), a = -Math.PI / 2 + (of > 1 ? (n / (of - 1) - 0.5) * most : 0), x = Math.cos(a) * r, y = Math.sin(a) * r + r * 0.35;
-  return { x, y, aim: Math.atan2(0.9 - y, -x) };
-}
-
-type Garden = Ground & { C: Rules; toast: boolean };
+// tag = one choice bit per order size, tray = completed mugs, meter = beer left.
+// On this flat floor vz records total percent served for ties on points.
+// tap.n counts active pours. table.n is its number, table.v its order size,
+// table.a the minimum reach at which a player can stand beside it.
+type Pub = Ground & { C: Entry<"cheers"> };
 const step: Step = (p, cmd, G, dt) => {
-  if ((G as Garden).toast && p.alive) {
-    p.mx = p.my = 0;
-    glide(p, G.world.decay * Math.max(0.15, G.world.grip), dt);
-    return;
-  }
-  if (p.alive && !G.frozen) p.pace = cmd.b ? (G as Garden).C.coverPace : 1;
+  const C = (G as Pub).C;
+  if (p.alive && !G.frozen) p.pace = cmd.b && readyToServe(p, C) ? C.steadyPace : 1;
   walk(p, cmd, G, dt);
 };
 export const cheersMoves: Moves = {
   step,
-  ground: (s, c) => ({ r: s.r, ...yard(s.r), edge: "wall", C: c.cheers.main, toast: toasting(s), solids: [...s.things.values()].filter((t) => t.kind === "table" || t.kind === "tap") }) as Omit<Ground, "world" | "frozen">,
+  ground: (s, c) => ({ r: s.r, ...yard(s.r), edge: "wall", C: c.cheers.main, solids: [...s.things.values()].filter((t) => t.kind === "table") }),
 };
 
-/** The top half of a glass is worth more than the bottom half. Even a sip counts. */
-export const toastPoints = (C: Rules, meter: number, last: boolean) => meter <= 0 ? 0 : Math.max(1, Math.round(C.full * meter * (1 + meter) / 2)) * (last ? 2 : 1);
-export const stealAmount = (C: Rules, mine: number, theirs: number) => Math.min(1 - mine, theirs * C.steal);
-const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-const safe = (s: Seen, p: Player, C: Rules) => Math.hypot(p.x, p.y) <= toastZone(s, C).r;
-
-/** Prefer the fullest exposed glass, then the closer one. A covered rival can block if nobody is exposed. */
-export function partner(s: Seen, p: Player, C: Rules): Player | undefined {
-  if (p.meter >= 1 || safe(s, p, C)) return;
-  let best: Player | undefined;
-  for (const q of s.players.values()) {
-    if (q === p || !q.inGame || !q.alive || q.shield > 0 || q.meter <= 0 || safe(s, q, C) || distance(p, q) > C.reach) continue;
-    if (!best || (best.hold && !q.hold) || (best.hold === q.hold && (q.meter > best.meter || (q.meter === best.meter && distance(p, q) < distance(p, best))))) best = q;
-  }
-  return best;
-}
+// Straight aisles between the tables. Each row is [start x, start y, end x, end y] in half-room units.
+const aisles = [
+  [-0.86, -0.31, 0.86, -0.31], [-0.42, -0.34, -0.42, 0.82],
+  [-0.12, 0.36, 0.62, 0.36], [0.21, -0.34, 0.21, 0.84],
+  [0.59, -0.34, 0.59, 0.83], [-0.87, 0.34, -0.44, 0.34],
+  [-0.08, -0.34, -0.08, 0.47], [0.21, 0.72, 0.62, 0.72],
+];
+const pouring = (p: Player) => p.hold === "pour" || p.hold === "top";
 
 export class Cheers extends Mini {
   private get C() { return this.sim.content.cheers.main; }
-  get limit() {
-    const C = this.C;
-    return (C.toasts > 1 ? C.first + C.every * (C.toasts - 2) : 0) + C.finale + toastTime(C, C.toasts) + 1;
-  }
+  get limit() { return this.C.time; }
   private taps: Thing[] = [];
-  private protectedUntil = new Map<Player, number>();
-  private raised = new Map<string, { target: string; at: number }>();
-  private done = false;
+  private get spacing() { return Math.max(1.02, 2 * this.sim.radius + 0.02); }
+  private resume = new Map<Player, number>();
+  private contacts = new Map<Player, Set<Player | Thing>>();
 
   begin(): void {
-    // Even on a small floor leave a player's width between the front tap and the scoring ring.
-    const S = this.sim, C = this.C, min = (0.97 + C.tapRange + 2 * S.radius) / (0.76 - C.bankRadius);
-    const { hx, hy } = yard(this.s.r = Math.max(min, S.fit(C.arena)));
-    // Keep the tables flush with the corners. A shove must never wedge a runner between a table and the fence.
-    const table = 0.78;
-    for (const e of [-1, 1]) S.add("table", { x: e * (hx - table), y: hy - table, r: table, a: e > 0 ? 1 : 0 });
-    for (const [x, y, a, r] of [[-hx - 0.5, -hy * 0.12, 0, 0.95], [hx + 0.5, hy * 0.12, Math.PI, 0.95], [-hx * 0.47, -hy - 0.5, Math.PI / 2, 0.95], [hx * 0.47, -hy - 0.5, Math.PI / 2, 0.95], [0, hy + 0.35, -Math.PI / 2, 0.7]]) this.taps.push(S.add("tap", { x, y, a, r }));
-    this.open();
-    this.s.clock = C.toasts === 1 ? C.finale : C.first;
+    const S = this.sim, C = this.C;
+    // The tightest aisle runs 0.17 half-widths from the middle of a table.
+    const clearance = (S.radius + 0.74 + 0.1) / (0.17 * 1.24);
+    // Even on the smallest custom floor, a server has to leave the tap to earn points.
+    const plan = layout(1), spot = spout({ x: 0, y: 0, r: S.radius }, C), fromBar = spot.y + spot.r;
+    const reach = Math.max(C.serveRange, S.radius + 0.05);
+    const delivery = Math.max(...plan.tables.map((t) => (fromBar + t.r + reach + 0.1) / (t.y - plan.taps[0].y)));
+    // The fifth tap halves the gap between the middle taps. Allow two shoulder widths per gap.
+    const extra = S.all().length > 8, counter = (extra ? 8 : 4) * this.spacing / yard(1).hx;
+    const { hx, hy } = yard(this.s.r = Math.max(6.4, clearance, delivery, counter, S.fit(C.arena)));
+    this.s.clock = Math.min(this.limit, S.mode.timeLimit || this.limit);
+    const { taps, tables } = layout(this.s.r);
+    this.taps = taps.slice(0, extra ? 5 : 4).map((t) => S.add("tap", { ...t, r: Math.max(0.58, S.radius), a: Math.PI / 2 }));
+    for (const t of tables) S.add("table", { ...t, a: S.radius + 0.05 });
+    for (let i = 0; i < Math.round(C.patrons); i++) {
+      const [x, y, endX, endY] = aisles[i], along = this.rng();
+      S.add("patron", {
+        x: (x + (endX - x) * along) * hx, y: (y + (endY - y) * along) * hy, r: 0.4,
+        a: Math.atan2(endY - y, endX - x) + (i % 2 ? Math.PI : 0), v: C.patronSpeed * (0.8 + this.rng() * 0.4), n: i,
+      });
+    }
   }
-  override spot(n: number, of: number) { return horseshoe(n, of); }
-  override blocks() { return this.taps.filter((t) => t.n).map(spout); }
-  override fair(): boolean { return this.s.clock > 1.5; }
-  override movable(): boolean { return !toasting(this.s); }
+
+  override spot(n: number, of: number) {
+    const count = this.taps.length, lane = n % count, tap = this.taps[[1, 2, 0, 3, 4][lane]];
+    const sharing = Math.ceil((of - lane) / count), slot = Math.floor(n / count) - (sharing - 1) / 2;
+    const { x, y } = spout(tap), d = this.spacing;
+    // Three can pour side by side without spilling into the next queue.
+    if (sharing === 3) return { x: x + slot * d / 2, y: y + (slot ? -0.5 : 1) * d / Math.sqrt(3), aim: -Math.PI / 2 };
+    return { x: x + slot * d, y, aim: -Math.PI / 2 };
+  }
+  override ready(): void {
+    for (const [, p] of this.sim.up()) {
+      // Start with the nearer single. Spread the bigger orders around the room.
+      p.tag = (p.x < 0 ? 0 : 1) | (Math.floor(this.rng() * 4) << 1);
+      p.tray = 0;
+    }
+  }
+
+  private stopPour(p: Player): void {
+    this.resume.delete(p);
+    if (p.tray) p.meter = Math.min(p.meter, p.tray);
+    p.hold = readyToServe(p, this.C) ? "ready" : "";
+  }
+  override act(id: string, p: Player, cmd: Command): void {
+    const C = this.C;
+    if (cmd.a && p.stun <= 0 && p.meter < Math.floor(C.maxMugs) && nearTap(this.s, p, C)) {
+      if (!pouring(p)) this.sim.do("pour", id, p.x, p.y);
+      p.hold = p.tray ? "top" : "pour";
+    } else {
+      if (pouring(p)) this.stopPour(p);
+      p.hold = readyToServe(p, C) ? (cmd.b ? "steady" : "ready") : "";
+    }
+  }
+
+  /** Pour on the simulation clock, independent of the rate of incoming button presses. */
+  private pour(id: string, p: Player, dt: number): void {
+    const C = this.C, tap = nearTap(this.s, p, C);
+    if (!tap || p.stun > 0) return this.stopPour(p);
+    if (this.s.timer < (this.resume.get(p) ?? 0)) return;
+    tap.n++;
+    const next = Math.floor(p.meter) + 1;
+    p.meter += dt * C.fill;
+    if (p.meter < next - 1e-8) return;
+    p.tray = p.meter = next;
+    this.sim.do("full", id, p.x, p.y, 0, p.tray);
+    if (p.tray >= Math.floor(C.maxMugs)) this.stopPour(p);
+    else {
+      p.hold = "top";
+      this.resume.set(p, this.s.timer + C.grace);
+    }
+  }
+
+  // The counter is shared. Nobody can shove somebody else off a busy tap.
   override apart(a: Player, b: Player): boolean {
-    // Nobody can camp on the ring to block deliveries.
-    return toasting(this.s) || safe(this.s, a, this.C) || safe(this.s, b, this.C) || super.apart(a, b);
+    return super.apart(a, b) || !!(nearTap(this.s, a, this.C) && nearTap(this.s, b, this.C));
   }
 
-  private open(): void {
-    const many = Math.ceil(this.sim.all().length / this.C.perTap);
-    const shut = this.taps.filter((t) => !t.n), previous = this.taps.filter((t) => t.n);
-    for (const t of this.taps) { t.n = t.v = 0; t.owner = ""; }
-    // Always have at least one new destination. Keep the regular barrels in the finale, too.
-    for (let i = 0; i < Math.min(many, this.taps.length - 1); i++) {
-      const pool = shut.length ? shut : previous, [t] = pool.splice(Math.floor(this.rng() * pool.length), 1);
-      t.n = 1; this.sim.do("tap", "", t.x, t.y);
+  /** A pile-up spills once. The same two people must separate before they can bump again. */
+  private bump(id: string, p: Player, other: Player | Thing): void {
+    let touching = this.contacts.get(p);
+    if (!touching) this.contacts.set(p, touching = new Set());
+    if (touching.has(other)) return;
+    touching.add(other);
+    if (p.shield > 0) return;
+    const C = this.C, dx = p.x - other.x, dy = p.y - other.y;
+    if ("kind" in other) this.sim.shove(p, dx, dy, C.nudge);
+    if (p.meter <= 0) return;
+    if (pouring(p)) this.stopPour(p);
+    const before = p.meter, size = p.tray;
+    const lost = Math.min(before, p.hold === "steady" ? C.steadySpill : C.spill);
+    if (lost <= 0) return;
+    p.meter = Math.round((p.meter - lost) * 1e6) / 1e6;
+    if (p.tray && !readyToServe(p, C)) {
+      p.tray--;
+      if (p.tray) p.meter = Math.min(p.meter, p.tray);
+      else p.hold = "";
     }
-    if (this.s.beat + 1 >= this.C.toasts) {
-      const t = this.sim.add("tap", { ...giant(this.s.r), n: 1, target: "last" });
-      this.taps.push(t);
-      this.sim.do("tap", "", t.x, t.y, 0, 1);
-    }
+    p.shield = C.recover;
+    this.sim.do("spill", id, p.x, p.y, Math.atan2(dy, dx), Math.max(1, Math.round((before - p.meter) * 100)));
+    // A spill can change the destination before the next state update reaches the screen.
+    if (p.tray < size) this.sim.do("reroute", id, p.x, p.y, p.tray, p.tray ? goalTable(this.s, p)?.n ?? 0 : 0);
   }
-
-  override act(id: string, p: Player, cmd: Command, pressed: { a: boolean; b: boolean }): void {
-    if (this.done || toasting(this.s)) return;
-    const S = this.sim, C = this.C, covered = cmd.b ? "covered" : "";
-    if (covered !== p.hold) { p.hold = covered; S.do(covered ? "cover" : "bare", id, p.x, p.y); }
-    if (!pressed.a || covered || p.dashCd > 0 || p.stun > 0 || p.meter >= 1 || safe(this.s, p, C)) return;
-    p.dashCd = Math.max(C.cheersPause, C.windup);
-    const q = partner(this.s, p, C);
-    if (!q) return void S.do("miss", id, p.x, p.y);
-    const target = [...this.s.players].find(([, player]) => player === q)![0];
-    p.aim = Math.atan2(q.y - p.y, q.x - p.x);
-    this.raised.set(id, { target, at: this.s.timer + C.windup });
-    S.do("raise", id, q.x, q.y, p.aim);
-    S.do("incoming", target, p.x, p.y, p.aim);
-  }
-
-  /** Resolve after everyone's input. The intended victim can cover or get away, even on the last frame. */
-  private clinks(): void {
-    const S = this.sim, C = this.C, s = this.s;
-    for (const [id, { target, at }] of this.raised) {
-      if (s.timer < at) continue;
-      this.raised.delete(id);
-      const p = s.players.get(id), q = s.players.get(target);
-      if (!p?.alive || !p.inGame) continue;
-      if (p.hold || p.meter >= 1 || safe(s, p, C) || !q?.alive || !q.inGame || q.shield > 0 || q.meter <= 0 || safe(s, q, C) || distance(p, q) > C.reach) {
-        S.do("miss", id, p.x, p.y);
-        continue;
-      }
-      const dx = q.x - p.x, dy = q.y - p.y, x = (p.x + q.x) / 2, y = (p.y + q.y) / 2;
-      if (q.hold) {
-        S.shove(p, -dx, -dy, C.push);
-        S.do("blocked", target, x, y, Math.atan2(dy, dx));
-        continue;
-      }
-      const sip = stealAmount(C, p.meter, q.meter), percent = Math.round(sip * 100);
-      p.meter += sip; q.meter -= sip; q.shield = C.again;
-      S.do("cheers", id, x, y, Math.atan2(dy, dx), 100 + percent);
-      S.do("shared", target, q.x, q.y, 0, 100 - percent);
-    }
-  }
-
-  /** A head-on runner clears the spout sideways. The other player can steer and gets a chance to recover. */
   override touch(ida: string, a: Player, idb: string, b: Player): void {
-    const C = this.C;
-    for (const t of this.taps) {
-      if (!t.n) continue;
-      const at = spout(t), da = distance(a, at), db = distance(b, at);
-      if (Math.min(da, db) >= C.tapRange || da === db) continue;
-      const p = da > db ? a : b, q = da > db ? b : a;
-      if (p.hold || p.stun > 0 || p.meter >= 1 || q.hold || q.shield > 0 || (this.protectedUntil.get(q) ?? 0) > this.s.timer) continue;
-      const dx = q.x - p.x, dy = q.y - p.y;
-      if (p.mx * dx + p.my * dy < Math.hypot(dx, dy) * this.sim.W.speed * C.charge) continue;
-      const x = Math.cos(t.a), y = Math.sin(t.a), side = Math.sign((q.y - t.y) * x - (q.x - t.x) * y) || Math.sign(dy * x - dx * y) || 1;
-      p.vx = p.vy = q.vx = q.vy = 0;
-      this.sim.shove(q, -side * y, side * x, C.shoulder);
-      this.protectedUntil.set(q, this.s.timer + C.recover);
-      this.sim.do("shoulder", q === a ? ida : idb, q.x, q.y, Math.atan2(q.vy, q.vx));
-      return;
-    }
-  }
-
-  private pour(all: [string, Player][], dt: number): void {
-    const C = this.C;
-    for (const t of this.taps) {
-      if (!t.n) continue;
-      const at = spout(t);
-      let closest = C.tapRange, owner = "", glasses = 0;
-      for (const [id, p] of all) {
-        if (p.hold || p.meter >= 1 || p.stun > 0) continue;
-        const d = distance(p, at);
-        if (d < C.tapRange) glasses++;
-        if (d < closest) { closest = d; owner = id; }
-      }
-      t.owner = owner; t.v = glasses;
-      const first = this.s.players.get(owner);
-      if (first) first.meter = Math.min(1, first.meter + C.fill * dt * (t.target === "last" ? C.giant : 1));
-    }
+    this.bump(ida, a, b);
+    this.bump(idb, b, a);
   }
 
   step(dt: number): void {
-    if (this.done) return;
-    const s = this.s, C = this.C;
-    if (toasting(s)) {
-      if ((s.clock += dt) >= 0) { this.done = true; s.clock = 0; }
-      return;
+    const S = this.sim, C = this.C, s = this.s, all = S.up(), { hx, hy } = yard(s.r);
+    s.clock = Math.max(0, (S.law.left?.() ?? this.limit - s.timer) - dt);
+    for (const [p, others] of this.contacts) for (const other of others) {
+      if (distance(p, other) > S.radius + ("kind" in other ? other.r : S.radius) + 0.2) others.delete(other);
     }
-    const all = this.sim.up();
-    this.clinks();
-    this.pour(all, dt);
+    for (const [, t] of this.kind("patron")) {
+      const [x, y, endX, endY] = aisles[t.n];
+      const horizontal = x !== endX;
+      if (horizontal) {
+        t.x += Math.cos(t.a) * t.v * dt;
+        if (t.x > endX * hx) { t.x = endX * hx; t.a = Math.PI; }
+        if (t.x < x * hx) { t.x = x * hx; t.a = 0; }
+      } else {
+        t.y += Math.sin(t.a) * t.v * dt;
+        if (t.y > endY * hy) { t.y = endY * hy; t.a = -Math.PI / 2; }
+        if (t.y < y * hy) { t.y = y * hy; t.a = Math.PI / 2; }
+      }
+      for (const [id, p] of all) if (distance(t, p) < S.radius + t.r) this.bump(id, p, t);
+    }
+    for (const t of this.taps) t.n = 0;
     for (const [id, p] of all) {
-      if (p.meter <= 0 || !safe(s, p, C)) continue;
-      const points = toastPoints(C, p.meter, s.beat + 1 >= C.toasts);
-      p.tag = points; p.meter = 0;
-      this.sim.give(id, points, "");
-      this.sim.do("bank", id, p.x, p.y, 0, points);
+      if (pouring(p)) this.pour(id, p, dt);
+      if (!p.tray) continue;
+      const table = goalTable(s, p);
+      if (!table || !canServe(table, p, C)) continue;
+      S.give(id, points(p.tray, C), "");
+      p.vz += Math.round(Math.min(p.tray, p.meter) * 100);
+      S.do("serve", id, p.x, p.y, 0, table.n);
+      p.tag ^= 1 << (p.tray - 1);
+      p.tray = p.meter = 0; p.hold = "";
     }
-    if ((s.clock -= dt) > 0) return;
-    if (++s.beat < C.toasts) {
-      s.clock = s.beat + 1 === C.toasts ? C.finale : C.every;
-      this.open(); this.sim.do("run", "", 0, 0);
-      return;
-    }
-    this.toast(all);
   }
-
-  /** Scores are already banked. The closing toast celebrates the winner without paying a second time. */
-  private toast(all: [string, Player][]): void {
-    const S = this.sim, W = S.W, decay = W.decay * Math.max(0.15, W.grip);
-    this.s.clock = -toastTime(this.C, this.s.beat);
-    this.raised.clear();
-    const most = Math.max(0, ...all.map(([, p]) => p.score)), best = all.filter(([, p]) => p.score === most);
-    all.sort((a, b) => a[1].x - b[1].x).forEach(([, p], i) => {
-      const at = horseshoe(i, all.length);
-      Object.assign(p, { vx: (at.x - p.x) * decay, vy: (at.y - p.y) * decay, mx: 0, my: 0, stun: 0, aim: at.aim, shield: 0, hold: "" });
-    });
-    for (const t of this.taps) t.owner = "";
-    S.do("toast", best.length === 1 ? best[0][0] : "", 0, 0, 0, this.s.beat);
-  }
-  override over(): boolean { return this.done; }
-  override rank(_id: string, p: Player): number[] { return [p.score]; }
-
+  override over(): boolean { return false; }
+  override again(): boolean { return false; }
+  override rank(_id: string, p: Player): number[] { return [p.score, p.vz]; }
   bot(id: string, p: Player, b: Brain, skill: number): void {
-    if (this.done || toasting(this.s)) return;
-    const C = this.C, S = this.sim, s = this.s;
-    const taps = this.taps.filter((t) => t.n).map((t) => {
-      const at = spout(t), d = distance(p, at), busy = t.owner && t.owner !== id;
-      return { t, at, d, cost: d / (t.target === "last" ? C.giant : 1) + (busy ? C.reach : 0) };
-    }).sort((a, b) => a.cost - b.cost);
-    const tap = taps[0];
-    if (!tap) return;
-    const target = partner(s, p, C);
-    const pouring = this.taps.some((t) => t.owner === id);
-    const left = Math.max(0, Math.hypot(p.x, p.y) - toastZone(s, C).r);
-    const hurry = s.beat + 1 >= C.toasts && s.clock < left / (S.W.speed * C.coverPace) + 0.8;
-    if (!p.meter) b.goal = "";
-    else if (p.meter >= 0.52 + skill * 0.4 || hurry || (!pouring && p.meter > 0.28 && tap.d > C.tapRange)) b.goal = "home";
-    if (b.goal === "home") {
-      go(b, p, 0, 0);
-      const danger = S.up().some(([, q]) => q !== p && !q.hold && q.meter < 1 && distance(q, p) < C.reach + 0.4);
-      if (danger && !hurry && p.shield <= 0 && this.rng() < skill) b.b = true;
-    } else {
-      const rival = this.s.players.get(tap.t.owner);
-      const aim = rival && rival !== p && tap.d < C.reach ? rival : tap.at;
-      if (distance(p, aim) > 0.3) go(b, p, aim.x, aim.y, tap.d < C.tapRange && !rival ? 0.5 : 1);
-    }
-    if (!b.b && target && !target.hold && target.meter > 0.15 && p.dashCd <= 0 && this.rng() < skill) b.a = true;
+    runOrder(this.sim, id, p, b, skill);
   }
 }
