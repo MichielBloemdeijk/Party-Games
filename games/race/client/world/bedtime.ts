@@ -107,16 +107,16 @@ export function quilt(x0: number, z0: number): THREE.Material {
 let under: THREE.Material | null = null;
 /** The mattress seen from below: striped ticking, lamp light that leaks between the slats, and stars that somebody stuck there. */
 export function mattress(x0: number, z0: number, x1: number, z1: number): THREE.Material {
-  return (under ??= patch(solid({ color: "#5a4890", roughness: 1 }), {
+  return (under ??= patch(solid({ color: "#3c3a86", roughness: 1 }), {
     key: "napunder", uniforms: { noise: noiseUniform, time: clock, lo: { value: new THREE.Vector2(x0, z0) }, hi: { value: new THREE.Vector2(x1, z1) } }, head: `${AT.head} uniform vec2 lo, hi; uniform float time;`, vertex: AT.vertex,
     color: "float tick = step(.55, fract(vBed.z / 9.)) * .5 + step(.8, fract(vBed.z / 9. + .12)) * .5; diffuseColor.rgb *= (.72 + .5 * tick) * (.7 + .6 * texture2D(noise, vBed.xz * .02).r);",
     light: `vec2 m = vBed.xz - lo;
       float gap = 1. - smoothstep(1., 4.8, abs(mod(m.x - 9., 15.) - 7.5)), lit = smoothstep(.3, .66, texture2D(noise, vBed.xz * vec2(.006, .013)).r);
-      totalEmissiveRadiance += vec3(.8, .33, .09) * gap * gap * (.15 + .85 * lit) * (.7 + .6 * texture2D(noise, vBed.xz * vec2(.05, .011)).g);
+      totalEmissiveRadiance += vec3(.4, .17, .1) * gap * gap * (.15 + .85 * lit) * (.7 + .6 * texture2D(noise, vBed.xz * vec2(.05, .011)).g);
       vec2 cell = floor(vBed.xz / 17.), q = vBed.xz / 17. - cell - .5; float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5), g = fract(h * 91.7);
       q -= (vec2(g, fract(h * 37.1)) - .5) * .5; float t = abs(fract((atan(q.x, q.y) + h * 6.) * .79577) - .5) * 2., r = (.12 + .1 * g) * mix(.36, 1., pow(t, 2.2));
       float star = step(h, .5) * (1. - smoothstep(r - .025, r + .01, length(q)));
-      totalEmissiveRadiance += vec3(.6, 1., .42) * star * (1.5 + .25 * sin(time * .9 + h * 40.));
+      totalEmissiveRadiance += vec3(.6, 1., .42) * star * (1.9 + .25 * sin(time * .9 + h * 40.));
       vec2 rim = min(m, hi - lo - m); totalEmissiveRadiance += vec3(.34, .3, .75) * (1. - smoothstep(0., 30., min(rim.x, rim.y))) * .3;`,
   }));
 }
