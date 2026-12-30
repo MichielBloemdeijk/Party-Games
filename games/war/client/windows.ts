@@ -2,6 +2,7 @@ import { el } from "../../../core/client/dom.ts";
 import { prizePicture } from "../../../core/client/game-bits.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { paintOf } from "../worlds.ts";
+import { aimOf } from "./aim.ts";
 import { outlook, takes, target } from "./destinations.ts";
 import { lawCards } from "../../../core/client/law-cards.ts";
 import { place } from "../../../core/client/story.ts";
@@ -9,7 +10,7 @@ import type { Source } from "../campaign.ts";
 import { BRANCHES, EVENTS, GUESTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
 import { GOALS, LIMITS, MINUTES_PER_TURN, TITLES, TWISTS, planetName, type Goal, type Law, type Twist } from "../spec.ts";
-import { art, chips, dot, face, goods, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
+import { art, chips, dot, face, goods, halves, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
 import { amount, icon, type Icon } from "./icons.ts";
 import type { Context, PanelId } from "./hud.ts";
 import { tone } from "./sounds.ts";
@@ -44,14 +45,20 @@ function question(picture: string, name: string, text: Kid[], choices: Node[]): 
   return [el("div", { className: "scene" }, art(picture), el("h2", {}, name)), body("ask", el("p", {}, ...text), el("div", { className: "choices" }, ...choices))];
 }
 
-/** What you promise with a secret bet, and what comes of it. */
-function bet(q: Plan, x: Context, foe: number): { task: string; good: Node[]; bad: Node[] } {
-  const P = x.war.rules.plans, all = (n: number) => ({ energy: n, minerals: n, science: n }), n = foe >= 0 && foe === x.c.leader() ? P.feudLeader : P.feud, one = el("span", { className: "amt chip plus" }, "+1", icon("star")), text = (t: string, className: string) => el("span", { className: `amt chip ${className}` }, t);
-  return q === "boast" ? { task: "End in the top third", good: goods(all(P.boast)), bad: goods(all(P.shame), "-") }
-    : q === "feud" ? { task: foe >= 0 ? `End above ${x.name(foe)}` : "End above somebody you pick", good: [text(`Take ${n}`, "plus")], bad: [text(`Give ${n}`, "minus")] }
-      : q === "study" ? { task: "Do better than you usually do", good: chips({ science: P.notes }, "+"), bad: chips({ science: P.scribble }, "+") }
-        : q === "allin" ? { task: "Take a planet from somebody, or stay on yours and keep it", good: [one], bad: chips({ energy: P.allin }, "-") }
-          : { task: "Stay home. Only your guards defend", good: [...goods(all(P.rest + P.tan)), el("small", {}, "in the top half")], bad: goods(all(P.rest)) };
+/** What you have to do for a tactic, and what comes of it. A war without resources pays in stars. */
+function bet(q: Plan, x: Context, foe: number): { task: string; good: Node[]; more?: Node[]; bad: Node[] } {
+  const P = x.war.rules.plans, all = (n: number) => ({ energy: n, minerals: n, science: n }), n = foe >= 0 && foe === x.c.leader() ? P.feudLeader : P.feud, stars = (n: number) => { const e = amount(`${n < 0 ? "−" : "+"}${halves(Math.abs(n))}`, "star"); e.classList.add("chip", n < 0 ? "minus" : "plus"); return e; }, one = stars(1), task = aimOf(x.c, x.side, q, foe, x.name).long, text = (t: string, className: string) => el("span", { className: `amt chip ${className}` }, t);
+  if (!x.war.rules.economy) {
+    const B = x.war.rules.bets, take = foe >= 0 && foe === x.c.leader() ? B.feudLeader : B.feud;
+    return q === "boast" ? { task, good: [stars(B.boast)], bad: [stars(-B.shame)] } : q === "feud" ? { task, good: [stars(take), el("small", {}, "from them")], bad: [stars(-B.feud), el("small", {}, "to them")] }
+      : q === "study" ? { task, good: [stars(B.notes)], bad: [el("small", {}, "Nothing lost")] } : q === "allin" ? { task, good: [stars(B.allin)], bad: [stars(-B.stake)] }
+        : { task, good: [stars(B.rest), el("small", {}, "for sure")], more: [stars(B.rest + B.tan), el("small", {}, `in the top ${Math.ceil(x.c.crowd() / 2)}`)], bad: [] };
+  }
+  return q === "boast" ? { task, good: goods(all(P.boast)), bad: goods(all(P.shame), "-") }
+    : q === "feud" ? { task, good: [text(`Take ${n}`, "plus")], bad: [text(`Give ${n}`, "minus")] }
+      : q === "study" ? { task, good: chips({ science: P.notes }, "+"), bad: chips({ science: P.scribble }, "+") }
+        : q === "allin" ? { task, good: [one], bad: chips({ energy: P.allin }, "-") }
+          : { task, good: [...goods(all(P.rest)), el("small", {}, "for sure")], more: [...goods(all(P.rest + P.tan)), el("small", {}, `in the top ${Math.ceil(x.c.crowd() / 2)}`)], bad: [] };
 }
 
 type Window = (x: Context, m: Memory) => Node[];
@@ -79,9 +86,10 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
       el("div", { className: "decide" }, b(who ? `Lead with ${LEADERS[who].name}` : picks("Tap a leader to look closer"), () => { if (!who) return; x.send({ k: "leader", leader: who }); tone("learn"); x.close(); }, "main", !who), ...(same >= 0 ? [el("small", {}, `${x.name(same)} picked this one too. That is fine.`)] : []))];
   },
   plan(x) {
-    const { war, S, side } = x, now = x.plan.plan, at = x.plan.planet, foes = x.order.filter((k) => k !== side && !war.sides[k].away), first = x.plan.foe >= 0 ? x.plan.foe : foes.find((k) => war.planets[at]?.owner === k) ?? foes[0] ?? -1, pick = (q: Plan, foe = -1) => { x.send({ k: "plan", plan: q, foe }); tone("card", 0.6); };
-    return [title(x, "Secret bet", ["Win something extra with the next game. Nobody sees it before the result."]), body("plan-cards", ...(Object.keys(PLANS) as Plan[]).map((q) => { const poor = q === "allin" && now !== q && S.goods.energy < war.rules.plans.allin; return el("button", { className: `plan-card${now === q ? " on" : ""}${poor ? " poor" : ""}`, onclick: () => { if (poor) return tone("no", 0.4); pick(q, q === "feud" ? first : -1); } }, art(q), (() => { const t = bet(q, x, q === "feud" ? now === "feud" ? x.plan.foe : first : -1); return el("div", {}, el("b", {}, PLANS[q].name), el("span", {}, t.task), el("p", {}, icon("check"), ...t.good), el("p", {}, icon("close"), ...t.bad)); })()); })),
-      el("div", { className: "decide" }, ...(now === "feud" ? [el("div", { className: "foes" }, el("b", {}, "Against"), ...foes.map((k) => b([face(war.sides[k].leader, x.colors[k], war.sides[k].leader ? "" : "bare"), el("span", {}, x.name(k))], () => { if (k !== x.plan.foe) pick("feud", k); }, k === x.plan.foe ? "on" : "")))] : []), ...(now ? [b("No bet", () => { x.send({ k: "plan", plan: "", foe: -1 }); tone("card", 0.4); })] : []), b(now ? "Done" : "Go without a bet", () => x.close(), "main"))];
+    const { war, S, side } = x, now = x.plan.plan, at = x.plan.planet, eco = war.rules.economy, done = x.seen.go.includes(x.me), foes = x.order.filter((k) => k !== side && !war.sides[k].away), first = x.plan.foe >= 0 ? x.plan.foe : foes.find((k) => war.planets[at]?.owner === k) ?? foes[0] ?? -1, to = war.planets[at], shut = (q: Plan) => q === "allin" ? eco && S.goods.energy < war.rules.plans.allin ? `You need ${war.rules.plans.allin} energy` : to && to.owner < 0 ? "Not on a free planet" : "" : q === "dayoff" && !x.c.owned(side).length ? "You need a planet first" : q === "feud" && !foes.length ? "Nobody else is here" : "", pick = (q: Plan, foe = -1) => { x.send({ k: "plan", plan: q, foe }); tone("card", 0.6); };
+    return [title(x, "Pick a tactic", ["One extra goal for the next game. Everybody sees it when the bell rings."]), body(`plan-cards${now ? " still" : ""}`, ...(Object.keys(PLANS) as Plan[]).map((q) => { const why = now === q ? "" : shut(q), poor = !!why; return el("button", { className: `plan-card${now === q ? " on" : ""}${poor ? " poor" : ""}`, onclick: () => { if (poor) return tone("no", 0.4); pick(q, q === "feud" ? first : -1); } }, art(q), (() => { const t = bet(q, x, q === "feud" ? now === "feud" ? x.plan.foe : first : -1); return el("div", {}, el("b", {}, PLANS[q].name), el("span", {}, why || t.task), el("p", {}, icon("check"), ...t.good), ...(t.more ? [el("p", {}, icon("check"), ...t.more)] : []), ...(t.bad.length ? [el("p", { className: "no" }, icon("close"), ...t.bad)] : [])); })()); })),
+      el("div", { className: "decide" }, ...(now === "feud" ? [el("div", { className: "foes" }, el("b", {}, "Against"), ...foes.map((k) => b([face(war.sides[k].leader, x.colors[k], war.sides[k].leader ? "" : "bare"), el("span", {}, x.name(k))], () => { if (k !== x.plan.foe) pick("feud", k); }, k === x.plan.foe ? "on" : "")))] : []), ...(now ? [b("No tactic", () => { x.send({ k: "plan", plan: "", foe: -1 }); tone("card", 0.4); })] : []), // Without anything to build this is the last thing of a turn.
+        b(eco || done ? now ? "Done" : "Go without a tactic" : now ? "End turn" : "End turn without a tactic", () => { if (!eco && !done) x.send({ k: "go" }); x.close(); }, "main"))];
   },
   event(x) {
     const { S } = x, now = S.event || S.outcome?.event;

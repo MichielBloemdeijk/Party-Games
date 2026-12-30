@@ -4,13 +4,28 @@ import type { News } from "../campaign.ts";
 import { GUESTS, HONOURS, MOTIONS, PLANS, RANKS, WONDERS, fleetName } from "../deck.ts";
 import { planetName } from "../spec.ts";
 import { fightCard, fightsOf, nth, star } from "./aim.ts";
-import { art, chips, dot, goods, tile, tip } from "./cards.ts";
+import { art, chips, dot, goods, tile, tip, halves } from "./cards.ts";
 import { icon } from "./icons.ts";
 import type { Context } from "./hud.ts";
 
 const badge = (name: Parameters<typeof icon>[0]) => el("i", { className: "art badge" }, icon(name));
 /** How much people want to hear about it. */
 const WEIGHT: Record<News["k"], number> = { title: 6, wonder: 9, comet: 8, bounty: 8, stood: 8, beat: 7, council: 9, domino: 6, culture: 7, friends: 6, plan: 5, dare: 5, found: 3, robbed: 4, rank: 3, work: 4, gain: 0, sunk: 0, lesson: 0 };
+
+type PlanNews = Extract<Context["war"]["news"][number], { k: "plan" }>;
+/** What came of your tactic, or of a grudge that somebody had against you. */
+function tacticTile(x: Context, n: PlanNews): Node | null {
+  const { side, name, colors, war } = x, P = PLANS[n.plan].name, rich = war.rules.economy, much = halves(Math.abs(n.n)), who = (i: number) => dot(colors[i] ?? "#8892aa"), what: (Node | string)[] = rich ? [] : [" ", icon("star")];
+  const paid = (): (Node | string)[] => {
+    if (n.plan === "feud") return n.n ? [n.ok ? `You took ${much}` : `You gave ${much}`, ...what, n.ok ? " from " : " to ", who(n.foe), ` ${name(n.foe)}`] : ["Nobody had to pay"];
+    if (!rich || n.plan === "allin") { const e = star(`${n.n < 0 ? "−" : "+"}${much}`); if (n.n < 0) (e as HTMLElement).classList.replace("plus", "minus"); return n.n ? [e] : ["Nothing lost"]; }
+    return n.plan === "study" ? chips({ science: n.n }, "+") : goods({ energy: Math.abs(n.n), minerals: Math.abs(n.n), science: Math.abs(n.n) }, n.n < 0 ? "-" : "+");
+  };
+  if (n.side === side) return tile(n.plan, [n.plan === "dayoff" ? (n.ok ? "A perfect day off" : "A day off") : n.ok ? `${P}: it worked!` : `${P}: not today`], paid(), n.ok || n.n > 0 ? "good" : "ouch");
+  return n.plan === "feud" && n.foe === side && side >= 0 && n.n ? tile("feud", [`${name(n.side)} had a grudge`], [n.ok ? `And took ${much}` : `And paid you ${much}`, ...what, ...(n.ok ? [" from you"] : [])], n.ok ? "ouch" : "good") : null;
+}
+/** Only that, for a war without resources. */
+export const tacticNews = (x: Context): Node[] => x.war.news.flatMap((n) => (n.k === "plan" ? [tacticTile(x, n) ?? ""] : [])).filter((e): e is Node => e !== "");
 
 /** Everything that the last turn brought: first what it did for you, then what everybody talks about. */
 export function report(x: Context): Node[] {
@@ -48,9 +63,7 @@ export function report(x: Context): Node[] {
       if (n.to === side || n.from === side) mine.push([w, tile(badge(n.title), [n.to === side ? `You are now ${HONOURS[n.title].name}` : `${name(n.to)} took ${HONOURS[n.title].name}`], n.to === side ? [HONOURS[n.title].about] : ["It was yours"], n.to === side ? "good" : "ouch")]);
       else others.push([w, row(n.to, `${verb(n.to, "is", "are")} now ${HONOURS[n.title].name}`)]);
     } else if (n.k === "plan") {
-      const P = PLANS[n.plan].name;
-      if (own) mine.push([w, tile(n.plan, [n.plan === "dayoff" ? (n.ok ? "A perfect day off" : "A day off") : n.plan === "study" ? (n.ok ? "Better than you usually do!" : "A few notes") : n.ok ? `${P}: it worked` : `${P}: not today`], n.plan === "boast" || n.plan === "dayoff" ? goods({ energy: Math.abs(n.n), minerals: Math.abs(n.n), science: Math.abs(n.n) }, n.n < 0 ? "-" : "+") : n.plan === "study" ? chips({ science: n.n }, "+") : n.plan === "allin" ? (n.ok ? [stars(n.n)] : ["No star this time"]) : n.plan === "feud" ? [n.ok ? `You took ${n.n} from ` : `You gave ${n.n} to `, mark(n.foe), ` ${name(n.foe)}`] : [], n.ok || n.n > 0 ? "good" : "ouch")]);
-      else if (n.plan === "feud" && n.foe === side && side >= 0) mine.push([w, tile("feud", [`${name(n.side)} had a grudge`], [n.ok ? `And took ${n.n} from you` : `And paid you ${n.n}`], n.ok ? "ouch" : "good")]);
+      const card = tacticTile(x, n); if (card) mine.push([w, card]);
       else if (n.plan === "allin" && n.ok) others.push([w, row(n.side, `${verb(n.side, "goes", "go")} all in and ${n.side === side ? "get" : "gets"} a star`)]);
     } else if (n.k === "dare") { if (own) mine.push([w, tile("show", [n.ok ? "The crowd loves you" : "Not your best show"], n.ok ? [stars(1)] : ["No star this time"], n.ok ? "good" : "ouch")]); }
     else if (n.k === "found") { const g = war.planets[n.planet].guest; if (own) mine.push([w, tile(g || kind(n.planet), [`You found ${planetName(n.planet)}`], [...(g ? [`${GUESTS[g].name} live here `] : []), ...chips({ [kind(n.planet)]: war.rules.loot.look }, "+")])]); }

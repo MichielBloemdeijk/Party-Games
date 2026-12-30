@@ -269,7 +269,7 @@ test("taking a bot seat during a game gives a place in the next room, not the cu
 test("choices stay secret until the bell, and it rings right after the last one has chosen", () => {
   const w = start(["ann", "bob", "cat"]);
   w.sim.startMatch(); w.run(1, undefined, []);
-  const go = (id: string) => w.sim.order(id, { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf(id))[0] });
+  const go = (id: string) => w.sim.order(id, { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf(id))[0] }) && w.sim.order(id, { k: "go" });
   expect([go("ann"), go("bob")]).toEqual([true, true]);
   w.run(1, undefined, []);
   // Everybody sees from the start how long a turn takes.
@@ -298,7 +298,7 @@ test("turning off the timer waits for the last planet, then counts down to the b
   expect(sim.rules.turnTimer).toBe(true);
   sim.rules.turnTimer = false; sim.contentChanged();
   sim.startMatch(); run(1, undefined, []);
-  const pick = (id: string) => sim.order(id, { k: "choose", planet: sim.war!.reach(sim.war!.sideOf(id))[0] });
+  const pick = (id: string) => { sim.order(id, { k: "choose", planet: sim.war!.reach(sim.war!.sideOf(id))[0] }); sim.order(id, { k: "go" }); };
   pick("ann"); pick("bob");
   run(sim.rules.choose * 2, undefined, []);
   expect([sim.stage, sim.state.clock, sim.war!.state.choices.cat]).toEqual(["choose", -1, undefined]);
@@ -507,6 +507,7 @@ test("the round prize does not move the coalition target after the bell", () => 
   Object.assign(s.planets[0], { building: "fort", level: 1 });
   s.choices = { ann: 1, bob: 2, cat: 0, dan: 3 };
   expect(war.leader()).toBe(war.sideOf("dan"));
+  for (const id of order) sim.order(id, { k: "go" });
   run(30, () => sim.stage === "play", []);
   expect(asked[0].stake!.goals!.cat.top).toBe(2);
   sim.onRound({ id: asked[0].id, players: order.map((id, i) => ({ id, name: id, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) });
@@ -550,6 +551,7 @@ test("a bot that finishes first keeps the win for whoever takes the seat during 
   const { sim, run, asked, seen } = start(["ann", "bob"], { bots: 1 });
   sim.startMatch();
   run(90, () => sim.stage === "play");
+  for (const x of sim.war!.state.sides) x.plan = "";
   const { id, people, bots } = asked[0], at = sim.war!.state.choices[bots[0].id];
   sim.addPlayer("cat", "Cat"); sim.enter("cat");
   sim.onRound({ id, players: [...bots, ...people].map((p, i) => ({ ...p, bot: !i, team: 0, place: i + 1, score: 3 - i, wins: 0, falls: 2 })) });
@@ -646,4 +648,33 @@ test("a newcomer at a full table takes the bot colour instead of wrapping to ano
   sim.setProfile("late", { color: 9 });
   sim.enter("late");
   expect(Object.values(sim.people).map((p) => p.color).sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i));
+});
+
+test("the host leaves games out and picks how many big ones there are, also during a war", () => {
+  const { sim, run, asked } = start(["ann", "bob", "cat"]);
+  sim.rules.without = "one/race, two/duel,gone/game"; sim.rules.bigGames = 0; sim.contentChanged();
+  sim.startMatch(); run(1, undefined, []);
+  const small = sim.war!.state.games; expect(small).not.toContain("one/race"); expect(small).not.toContain("two/duel"); expect(small.length).toBeGreaterThan(0);
+  expect(sim.war!.state.planets.every((p) => small.includes(p.game))).toBe(true);
+  run(400, () => asked.length === 2);
+  expect(asked.every((r) => small.includes(`${r.game}/${r.mode}`))).toBe(true);
+  // A change counts from the next turn, and leaving out everything counts for nothing.
+  sim.rules.without = small.join(","); sim.contentChanged();
+  run(400, () => asked.length === 3);
+  run(400, () => asked.length === 4);
+  expect(sim.war!.state.games).toContain("one/race"); expect(sim.war!.state.games).not.toContain(small[0]);
+  expect(sim.war!.state.planets.every((p) => sim.war!.state.games.includes(p.game))).toBe(true);
+});
+
+test("tactics are secret in a quick war too, and open at the bell", () => {
+  const { sim, run, seen } = start(["ann", "bob"]);
+  sim.startMatch(); run(1, undefined, []);
+  for (const id of ["ann", "bob"]) sim.order(id, { k: "choose", planet: sim.war!.reach(sim.war!.sideOf(id))[0] });
+  const a = sim.war!.sideOf("ann"), b = sim.war!.sideOf("bob");
+  expect(sim.order("ann", { k: "plan", plan: "feud", foe: b })).toBe(true);
+  expect(seen().war.sides[a].plan).toBe("");
+  run(30, undefined, []); expect(sim.stage).toBe("choose");
+  for (const id of ["ann", "bob"]) sim.order(id, { k: "go" });
+  run(8, () => sim.stage === "bell", []); sim.tick(0.2);
+  expect([seen().war.sides[a].plan, seen().war.sides[a].foe]).toEqual(["feud", b]);
 });

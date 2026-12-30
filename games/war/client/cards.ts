@@ -29,6 +29,8 @@ export function tip<T extends HTMLElement>(e: T, title: string, text = ""): T {
   return explain(e, { name: title, text, tap: e.matches("button") ? undefined : "full" });
 }
 
+/** Half a star is easier to read as a sign. */
+export const halves = (n: number): string => (n % 1 === 0.5 ? `${Math.floor(n) || ""}½` : String(n));
 const each = (p: Part, sign: "+" | "-" | "") => KINDS.filter((k) => p[k]).map((k) => { const e = amount(`${sign}${p[k]}`, k); e.classList.add("chip", ...(sign ? [sign === "+" ? "plus" : "minus"] : [])); return e; });
 export const chips = each;
 /** What you get of everything, as short as it can be. */

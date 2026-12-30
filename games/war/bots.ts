@@ -69,7 +69,7 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
     const weak = [...danger.keys()].filter((i) => map.room(side, i) > 0).sort((a, b) => map.defence(a).n - map.defence(b).n || danger.get(b)! - danger.get(a)!);
     if (x.fleets[k] < 0 && weak.length && rng() < GUARD) c.fly(side, k, weak[0]);
   }
-  if (s.rules.economy && alone && !x.plan) plan(c, side, style, [...taken][0] ?? -1, danger, rng);
+  if (alone && !x.plan) plan(c, side, style, [...taken][0] ?? -1, danger, rng);
 }
 /** How much a bot looks at the chance to win a planet, how much at the danger for its own, from which chance it sends no more fleets, and how often a fleet at home goes to guard something. */
 const ODDS = 2, DEFEND = 0.8, SURE = 0.9, GUARD = 0.8;
@@ -95,7 +95,7 @@ function threats(map: Campaign, side: number): Map<number, number> {
 function plan(c: Campaign, side: number, style: Style, target: number, danger: Map<number, number>, rng: () => number): void {
   const s = c.state, x = s.sides[side], p = s.planets[target], own = c.owned(side), like = (k: Plan) => (style.plans ? style.plans[k] ?? 0.15 : 1), v: [Plan | "", number][] = [["", 0.5]];
   for (const k of Object.keys(PLANS) as Plan[]) {
-    const fits = k === "allin" ? !!p && p.owner >= 0 && (p.owner !== side || danger.has(target)) && x.goods.energy >= s.rules.plans.allin : k === "dayoff" ? own.length >= 1 && (own.includes(target) || own.length >= 3) : k === "study" ? x.ideas.length < s.rules.maxIdeas && x.goods.science < c.ideaCost(side) : true;
+    const fits = k === "allin" ? !!p && p.owner >= 0 && (p.owner !== side || danger.has(target)) && (!s.rules.economy || x.goods.energy >= s.rules.plans.allin) : k === "dayoff" ? own.length >= 1 && (own.includes(target) || own.length >= 3) : k === "study" ? !s.rules.economy || x.ideas.length < s.rules.maxIdeas && x.goods.science < c.ideaCost(side) : true;
     if (fits) v.push([k, like(k)]);
   }
   let r = rng() * v.reduce((a, [, w]) => a + w, 0);

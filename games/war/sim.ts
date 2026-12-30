@@ -255,15 +255,25 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (let n = 1; ids.length < (pairs ? 6 : 3) || (pairs && ids.length % 2); n++) { const id = `bot-extra${n}`; if (s.players.get(id)) continue; this.addPlayer(id, ["Kiki", "Bram", "Zoef", "Mop", "Tup"][n % 5], true); ids.push(id); }
     const sides = pairs ? this.pairUp(ids) : ids.map((id) => [id]);
     this.people = Object.fromEntries(ids.map((id) => { const p = s.players.get(id)!; return [id, { name: p.name, color: p.color, skin: p.skin, bot: p.bot }]; }));
-    const games = this.trip.games, works = Object.fromEntries(games.map((g) => [g, this.trip.modeOf(g)!.laws.filter((l): l is Law => l in LAWS)]));
+    const { games, bigs, works } = this.chosenGames();
     this.trip.clear();
-    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), this.trip.bigs);
+    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), bigs);
+    this.war.state.often = this.rules.bigGames; this.picked = this.wish;
     this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear(); this.go.clear();
     this.story = newStory(ids);
     this.courier.open(JSON.stringify([ids, this.war.state]));
     if (this.battle) this.muster();
     this.note();
     if (this.battle) this.startFinale(); else this.begin("choose");
+  }
+  /** What the host picked, and what the war that is going on plays with. They differ until the next turn. */
+  private get wish(): string { return `${this.rules.without}|${this.rules.bigGames}`; }
+  private picked = "";
+  /** The games that take part. A list that leaves out everything counts for nothing. */
+  private chosenGames(): { games: string[]; bigs: string[]; works: Record<string, Law[]> } {
+    const out = new Set(this.rules.without.split(",").map((g) => g.trim())), some = (all: string[]) => { const left = all.filter((g) => !out.has(g)); return left.length ? left : all; };
+    const games = some(this.trip.games);
+    return { games, bigs: some(this.trip.bigs), works: Object.fromEntries(games.map((g) => [g, this.trip.modeOf(g)!.laws.filter((l): l is Law => l in LAWS)])) };
   }
   private get fight(): Battle { return this.mode as unknown as Battle; }
   /** A battle without a war starts fair: everybody has the planet next to their ship, and the best ones are in the middle. */
@@ -337,7 +347,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.people = from.people; this.last = from.last; this.offers = from.offers; this.serial = from.serial; this.waited = from.waited; this.seconds = from.played; this.gone.clear();
     this.ships.reset(from.told, from.ship);
     if (from.war.bigs) from.war.bigs = this.trip.still(from.war.bigs);
-    this.war = new Campaign(this.rng, from.war);
+    this.war = new Campaign(this.rng, from.war); this.picked = "";
     this.courier.resume(JSON.stringify([from.serial, from.war]));
     this.story = from.story ? withCounts(from.story) : newStory(Object.keys(from.people));
     // Saved before there were graphs: they begin here.
@@ -406,6 +416,11 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.stage = stage; this.left = left; this.ended = false; this.spare = 0;
     if (stage === "choose") {
       for (const id of this.go) if (!(id in this.war!.state.choices)) this.go.delete(id);
+      if (this.picked !== this.wish && !Object.keys(this.war!.state.choices).length) {
+        const { games, bigs, works } = this.chosenGames();
+        if (games.length) this.war!.play(games, works, bigs, this.rules.bigGames);
+        this.picked = this.wish;
+      }
       this.think(); this.opened = this.seconds;
     }
     if (stage === "bell") this.prepare();
@@ -422,8 +437,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     switch (this.stage) {
       case "choose": {
         // A phone that loses the connection for a moment does not lose its turn.
-        const all = this.crowd.filter((id) => this.isHere(id) || (this.gone.get(id) ?? 0) < this.rules.absent).every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
-        // Nobody waits for the clock when everybody has ended their turn. Without anything to spend, choosing is all there is.
+        const all = this.crowd.filter((id) => this.isHere(id) || (this.gone.get(id) ?? 0) < this.rules.absent).every((id) => id in s.choices && this.go.has(id)) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
+        // Nobody waits for the clock when everybody has ended their turn.
         if (all && !this.ended && (!this.rules.turnTimer || this.left > this.rules.ready)) {
           this.spare = this.left; this.left = this.rules.ready; this.emit({ k: "stage", stage: "choose" });
         }

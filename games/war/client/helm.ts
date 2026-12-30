@@ -461,8 +461,8 @@ export class Helm {
       }
     }
     // Your turn, so that nobody has to go back to the map to end it.
-    const chosen = choosing && mine.planet >= 0, eco = seen.war.rules.economy, done = seen.go.includes(this.page.me); this.turnButton.hidden = !chosen || !eco;
-    if (chosen && eco) { this.turnButton.classList.toggle("done", done); setText(this.turnButton, done ? "Turn ended" : "End turn"); this.turnButton.onclick = () => this.page.send({ k: "go" }); }
+    const chosen = choosing && mine.planet >= 0, done = seen.go.includes(this.page.me); this.turnButton.hidden = !chosen;
+    if (chosen) { this.turnButton.classList.toggle("done", done); setText(this.turnButton, done ? "Turn ended" : "End turn"); this.turnButton.onclick = () => this.page.send({ k: "go" }); }
     this.point(seen); this.tie();
   }
   private act(a: Act): void {
