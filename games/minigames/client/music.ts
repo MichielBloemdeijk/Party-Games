@@ -36,9 +36,7 @@ export function musicLeft(game: MiniId, s: PartyState, c: Content, left: number 
     case "photo":
       if (s.beat + 1 >= c.photo.main.photos) return s.clock > 0 ? sooner(s.clock) : null;
       break;
-    case "cheers":
-      if (s.beat + 1 >= c.cheers.main.toasts) return s.clock > 0 ? sooner(s.clock) : null;
-      break;
+    case "cheers": return s.clock > 0 ? sooner(s.clock) : null;
     case "chairs":
       for (const t of s.things.values()) if (t.kind === "flag") return sooner(t.v - s.timer);
       break;

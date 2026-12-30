@@ -47,6 +47,15 @@ it("breaks equal bridge scores by progress and leaves equal points tied in Group
   expect(label(a, "tiles", 0)).toBe("13");
 });
 
+it("uses beer served to break a Cheers points tie without ever counting it as another point", () => {
+  const full = Object.assign(new Player(), { score: 20, vz: 6000 });
+  const spilled = Object.assign(new Player(), { score: 20, vz: 5999 });
+  expect(standing(full, "cheers")).toBeGreaterThan(standing(spilled, "cheers"));
+  expect(label(full, "cheers", 0)).toBe("20");
+  const leader = Object.assign(new Player(), { score: 21, vz: 150 });
+  expect(standing(full, "cheers")).toBeLessThan(standing(leader, "cheers"));
+});
+
 it("keeps the public clock in sync through a tie, a new round and a host's shorter time limit", () => {
   const c = defaultContent(), s = new PartyState(), clock = new RoundClock();
   s.phase = "playing"; s.mode = "rocket"; s.timer = 13;

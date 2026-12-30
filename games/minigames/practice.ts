@@ -3,7 +3,7 @@ import { rngFrom } from "../../core/shared/random.ts";
 import { BAR } from "./rules/airlock.ts";
 import { READY } from "./rules/bitterbal.ts";
 import { wayOf } from "./rules/chairs.ts";
-import { spout } from "./rules/cheers.ts";
+import { spout, yard } from "./cheers.ts";
 import { LANDED, openingHeight } from "./rules/chute.ts";
 import { course, nearest } from "./rules/course.ts";
 import { cab } from "./rules/lift.ts";
@@ -44,7 +44,7 @@ const GOT: Record<MiniId, Did> = {
   },
   chute: ({ p }) => p.tag === LANDED && p.score > 0,
   blanket: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "heave" && f.id === me && f.n > 1),
-  cheers: ({ me }, fx) => doing(fx, "bank", me),
+  cheers: ({ me }, fx) => doing(fx, "serve", me),
   tiles: (t) => t.p.alive && t.far >= 3,
   behind: ({ me }, fx) => doing(fx, "bank", me),
   // The one in your hands turned away from you, and now it points at somebody.
@@ -76,7 +76,7 @@ const FAR: { [K in MiniId]?: (t: Try, dt: number, fx: readonly Fx[], cmd: Comman
 
 /** Keep the first target in place and the gates open while the player reads.
  * Only this local try waits. The room keeps counting down. */
-const WAIT_FOR_INPUT = new Set<MiniId>(["magnets", "sheep", "chairs", "walkies", "lift"]);
+const WAIT_FOR_INPUT = new Set<MiniId>(["magnets", "sheep", "chairs", "walkies", "lift", "cheers"]);
 class MiniLesson extends Lesson<PartySim, Fx> {
   private started = -1;
   override step(cmd: Command, dt: number): void {
@@ -96,6 +96,8 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
   // Start in free fall, with time to steer before the red warning ring.
   if (id === "chute") { const C = copy.chute.main; C.wait = C.clear = 0; C.high = Math.min(C.high, openingHeight(C, 0) + C.fall * (3.5 + C.openWarn)); }
   if (id === "behind") copy.behind.main.quiet = 7;
+  // A first-timer can hold Pour until they move without overshooting a single beer.
+  if (id === "cheers") copy.cheers.main.maxMugs = 1;
   // The door shuts sooner, so that you know sooner whether you did it.
   if (id === "airlock") copy.airlock.main.open = Math.min(copy.airlock.main.open, 2.6);
   let rng = rngFrom(42), t: Try | null = null, time = 0;
@@ -207,13 +209,19 @@ function setUp(sim: PartySim, me: string): void {
       p.dashCd = 0;
       break;
     case "cheers": {
-      const tap = things("tap").find((t) => t.n)!, { x, y } = spout(tap), n = Math.cos(tap.a), m = Math.sin(tap.a), far = 3;
-      // Start on the clear side of the table, with a rival to shove off the tap.
-      put(p, x + n * far + m * sim.radius, y + m * far - n * sim.radius, tap); p.meter = 0;
-      put(bot, x, y, tap);
-      bots.slice(1).forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.63 + i * 0.28), r * (0.15 - i * 0.3), mid));
-      // Give the player time to fill up and return to the ring before the bots fight back.
-      sim.rest(s.clock);
+      // Pour first, then walk straight down the aisle. Let the player finish one trip before the crowd arrives.
+      const table = things("table").find((t) => t.n === 1)!;
+      const [tap, ...others] = things("tap").sort((a, b) => Math.abs(a.x - table.x) - Math.abs(b.x - table.x));
+      const { x, y } = spout(tap), { hx } = yard(r);
+      put(p, x, y, tap); p.tag = 0; p.tray = 0; p.meter = 0; p.hold = "";
+      bots.forEach((q, i) => put(q, others[i].x, y, others[i]));
+      things("patron").forEach((guest) => {
+        // Keep the crossing clear until the first beer is served.
+        const vertical = Math.abs(Math.sin(guest.a)) > 0.5;
+        if (!vertical && guest.y < table.y) { guest.x = hx * 0.04; guest.a = 0; }
+        guest.v = 0.65;
+      });
+      sim.rest(LOOK + 5);
       break;
     }
     case "behind": {

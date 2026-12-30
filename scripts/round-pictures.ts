@@ -59,12 +59,12 @@ async function work(n: number, list: string[]): Promise<void> {
 }
 /** The middle of it, small enough for a card. */
 async function shrink(page: Page, jpg: Buffer, mode: string): Promise<Buffer> {
-  const data = await page.evaluate(async ({ src, low }) => {
+  const data = await page.evaluate(async ({ src, low, k }) => {
     const i = new Image(); i.src = src; await i.decode();
-    const c = Object.assign(document.createElement("canvas"), { width: 640, height: 360 }), k = 0.68;
+    const c = Object.assign(document.createElement("canvas"), { width: 640, height: 360 });
     c.getContext("2d")!.drawImage(i, i.width * (1 - k) / 2, i.height * (1 - k) * (low ? 0.88 : 0.5), i.width * k, i.height * k, 0, 0, 640, 360);
     return c.toDataURL("image/jpeg", 0.82);
-  }, { src: `data:image/jpeg;base64,${jpg.toString("base64")}`, low: mode === "photo" });
+  }, { src: `data:image/jpeg;base64,${jpg.toString("base64")}`, low: mode === "photo", k: mode === "cheers" ? 0.96 : 0.68 });
   return Buffer.from(data.split(",")[1], "base64");
 }
 const pictures = new Map<string, Buffer>(), N = Math.min(3, modes.length);

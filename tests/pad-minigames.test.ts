@@ -71,12 +71,11 @@ const PLAY: Record<MiniId, { two?: false; /** Whoever lies at an end can only lo
     await tap(SECOND, "feet");
   } },
   cheers: { play: async () => {
-    // Approach the waiting tap holder, steal a sip and carry it into the ring under cover.
-    const start = await page.evaluate(() => (window as any).minigames.lesson().sim.state.players.get(window.log.me).x as number);
-    await tilt(-0.45); await was("in clinking range", (s) => s.x < start - 0.85); await tilt();
-    await tap(FIRST, "cheers"); await was("stole a sip", (s) => s.meter > 0);
-    await hold(page, SECOND); await did("cover"); await tilt(1); await did("bank");
-    await rest(); await did("bare");
+    // Fill the mug at the bar and carry it down the aisle to the assigned table.
+    await hold(page, FIRST); await did("full"); await rest();
+    await hold(page, SECOND); await tilt(0, 1);
+    await was("steady on the way to the table", (s) => s.hold === "steady" && s.meter > 0);
+    await did("serve"); await rest();
   } },
   // On the first run there are no buttons yet, so say that you are further.
   tiles: { play: async () => {
