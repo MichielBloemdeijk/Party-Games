@@ -2,8 +2,10 @@ import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { BAR } from "./rules/airlock.ts";
 import { READY } from "./rules/bitterbal.ts";
+import { wayOf } from "./rules/chairs.ts";
 import { spout } from "./rules/cheers.ts";
 import { LANDED, openingHeight } from "./rules/chute.ts";
+import { course, nearest } from "./rules/course.ts";
 import { cab } from "./rules/lift.ts";
 import { JUMP } from "./rules/photo.ts";
 import { TAPED } from "./rules/rocket.ts";
@@ -19,8 +21,8 @@ import type { Content, MiniId } from "./spec.ts";
 const SHOW = 0.5;
 
 /** What a try remembers about you, next to the rules. `far` is how much you did, `last` when you pressed something, and `was` how you were one step ago. */
-interface Try { sim: PartySim; me: string; p: Player; far: number; at: number; last: number; was: { x: number; y: number; meter: number; tag: number; a: number } }
-type Did = (t: Try, fx: readonly Fx[]) => boolean;
+interface Try { sim: PartySim; me: string; p: Player; far: number; at: number; last: number; was: { score: number; meter: number; tag: number; a: number } }
+type Did = (t: Try, fx: readonly Fx[], cmd: Command) => boolean;
 const doing = (fx: readonly Fx[], what: string, id?: string): boolean => fx.some((f) => f.k === "do" && f.what === what && (id === undefined || f.id === id));
 const turned = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 /** The rocket that you hold, in Midnight. */
@@ -34,7 +36,12 @@ const GOT: Record<MiniId, Did> = {
   magnets: ({ me }, fx) => doing(fx, "flip", me) && fx.some((f) => f.k === "do" && f.what === "sling" && f.id !== me),
   sheep: ({ me }, fx) => fx.some((f) => f.k === "out" && f.by === me),
   airlock: ({ p, was }, fx) => doing(fx, "close") && p.alive && (p.tag === BAR || was.tag === BAR),
-  chairs: (t) => t.far > 14,
+  // Spray to move forward, then let go while still steering along the track.
+  chairs: ({ sim, p, was, far }, _fx, cmd) => {
+    if (cmd.a || far < 4 || p.score <= was.score || p.meter <= was.meter || p.stun > 0) return false;
+    const at = nearest(course(sim.state.r), p.x, p.y), mx = sim.W.mirror ? -cmd.mx : cmd.mx;
+    return (at.dx * mx + at.dy * cmd.my) * wayOf(p.tag) > 0.1;
+  },
   chute: ({ p }) => p.tag === LANDED && p.score > 0,
   blanket: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "heave" && f.id === me && f.n > 1),
   // You filled it yourself, and you did not have a hand on it at the bell.
@@ -43,33 +50,40 @@ const GOT: Record<MiniId, Did> = {
   behind: ({ me }, fx) => doing(fx, "bank", me),
   // The one in your hands turned away from you, and now it points at somebody.
   midnight: (t) => { const r = held(t); return !!r && t.far > 0.9 && t.sim.up().some(([id, q]) => id !== t.me && turned(Math.atan2(q.y - r.y, q.x - r.x), r.a) < 0.25); },
-  // First your sausage, and then their dog.
-  walkies: (t, fx) => t.far > 0 && fx.some((f) => f.k === "do" && (f.what === "leap" || f.what === "fell") && f.id !== t.me),
+  // The dog jumped for your sausage, or the game credited you with the fall.
+  walkies: ({ me, sim }, fx) => fx.some((f) => {
+    if (f.k === "out") return f.by === me;
+    if (f.k !== "do" || f.what !== "leap" || f.id === me) return false;
+    const things = sim.state.things;
+    for (const dog of things.values()) if (dog.kind === "dog" && dog.owner === f.id) return things.get(dog.target)?.owner === me;
+    return false;
+  }),
   shade: (t) => t.far > 0.8,
   swapshot: ({ me }, fx) => doing(fx, "shot", me) && doing(fx, "swap"),
   photo: ({ p }) => p.score > 0,
-  lift: ({ p }) => p.score > 0,
+  // A paid ride or jump. Staying outside when the lift crashes also pays a point.
+  lift: ({ p, was }) => (p.tag === 1 || p.tag === 2) && p.score > was.score,
   tooslow: ({ me }, fx) => fx.some((f) => f.k === "greet" && f.kind === "five" && (f.id === me || f.other === me)),
 };
 /** What `far` counts, per step of the rules. */
 const FAR: { [K in MiniId]?: (t: Try, dt: number, fx: readonly Fx[], cmd: Command) => number } = {
-  chairs: ({ p, was }, _dt, _fx, cmd) => (cmd.a ? Math.hypot(p.x - was.x, p.y - was.y) : 0),
+  chairs: ({ sim, p, was }, _dt, _fx, cmd) => (cmd.a && p.meter < was.meter ? Math.max(0, p.score - was.score) * course(sim.state.r).long : 0),
   cheers: ({ p, was }) => Math.max(0, p.meter - was.meter),
   tiles: ({ p, was }) => (p.hold ? 0 : Math.max(0, p.meter - was.meter)),
   // How far you turned the rocket in your hands.
   midnight: (t) => { const r = held(t), a = t.was.a; t.was.a = r?.a ?? NaN; return r && !Number.isNaN(a) ? turned(r.a, a) : 0; },
-  walkies: ({ me }, _dt, fx) => (doing(fx, "throw", me) ? 1 : 0),
   shade: ({ p }, dt) => (p.tag === 1 ? dt : 0),
 };
 
-/** Magnets pull and sheep wander even while the bots rest. Keep the first target in place.
+/** Keep the first target in place and the gates open while the player reads.
  * Only this local try waits. The room keeps counting down. */
+const WAIT_FOR_INPUT = new Set<MiniId>(["magnets", "sheep", "chairs", "walkies", "lift"]);
 class MiniLesson extends Lesson<PartySim, Fx> {
   private started = -1;
   override step(cmd: Command, dt: number): void {
     const id = this.sim.id;
-    if ((id === "magnets" || id === "sheep") && this.started !== this.tries) {
-      if (!cmd.mx && !cmd.my && !cmd.a && !(id === "sheep" && cmd.b)) return;
+    if (this.started !== this.tries && WAIT_FOR_INPUT.has(id)) {
+      if (!cmd.mx && !cmd.my && !cmd.a && !((id === "sheep" || id === "walkies") && cmd.b)) return;
       this.started = this.tries;
     }
     super.step(cmd, dt);
@@ -111,7 +125,7 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
       sim.tick(1 / 60);
       setUp(sim, me);
       const p = sim.state.players.get(me)!;
-      t = { sim, me, p, far: 0, at: 0, last: -9, was: { x: p.x, y: p.y, meter: p.meter, tag: p.tag, a: NaN } }; time = sim.time;
+      t = { sim, me, p, far: 0, at: 0, last: -9, was: { score: p.score, meter: p.meter, tag: p.tag, a: NaN } }; time = sim.time;
       return sim;
     },
     over(sim) {
@@ -125,8 +139,8 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
       const t1 = t!, { p, was } = t1;
       if (Math.hypot(cmd.mx, cmd.my) > 0.3 || cmd.a || cmd.b) t1.last = sim.time;
       if (count) t1.far += count(t1, sim.time - time, fx, cmd);
-      const did = sim.time - t1.last < 8 && GOT[id](t1, fx);
-      was.x = p.x; was.y = p.y; was.meter = p.meter; was.tag = p.tag; time = sim.time;
+      const did = sim.time - t1.last < 8 && GOT[id](t1, fx, cmd);
+      was.score = p.score; was.meter = p.meter; was.tag = p.tag; time = sim.time;
       return did;
     },
   }, show);
@@ -221,7 +235,11 @@ function setUp(sim: PartySim, me: string): void {
       Object.assign(h, { x: 0, y: -r * 0.15 });
       put(p, 0, Math.min(r * 0.8, h.y + near), h); put(bot, 0, h.y - h.r - 3.2, h);
       put(bots[1], -r * 0.7, -r * 0.1, mid); put(bots[2], r * 0.7, -r * 0.1, mid);
-      for (const d of things("dog")) { const q = s.players.get(d.owner); if (q) Object.assign(d, { x: q.x + (q === bot ? 0 : 1), y: q.y + (q === bot ? 1.2 : 0.4), a: Math.PI / 2 }); }
+      // Keep the side dogs further from the landing spot, even on a small island.
+      for (const d of things("dog")) {
+        const q = s.players.get(d.owner);
+        if (q) Object.assign(d, { x: q.x + (q === bot ? 0 : q.x < 0 ? -1 : 1), y: q.y + (q === bot ? 1.2 : 0.4), a: Math.PI / 2 });
+      }
       break;
     }
     case "shade": {

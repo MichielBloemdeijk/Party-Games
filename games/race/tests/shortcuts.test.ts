@@ -17,7 +17,7 @@ describe("the shortcut of a bot", () => {
     near(laps([{ often: 0.5 }, {}], 1), [0.29, 0.5, 0.21]);
   });
   test("a track hands its number on", () => {
-    const def = TRACKS.harbour; expect(trackOf(def).cuts[0].often).toBeUndefined();
+    const def = TRACKS.canyon; expect(trackOf(def).cuts[0].often).toBeUndefined();
     expect(trackOf({ ...def, cuts: def.cuts!.map((c) => ({ ...c, often: 0.5 })) }).cuts[0].often).toBe(0.5);
   });
 });

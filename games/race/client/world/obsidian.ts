@@ -3,8 +3,9 @@ import { dice } from "../../../../core/client/nature.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { heightAt, spot } from "../../track.ts";
 import { cliff } from "./basalt.ts";
-import { rgb, type V3 } from "./kit.ts";
+import { rgb, type V3, ease } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { NZ } from "./glsl.ts";
 
 // The large things of Hot Lap that you remember: a road made by the volcano, a wave of lava that turned to glass while it broke over the road, a bridge of
 // rock from which lava pours down on both sides, and the ribs of something old. None of it is for Low graphics: whoever calls this checks `software`.
@@ -110,7 +111,7 @@ const glassMaterial = (peaks: readonly (readonly number[])[]) => (glass_ ??= new
   vertexShader: "attribute vec4 kind; varying vec3 vN, vAt; varying vec4 vKind;\n#include <fog_pars_vertex>\nvoid main() { vN = normal; vKind = kind; vAt = position; vec4 mvPosition = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
   fragmentShader: `varying vec3 vN, vAt; varying vec4 vKind; uniform float time; uniform sampler2D noise;
 #include <fog_pars_fragment>
-vec4 nz(vec2 p) { return texture2D(noise, p); }${MIRROR(peaks)}
+${NZ}${MIRROR(peaks)}
 void main() {
   vec3 n = normalize(vN), eye = normalize(vAt - cameraPosition), c; if (dot(n, eye) > 0.) n = -n; float s = vKind.y, v = vKind.z, in_ = vKind.w;
   if (vKind.x < .5) {
@@ -148,7 +149,6 @@ class Cast {
     const m = new THREE.Mesh(g, glassMaterial(peaks)); m.castShadow = shadow; m.matrixAutoUpdate = false; return m;
   }
 }
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A place beside the road: metres along, to the right, and up from the road. */
 const beside = (y: Yard) => (s: number, l: number, u: number): V3 => { const w = spot(y.main, s); return [w.x - Math.sin(w.a) * l, heightAt(y.main, s, 0) + u, w.y + Math.cos(w.a) * l]; };
 /** A smooth line through points, at `u` from 0 to 1. */

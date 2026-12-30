@@ -5,7 +5,7 @@ import { TILE, type Command, type Fx } from "../schema.ts";
 import { buildLevel } from "../level.ts";
 import { gridOf } from "../grid.ts";
 import { Sim } from "../sim.ts";
-import { STAR_FALL, doomTimes, isFinale, leaderOf, raceOrder, racePlace, shoved, teamPlaces, warnEdge } from "../stakes.ts";
+import { STAR_FALL, doomTimes, isFinale, leaderOf, podium, raceOrder, racePlace, shoved, teamPlaces, warnEdge } from "../stakes.ts";
 
 const DT = 1 / 60, NONE: Command = { mx: 0, my: 0, aim: 0, dist: 5, a: false, b: false, barrier: false, dash: false, reload: false }, content = store.defaultContent(), race = content.modes.korace;
 
@@ -97,6 +97,59 @@ describe("the crown and the last seconds", () => {
   });
   test("begin on time, and only with a time limit", () => {
     expect(isFinale(race, race.timeLimit - race.finale - 1)).toBe(false); expect(isFinale(race, race.timeLimit - race.finale)).toBe(true); expect(isFinale({ ...race, timeLimit: 0 }, 999)).toBe(false);
+  });
+});
+
+describe("the podium of a single elimination round", () => {
+  function round(mode: string, ...ids: string[]) {
+    const g = match(...ids), { sim } = g, reported = new Map<string, number>();
+    sim.single = true;
+    sim.onResult = (r) => { for (const p of r.players) reported.set(p.id, p.place); };
+    sim.setMode(mode);
+    while (sim.state.phase !== "playing") g.run(DT);
+    const check = (places: number[], winner?: string) => {
+      expect(sim.state.phase).toBe("results");
+      const finish = podium(sim.state, sim.mode);
+      expect(ids.map((id) => reported.get(id))).toEqual(places);
+      expect(ids.map((id) => finish.place(g.p(id)))).toEqual(places);
+      expect(finish.winner).toBe(winner);
+    };
+    return { ...g, check };
+  }
+
+  test("a ghost with two knockouts finishes behind both survivors at the bell", () => {
+    const g = round("lastgun", "a", "b", "c", "d", "e");
+    for (const [by, id] of [["a", "b"], ["a", "c"], ["d", "a"]]) {
+      g.sim.hurt(id, 1, 0, 0, 0, by, "gun", 200);
+      g.run(DT);
+    }
+    expect(g.p("a").ghost).toBe(true);
+    g.sim.state.timer = g.sim.mode.timeLimit - DT / 2;
+    g.run(DT);
+    g.check([3, 5, 4, 1, 2]);
+    g.sim.startMatch();
+    expect([...g.sim.state.players.values()].every((p) => p.finalPlace === undefined)).toBe(true);
+  });
+
+  test("a winning team shares its place with a knocked out teammate", () => {
+    const g = round("elimination", "a", "b", "c", "d");
+    g.sim.hurt("b", 1, 0, 0, 0, "a", "gun", 200);
+    g.sim.hurt("a", 1, 0, 0, 0, "d", "gun", 200);
+    g.run(DT);
+    g.sim.hurt("d", 1, 0, 0, 0, "c", "gun", 200);
+    g.run(DT);
+    g.check([1, 2, 1, 2], "Red team");
+  });
+
+  test.each([0, 0.1])("two falls %s seconds apart wait for both rescue windows", (apart) => {
+    const g = round("laststanding", "a", "b");
+    g.p("a").kos = 2;
+    g.put("a", -40, 0); g.run(apart);
+    g.put("b", 40, 0); g.run(0.2);
+    expect(g.sim.state.phase).toBe("playing");
+    g.run(0.4);
+    if (apart) g.check([2, 1]);
+    else g.check([1, 1], "Draw");
   });
 });
 

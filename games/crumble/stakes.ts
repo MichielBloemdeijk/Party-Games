@@ -38,6 +38,27 @@ export function teamPlaces(state: GameState): Map<number, number> {
   return places;
 }
 
+/** Single elimination rounds can put someone with fewer knockouts ahead because they lasted longer. */
+export function podium(state: GameState, mode: ModeDef) {
+  const teams = mode.teams >= 2, byKos = mode.winBy === "kos" || mode.winBy === "none";
+  const first = [...state.players.values()].filter((p) => p.inGame && p.finalPlace === 1);
+  if (first.length) {
+    // When the last two fall during overlapping rescue windows, the last to fall may still have first place alone.
+    const draw = teams ? first.some((p) => p.team !== first[0].team) : first.length > 1;
+    return { place: (p: Player) => p.finalPlace, winner: draw ? "Draw" : teams ? `${TEAM_NAMES[first[0].team]} team` : undefined };
+  }
+  const places = teams ? teamPlaces(state) : null;
+  const place = (p: Player) => places ? places.get(p.team) : mode.winBy === "kos" && mode.finale > 0 ? racePlace(state, p) : placeOf(state, p, byKos);
+  return { place, winner: teams || state.winner === "Draw" ? state.winner.split(" wins")[0] : undefined };
+}
+
+/** Between rounds, show the winner first and everyone else in score order. */
+function placeOf(state: GameState, p: Player, byKos: boolean): number {
+  if (state.winner.startsWith(`${p.name} wins`)) return 1;
+  let place = 2; for (const o of state.players.values()) if (o.inGame && o !== p && !state.winner.startsWith(`${o.name} wins`) && (byKos ? o.kos > p.kos : o.wins > p.wins || (o.wins === p.wins && o.kos > p.kos))) place++;
+  return state.winner === "Draw" ? place - 1 : place;
+}
+
 /** Smaller groups lose the outside ring earlier. Warn them on the round's actual schedule. */
 export const warnEdge = (state: Pick<GameState, "timer" | "edge">): boolean => state.edge > 0 && state.timer > state.edge - 3.5;
 

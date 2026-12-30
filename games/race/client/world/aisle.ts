@@ -321,6 +321,28 @@ function cleaning(y: Yard, b: Boards): void {
   for (const [s, side, kind] of [[1494, -1, 0], [1522, -1, 1], [1560, 1, 2], [1626, 1, 1], [1748, 1, 0], [1826, 1, 1]] as const) { const q = y.at(s, side * (y.wall(s, side) + 3.6)); if (y.blocks(q.x, q.z, q.y, main, 1) || y.taken.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < t.r + 5)) continue; dance(y, q.x, y.ground(q.x, q.z), q.z, q.turn + (side > 0 ? Math.PI : 0), (w) => { for (const e of [-1, 0, 1]) if (kind === 0) gnome(w, e * 3.2, 0, 0, ["#3d7bff", "#2f8f4a", "#ff9f1c"][e + 1]); else if (kind === 1) teddy(w, e * 4.2, 0, 0, e ? "#c98a4e" : "#e9e2d6"); else tin(w, e * 3.2, 0, 0, ["#d8323f", "#f0a81f", "#2f7fd0"][e + 1]); }); }
 }
 
+/** What lies beside the belt to make you want it: two shelves of sweets along both sides of a till that is `l` long, below a rail of steel. All of it is flat on the till. */
+function sweets(k: Kit, l: number, wide: number, seed: number): void {
+  const PACKS = ["#e8323f", "#ffb01f", "#7a3fd0", "#1f9e6a", "#ff6fae", "#2f7fe0", "#f4ead6", "#8a4a2a"];
+  for (const e of [-1, 1]) {
+    const f = (x0: number, x1: number, y0: number, y1: number, out: number, q: Paint) => { const z = e * (wide / 2 + out); k.quad([e * x0, y0, z], [e * x1, y0, z], [e * x1, y1, z], [e * x0, y1, z], q); }, h = l / 2;
+    f(-h, h, 0.9, 2.62, 0.02, { color: "#2a2440" }); f(-h, h, 2.62, 2.8, 0.05, { color: "#c8d4e2", glow: 0.25 }); f(-h, h, 2.5, 2.6, 0.03, { color: "#fff0cc", glow: 1.5, foot: 1 });
+    for (const [row, y0] of [0.98, 1.76].entries()) { f(-h, h, y0 - 0.1, y0, 0.05, { color: "#ffd23d", glow: 0.2 }); for (let x = -h + 0.3, i = 0; x < h - 1; i++) { const n = i * 3 + row * 5 + seed * 7 + (e > 0 ? 2 : 0), w = 0.66 + (n % 3) * 0.2, high = 0.46 + (n % 4) * 0.05, color = PACKS[(n >> 1) % 8]; f(x, x + w, y0, y0 + high, 0.04, { color, glow: 0.16, foot: 0.8 }); f(x + w * 0.2, x + w * 0.8, y0 + high * 0.36, y0 + high * 0.68, 0.05, { color: n % 4 < 2 ? "#fff6dc" : PACKS[(n + 3) % 8], glow: 0.2 }); x += w + 0.14; } }
+  }
+}
+/** The screen of a till: what you bought, line by line, and what it costs. */
+function bill(k: Kit, seed: number): void {
+  const f = (z0: number, z1: number, y0: number, y1: number, out: number, q: Paint) => k.quad([-out, y0, z0], [-out, y0, z1], [-out, y1, z1], [-out, y1, z0], q), ink: Paint = { color: "#e9fff6", glow: 0.9 };
+  f(-1.1, 1.1, 2.55, 4.2, 0.22, { color: "#155a52", glow: 0.7 }); f(-1.1, 1.1, 3.88, 4.2, 0.23, { color: "#2fd08a", glow: 1 });
+  for (let i = 0; i < 3; i++) { const h = 3.66 - i * 0.2; f(-0.95, -0.1 + ((i * 5 + seed) % 4) * 0.12, h, h + 0.09, 0.23, ink); f(0.6, 0.95, h, h + 0.09, 0.23, ink); }
+  f(-0.95, 0.95, 2.67, 3.05, 0.23, { color: "#ffd23d", glow: 1 }); f(0.2, 0.8, 2.76, 2.96, 0.24, { color: "#4a3410" });
+}
+/** A striped awning along the beam with the numbers, with a row of bulbs, so that the way out looks like the end of a fair. */
+function awning(k: Kit): void {
+  const N = 20, w = 50 / N;
+  for (let i = 0; i < N; i++) { const z = -25 + i * w, q: Paint = { color: i % 2 ? "#fff2dc" : RED, glow: 0.22, foot: 0.9 }; k.quad([-2.9, 13.3, z], [-2.9, 13.3, z + w], [-0.5, 15.3, z + w], [-0.5, 15.3, z], q); k.quad([0.5, 13.6, z + w], [0.5, 13.6, z], [-0.5, 15.3, z], [-0.5, 15.3, z + w], q); k.quad([-2.92, 12.8, z], [-2.92, 12.8, z + w], [-2.9, 13.3, z + w], [-2.9, 13.3, z], q); k.tri([-2.92, 12.8, z + w], [-2.92, 12.8, z], [-2.92, 12.35, z + w / 2], q); k.ball(-2.95, 12.3, z, 0.2, { color: "#ffdf9a", glow: 3 }, 1, 0); }
+}
+
 /** The tills: three lanes with a number and a lamp, belts that never stop, and somebody at the end who has seen worse. */
 function tills(y: Yard, b: Boards): void {
   const { kit: k, rnd } = y, X0_ = -196, X1_ = -134, belts: { x: number; z: number }[] = [];
@@ -328,14 +350,14 @@ function tills(y: Yard, b: Boards): void {
   const rows = [-19.2, -4, 9.6, 26.6];
   rows.forEach((z, n) => {
     const wide = n === 1 ? 3.4 : n === 2 ? 2.4 : 4, ok = (x: number) => Math.min(y.free(x, z - wide / 2), y.free(x, z + wide / 2)) > 0.25; let a = X0_, e = X1_; while (a < e && !ok(a)) a += 1; while (e > a && !ok(e)) e -= 1; if (e - a < 8) return; const l = e - a, m = (a + e) / 2;
-    k.put(m, FLOOR, z); k.box(0, 0, 0, l, 2.8, wide, { color: n % 2 ? "#e8eef4" : "#dfe8ee" }); k.box(0, 0.9, 0, l + 0.1, 0.7, wide + 0.1, { color: software ? RED : "#7a4ae0", glow: 0.3, foot: 1 }); k.box(-l * 0.14, 2.8, 0, l * 0.66, 0.24, wide * 0.74, { color: "#28303c" }); belts.push({ x: m - l * 0.14, z });
+    k.put(m, FLOOR, z); k.box(0, 0, 0, l, 2.8, wide, { color: n % 2 ? "#e8eef4" : "#dfe8ee" }); if (software) k.box(0, 0.9, 0, l + 0.1, 0.7, wide + 0.1, { color: RED, glow: 0.3, foot: 1 }); else sweets(k, l, wide, n); k.box(-l * 0.14, 2.8, 0, l * 0.66, 0.24, wide * 0.74, { color: "#28303c" }); belts.push({ x: m - l * 0.14, z });
     // At the end is the one who works here, with a screen and a red beam.
-    const bear = m + l * 0.34; k.put(bear, FLOOR + 2.8, z, Math.PI / 2); teddy(k, 0, 0, 0, ["#c98a4e", "#e9e2d6", "#8a5f3a", "#c98a4e"][n]); k.box(0, 1, 1.1, 1.5, 1.1, 0.2, { color: RED }); k.put(bear - 4.2, FLOOR + 2.8, z); k.box(0, 0, 0, 0.3, 2.6, 0.3, { color: "#5a6a78" }); k.box(0, 2.4, 0, 0.4, 2, 2.4, { color: "#17203f" }, { under: true }); k.quad([-0.22, 2.55, -1.1], [-0.22, 2.55, 1.1], [-0.22, 4.2, 1.1], [-0.22, 4.2, -1.1], { color: "#7dffc0", glow: 1.6 }); k.box(-2.4, 0.24, 0, 0.3, 0.1, wide * 0.72, { color: RED, glow: 3 });
+    const bear = m + l * 0.34; k.put(bear, FLOOR + 2.8, z, Math.PI / 2); teddy(k, 0, 0, 0, ["#c98a4e", "#e9e2d6", "#8a5f3a", "#c98a4e"][n]); k.box(0, 1, 1.1, 1.5, 1.1, 0.2, { color: RED }); k.put(bear - 4.2, FLOOR + 2.8, z); k.box(0, 0, 0, 0.3, 2.6, 0.3, { color: "#5a6a78" }); k.box(0, 2.4, 0, 0.4, 2, 2.4, { color: "#17203f" }, { under: true }); if (software) k.quad([-0.22, 2.55, -1.1], [-0.22, 2.55, 1.1], [-0.22, 4.2, 1.1], [-0.22, 4.2, -1.1], { color: "#7dffc0", glow: 1.6 }); else bill(k, n); k.box(-2.4, 0.24, 0, 0.3, 0.1, wide * 0.72, { color: RED, glow: 3 });
     for (let i = 0; i < 4; i++) { const w = 1 + rnd(); k.box(bear - m > 0 ? 7 + i * 2.2 : 0, 0, (rnd() - 0.5) * wide * 0.3, w, 1 + rnd() * 1.6, w, { color: ["#f0d9b0", "#ffb43d", "#6fe38c", "#ff7ab4"][i] }); }
   });
   // A number above every lane. Two are green. Somebody has to be the red one.
   const over = (path: number, x: number): { x: number; z: number } => { const p = y.t.paths[path]; let q = { x, z: 0 }, least = 1e9; for (let i = 0; i < p.n; i++) if (Math.abs(p.y[i]) < 40 && Math.abs(p.x[i] - x) < least && p.y[i] > -40) { least = Math.abs(p.x[i] - x); q = { x: p.x[i], z: p.y[i] }; } return q; };
-  k.put(-188, FLOOR, 4); k.box(0, 12.4, 0, 1.5, 1.2, 50, { color: "#f4f8fb" }, { under: true }); for (const z of [-21, 24]) k.box(0, 0, z, 1.5, 12.6, 1.5, { color: "#8fa6b8" }); for (const z of [-8, 5.6]) k.pole(0, 2.4, z, 0.4, 10.2, { color: "#8fa6b8" });
+  k.put(-188, FLOOR, 4); k.box(0, 12.4, 0, 1.5, 1.2, 50, { color: "#f4f8fb" }, { under: true }); if (!software) awning(k); for (const z of [-21, 24]) k.box(0, 0, z, 1.5, 12.6, 1.5, { color: "#8fa6b8" }); for (const z of [-8, 5.6]) k.pole(0, 2.4, z, 0.4, 10.2, { color: "#8fa6b8" });
   for (const [n, path] of [[0, 2], [1, 3], [2, 0]] as const) { const q = over(path, -188), color = n === 2 ? RED : "#2fe07a"; k.put(-188, FLOOR, q.z); k.box(0, 7.4, 0, 1.2, 5.6, 6.6, { color: "#ffffff", foot: 1 }, { under: true }); for (const e of [-1, 1]) k.quad([e * 0.64, 7.7, -e * -3], [e * 0.64, 7.7, -e * 3], [e * 0.64, 12.7, -e * 3], [e * 0.64, 12.7, -e * -3], { color: "#ffffff", cell: part(b.tills, n), glow: 1 }); k.ball(0, 15.2, 0, 1.7, { color, glow: 3.2 }); y.lamp(-189.5, 15, q.z, color, { size: 6, power: 1.8, reach: 26, bright: 0.7, floor: 0 });
     for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const x = -186 + i * 7, w = over(path, x), half = path ? 4.4 : 5.4; k.put(x, FLOOR, w.z + e * half); if (y.free(x, w.z + e * (half + 0.6)) > -0.6) k.box(0, 1.1, 0, 3.6, 0.22, 0.22, { color, glow: 2.6 }); } }
   y.arch(2112, b.bag, { high: 8, tall: 2.6, color: "#8fa6b8", lamp: RED, glow: 1 }); if (software) hang(k, -226, 17, 27, Math.PI / 2, 34, 8.5, b.till, 0.9);

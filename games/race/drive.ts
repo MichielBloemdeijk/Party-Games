@@ -55,6 +55,11 @@ export function put(p: Car, t: Track, s: number, lat: number, speed = 0): void {
   });
 }
 
+/** Where on a shortcut you would be here, when it leaves or joins the lap near this place, and -1 anywhere else. Some run beside the lap for a while before they turn off. */
+function alongside(t: Track, i: number, s: number): number {
+  const c = t.cuts[i - 1], a = ahead(t, c.from, s), b = ahead(t, s, c.to);
+  return a > -5 && a < 70 ? a : b > -5 && b < 70 ? t.paths[i].length - b : a > 0 && a < 130 && a < t.paths[i].length - 60 ? a : -1;
+}
 /** Finds out on which road the car is. A shortcut begins where its road leaves the lap. */
 function find(p: Car, t: Track): Path {
   const main = t.paths[0];
@@ -72,7 +77,7 @@ function find(p: Car, t: Track): Path {
   locate(main, p.x, p.y, p.s, place);
   const half = along(main, main.half, place.s);
   if (Math.abs(place.lat) > half) for (let i = 1; i < t.paths.length; i++) {
-    const c = t.cuts[i - 1], q = t.paths[i], a = ahead(t, c.from, place.s), b = ahead(t, place.s, c.to), near = a > -5 && a < 70 ? a : b > -5 && b < 70 ? q.length - b : -1;
+    const c = t.cuts[i - 1], q = t.paths[i], near = alongside(t, i, place.s);
     if (near < 0) continue;
     locate(q, p.x, p.y, near, other);
     if (Math.abs(other.lat) < along(q, q.half, other.s) + 0.4 && Math.abs(along(q, q.z, other.s) - p.z) < 4) { p.path = i; place.s = other.s; place.lat = other.lat; return q; }
@@ -90,7 +95,7 @@ function through(p: Car, t: Track): boolean {
     return Math.abs(other.lat) < main.half[i] + (other.lat > 0 ? main.right[i] : main.left[i]);
   }
   for (let i = 1; i < t.paths.length; i++) {
-    const c = t.cuts[i - 1], q = t.paths[i], a = ahead(t, c.from, p.s), b = ahead(t, p.s, c.to), near = a > -5 && a < 70 ? a : b > -5 && b < 70 ? q.length - b : -1;
+    const c = t.cuts[i - 1], q = t.paths[i], near = alongside(t, i, p.s);
     if (near < 0) continue;
     locate(q, p.x, p.y, near, other);
     if (Math.abs(other.lat) < along(q, q.half, other.s) + 0.4) return true;

@@ -78,6 +78,78 @@ describe("a party", () => {
       expect(seen().won).toBe(1);
     }
   });
+  it("gives only people tickets and keeps bots in the game and eligible for a law", () => {
+    const { sim, seen, run, to, orders } = party({ bots: 3 });
+    sim.startMatch(); run(5);
+    expect(seen().votes).toEqual({});
+    const bot = seen().here.find((id) => seen().guests[id].bot)!;
+    expect(sim.order(bot, { k: "vote", n: 0 })).toBe(false);
+    for (const id of ["ann", "bob"]) sim.order(id, { k: "vote", n: 1 });
+    run(1.5);
+    expect(seen()).toMatchObject({ stage: "draw", won: 1 });
+    expect(seen().votes).toEqual({ ann: 1, bob: 1 });
+    to("points"); to("vote");
+    expect(seen().guests[seen().writer].bot).toBe(true);
+    for (const id of ["ann", "bob"]) sim.order(id, { k: "vote", n: 2 });
+    run(1.5);
+    expect(seen()).toMatchObject({ stage: "draw", won: 2 });
+    to("play");
+    expect(orders[1].bots).toHaveLength(3);
+    expect(orders[1].written?.[0]?.by).toBe(seen().writer);
+  });
+  it("waits for the last person's law even after all the tickets are in", () => {
+    const wins = ["ann"], { sim, seen, to, run } = party({ wins, bots: 3 });
+    sim.startMatch(); sim.tick(0);
+    wins.push(...seen().here.filter((id) => seen().guests[id].bot), "bob");
+    to("points");
+    for (const id of ["ann", "bob"]) sim.order(id, { k: "go" });
+    sim.tick(0);
+    expect(seen()).toMatchObject({ stage: "vote", writer: "bob" });
+    for (const id of ["ann", "bob"]) sim.order(id, { k: "vote", n: 0 });
+    run(3);
+    expect(sim.stage).toBe("vote");
+    sim.order("bob", { k: "law", law: seen().cards[0] });
+    run(1.5);
+    expect(seen()).toMatchObject({ stage: "draw", won: 0 });
+  });
+  it("draws only from the split tickets or from all cards if everybody abstains", () => {
+    const split = new Set<number>(), none = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const abstain of [true, false]) {
+        const { sim, seen, to } = party({ bots: 3, seed });
+        sim.startMatch();
+        if (!abstain) {
+          sim.order("ann", { k: "vote", n: 1 });
+          sim.order("ann", { k: "vote", n: 0 });
+          sim.order("bob", { k: "vote", n: 2 });
+        }
+        to("draw");
+        expect(seen().votes).toEqual(abstain ? {} : { ann: 0, bob: 2 });
+        (abstain ? none : split).add(seen().won);
+      }
+    }
+    expect(split).toEqual(new Set([0, 2]));
+    expect(none).toEqual(new Set([0, 1, 2]));
+  });
+  it("removes a ticket when someone leaves before the draw and freezes the wheel once it starts", () => {
+    const { sim, seen, to } = party({ people: ["ann", "bob", "cat"], bots: 1 });
+    sim.startMatch();
+    sim.order("ann", { k: "vote", n: 0 }); sim.order("bob", { k: "vote", n: 1 });
+    sim.leaveMatch("ann"); sim.removePlayer("bob"); sim.tick(0);
+    expect(seen().votes).toEqual({});
+    expect(sim.order("ann", { k: "vote", n: 1 })).toBe(false);
+    expect(sim.order("bob", { k: "vote", n: 1 })).toBe(false);
+    sim.addPlayer("dan", "dan");
+    expect(sim.order("dan", { k: "vote", n: 0 })).toBe(false);
+    sim.enter("dan"); sim.tick(0);
+    expect(seen().votes).toEqual({});
+    expect(sim.order("dan", { k: "vote", n: 2 })).toBe(true);
+    to("draw");
+    expect(sim.order("cat", { k: "vote", n: 1 })).toBe(false);
+    sim.removePlayer("dan"); sim.tick(0);
+    expect(seen().votes).toEqual({ dan: 2 });
+    expect(seen().won).toBe(2);
+  });
   it("does not wait long for the last vote, and asks for the game while the wheel turns", () => {
     const { sim, orders, run } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch(); run(1);
     sim.order("ann", { k: "vote", n: 0 }); run(5); expect(sim.stage).toBe("vote");

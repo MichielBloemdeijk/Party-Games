@@ -5,6 +5,7 @@ import { spot } from "../../track.ts";
 import type { Kit, V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
 import type { Yard } from "./parts.ts";
+import { HS } from "./glsl.ts";
 
 // The supermarket at night, for graphics on Max only: a floor and a road that mirror the lamps and the shelves, with another material in every department,
 // windows with the car park behind them, half a melon and a doughnut that you drive through, and a freezer of real ice. Nearly all of it is paint in shaders.
@@ -20,7 +21,7 @@ export interface Ring { at: V3; turn: number; inner: number; outer: number }
 const MIRROR = (melon: Ring, nut: Ring) => {
   const ring = (o: Ring, color: string) => `{ vec3 w = vec3(${f(Math.cos(o.turn))}, 0., ${f(Math.sin(o.turn))}), o = ${v3(o.at)} - p; float b = dot(r, w), t = dot(o, w) / (abs(b) < .001 ? .001 : b); vec3 h = r * t - o; float d = length(vec2(dot(h, vec3(-w.z, 0., w.x)), h.y)), e = 2.4 + soft * 5.; if (t > 0.) c = mix(c, ${color}, smoothstep(${f(o.outer)} + e, ${f(o.outer)} - e, d) * smoothstep(${f(o.inner)} - e, ${f(o.inner)} + e, d)); }`;
   return `
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 vec3 tintAt(float n) { return n < .3 ? vec3(.5, .16, .05) : n < .5 ? vec3(.42, .05, .08) : n < .7 ? vec3(.24, .08, .4) : n < .85 ? vec3(.46, .3, .1) : vec3(.07, .16, .4); }
 vec3 lampsAt(vec3 p, vec3 r, float soft) {
   float t = (${f(LAMPS.high)} - p.y) / max(r.y, .004); vec2 h = p.xz + r.xz * t, q = vec2(mod(h.x - ${f(LAMPS.x)} + ${f(LAMPS.dx / 2)}, ${f(LAMPS.dx)}) - ${f(LAMPS.dx / 2)}, mod(h.y - ${f(LAMPS.z)} + ${f(LAMPS.dz / 2)}, ${f(LAMPS.dz)}) - ${f(LAMPS.dz / 2)});
@@ -129,7 +130,7 @@ export const shopFloor = (melon: Ring, nut: Ring, water = false): THREE.Material
 
 /** Paints the inside of the hall: windows to the car park, ovens in the wall of the bakery, cupboards with cold drinks, and beams on the ceiling. */
 export const shopWalls = (): THREE.Material => patch(solid({ vertexColors: true, roughness: 0.8 }), { key: "shopwalls", uniforms: { time: clock }, vertex: WORLD_AT, head: `${WORLD} uniform float time; vec3 shine_ = vec3(0.);
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 float box2(vec2 p, vec2 b) { vec2 d = abs(p) - b; return max(d.x, d.y); }
 // The night outside. \`p\` is on the glass, across and up; \`k\` is how far a look moves across and up for every metre that it goes out; \`moon\` is where that hangs.
 vec3 night(vec2 p, vec2 k, vec2 moon) {
@@ -171,7 +172,7 @@ export function melon(y: Yard, o: Ring, long: number): void {
   const hole = (a: number, u: number): V3 => { const c = Math.cos(a), s = Math.sin(a), k = 2 / 2.7; return [u, drop + (17.2 - drop - o.at[1]) * Math.abs(s) ** k, Math.sign(c) * Math.abs(c) ** k * 15.6]; }, skin = (a: number, u: number): V3 => { const b = low + (a / Math.PI) * (Math.PI - 2 * low), r = R * Math.sqrt(1 - 0.32 * ((u + X) / long) ** 2); return [u, Math.sin(b) * r, Math.cos(b) * r]; };
   for (const u of [-X, X]) sheet(bag, N, 5, (i, j) => { const a = i * Math.PI, p = hole(a, u), q = skin(a, u); return { p: [u + (u < 0 ? -1 : 1) * Math.sin(Math.min(1, j * 1.02) * Math.PI) * 0.7, p[1] + (q[1] - p[1]) * j, p[2] + (q[2] - p[2]) * j] }; });
   sheet(bag, N, 5, (i, j) => ({ p: hole(i * Math.PI, -X + j * long) })); sheet(bag, N, 6, (i, j) => ({ p: skin(i * Math.PI, -X + j * long) }));
-  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), { key: "melon", uniforms: { noise: noiseUniform }, head: "varying vec3 vL; uniform sampler2D noise; float skin_ = 0.; vec3 juice_ = vec3(0.); float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }", move: "vL = position;",
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), { key: "melon", uniforms: { noise: noiseUniform }, head: "varying vec3 vL; uniform sampler2D noise; float skin_ = 0.; vec3 juice_ = vec3(0.); " + HS, move: "vL = position;",
     color: `float r_ = length(vL.yz), R_ = ${f(R)} * sqrt(1. - .32 * pow((vL.x + ${f(X)}) / ${f(long)}, 2.)), a = atan(vL.y, vL.z), d = (R_ - r_) + (texture2D(noise, vec2(a * .9, vL.x * .03)).r - .5) * .5; vec4 n = texture2D(noise, vL.zy * .021 + vL.x * .013), n2 = texture2D(noise, vL.zy * .13 + vL.x * .07);
       // Flesh, then white, then the green skin with its stripes.
       vec3 flesh = mix(vec3(.7, .035, .085), vec3(.94, .14, .17), n.r * .7 + n2.g * .35); flesh = mix(flesh, vec3(1., .42, .34), smoothstep(5.5, 1.9, d) * .7); vec3 c = mix(vec3(.82, .95, .62), flesh, smoothstep(1.5, 2.3, d)); c = mix(vec3(.2, .5, .1), c, smoothstep(.55, .95, d)); skin_ = smoothstep(.25, .1, d);
@@ -186,7 +187,7 @@ export function doughnut(y: Yard, o: Ring): void {
   const bag = { at: [] as number[], more: [] as number[], index: [] as number[] }, R = (o.inner + o.outer) / 2, r = (o.outer - o.inner) / 2;
   const lip = (a: number) => 0.2 * Math.sin(a * 7) + 0.13 * Math.sin(a * 13 + 1);
   sheet(bag, 120, 32, (i, j) => { const a = i * Math.PI * 2, b = j * Math.PI * 2, face = -Math.cos(b), ice = Math.max(0, Math.min(1, (face - lip(a) + 0.08) * 2.5)), q = r + ice * 0.75, c = R + Math.sin(b) * q; return { p: [Math.cos(b) * q * 1.06, Math.sin(a) * c, Math.cos(a) * c], more: [a, b] }; });
-  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.4, side: THREE.DoubleSide }), { key: "doughnut", uniforms: { noise: noiseUniform }, attributes: "attribute vec2 more;", head: "varying vec2 vQ; uniform sampler2D noise; float ice_ = 0.; vec3 lift_ = vec3(0.); float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }", move: "vQ = more;",
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.4, side: THREE.DoubleSide }), { key: "doughnut", uniforms: { noise: noiseUniform }, attributes: "attribute vec2 more;", head: "varying vec2 vQ; uniform sampler2D noise; float ice_ = 0.; vec3 lift_ = vec3(0.); " + HS, move: "vQ = more;",
     color: `float a = vQ.x, face = -cos(vQ.y), lip = .2 * sin(a * 7.) + .13 * sin(a * 13. + 1.), n = texture2D(noise, vec2(a * .6, vQ.y * .4)).r; ice_ = smoothstep(-.03, .03, face - lip + .06); vec3 dough = mix(vec3(.5, .2, .055), vec3(.26, .075, .02), smoothstep(.35, .75, n)); dough = mix(dough, vec3(.85, .55, .26), smoothstep(.3, .1, abs(face + .34)) * .75); vec3 c = mix(dough * (1. - .45 * smoothstep(.25, .0, abs(face - lip))), mix(vec3(.93, .16, .36), vec3(1., .3, .5), n), ice_); lift_ = c * mix(.1, .2, ice_);
       vec3 cols[5] = vec3[5](vec3(1., .75, .08), vec3(.98), vec3(.12, .45, 1.), vec3(.45, .2, .9), vec3(1., .42, .05));
       vec2 g = vec2(a * 14.5, vQ.y * 4.4), i = floor(g); vec2 q = (fract(g) - .5 - (vec2(hs(i), hs(i + 3.)) - .5) * .4) * vec2(${f(R / 14.5)}, ${f(r / 4.4)}); float t = hs(i + 5.) * 3.14; q = mat2(cos(t), sin(t), -sin(t), cos(t)) * q; q.x -= clamp(q.x, -.42, .42); float d = length(q) - .2, on = step(.2, hs(i + 1.)) * smoothstep(.12, .3, face - lip); c = mix(c, c * .6, smoothstep(.16, .0, d) * on); vec3 stick = cols[int(hs(i + 8.) * 4.99)]; c = mix(c, stick, smoothstep(.04, -.04, d) * on); lift_ = mix(lift_, stick * .3, smoothstep(.04, -.04, d) * on); diffuseColor.rgb = c;`,
@@ -206,7 +207,7 @@ export function iceCave(y: Yard, from: number, to: number, high: number, edges: 
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("way", new THREE.Float32BufferAttribute(way, 3)); g.setAttribute("more", new THREE.Float32BufferAttribute(more, 4)); g.setIndex(index); g.computeVertexNormals(); g.computeBoundingSphere();
   const [u0, v0, u1, v1] = packs;
-  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.35, side: THREE.DoubleSide }), { key: "icecave", uniforms: { noise: noiseUniform, packs: { value: paper().texture } }, attributes: "attribute vec3 way; attribute vec4 more;", head: `${WORLD} varying vec3 vWay; varying vec4 vIce; uniform sampler2D noise, packs; vec3 glow_ = vec3(0.); float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`, move: "vWay = way; vIce = more;", vertex: WORLD_AT,
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.35, side: THREE.DoubleSide }), { key: "icecave", uniforms: { noise: noiseUniform, packs: { value: paper().texture } }, attributes: "attribute vec3 way; attribute vec4 more;", head: `${WORLD} varying vec3 vWay; varying vec4 vIce; uniform sampler2D noise, packs; vec3 glow_ = vec3(0.); ${HS}`, move: "vWay = way; vIce = more;", vertex: WORLD_AT,
     color: `vec3 V = normalize(vAt - cameraPosition), N = normalize(vUp); if (dot(N, V) > 0.) N = -N; vec3 T = normalize(vWay), B = cross(N, T); if (B.y < 0. && abs(N.y) < .7) B = -B; vec2 q = vIce.xy, k = vec2(dot(V, T), dot(V, B)) / max(-dot(V, N), .3); vec2 gx = dFdx(q), gy = dFdy(q);
       vec4 a = texture2D(noise, q * .03), b = texture2D(noise, (q + k * 1.2) * .052 + 3.), d = texture2D(noise, (q + k * 3.5) * .021 + 6.); vec3 c = mix(vec3(.02, .1, .34), vec3(.1, .42, .78), smoothstep(.3, .75, d.r * .6 + b.g * .4));
       // Layers of white bubbles, and long veins.

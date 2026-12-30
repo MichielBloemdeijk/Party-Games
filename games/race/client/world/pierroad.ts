@@ -66,9 +66,11 @@ const PAINT = (L: number, turn: number) => `
         }
         float shine_ = (.22 + .78 * damp) * (1. - tar * .7) * (1. - line) * here * (1. - .5 * worn) * mix(.8, .5 + tone, showl); mirror_ = (light * .5 + vec3(.07, .045, .13) * pow(1. - r.y, 4.)) * shine_; }
     } else if (S < ${f(ROAD.tower)} || (S > ${f(ROAD.tents)} && S < ${f(ROAD.bowl)})) {
-      // Boards across with the long stripes of a circus on them, faded, and worn down to the wood where everybody drives. Every 52 metres a star.
-      float b = S / 1.3, i = floor(b), k = min(fract(b), 1. - fract(b)) * 1.3, tone = mix(.5, rnd(vec2(i, 5.)), show), wide = (half_ - 1.15) / 3.5, st = a / wide, two = smoothstep(-.5, .5, (abs(fract(st * .5) - .5) - .25) * 2. * wide / (el + .03)), brim = smoothstep(1.15 - el, 1.15 + el, rim_);
-      vec3 wood = mix(vec3(.17, .1, .06), vec3(.3, .19, .115), tone * .5 + m.g * .5), paint = mix(vec3(.25, .045, .068), vec3(.35, .275, .185), two); paint = mix(vec3(.06, .055, .17), paint, brim);
+      // Boards across, painted as the floor of a circus: wine red with quiet stripes in the same red, a golden line, and a row of pennants along both sides. It is
+      // worn down to the wood where everybody drives. Every 52 metres a star.
+      float b = S / 1.3, i = floor(b), k = min(fract(b), 1. - fract(b)) * 1.3, tone = mix(.5, rnd(vec2(i, 5.)), show), wide = (half_ - 2.75) / 3.5, st = a / wide, two = smoothstep(-.5, .5, (abs(fract(st * .5) - .5) - .25) * 2. * wide / (el + .03));
+      vec3 wood = mix(vec3(.17, .1, .06), vec3(.3, .19, .115), tone * .5 + m.g * .5), paint = mix(vec3(.15, .026, .05), vec3(.2, .046, .062), two), cream = vec3(.34, .255, .165), night_ = vec3(.06, .055, .17);
+      float flag = mix(.45, smoothstep(-.06 - e, .06 + e, abs(fract(S / 2.6) - .5) * 2.6 - (rim_ - 1.15) * .87), show); paint = mix(paint, mix(cream, night_, flag), smoothstep(2.62 + el, 2.62 - el, rim_)); paint = mix(paint, vec3(.42, .27, .09), smoothstep(.08 + el, .08 - el, abs(rim_ - 2.7))); paint = mix(paint, night_, smoothstep(1.15 + el, 1.15 - el, rim_));
       float x = S - (S < ${f(ROAD.tower)} ? 236. : 1394.), nth = clamp(floor(x / 52. + .5), 0., 3.); vec2 v = vec2(l / 9.6 + .5, .5 - (x - nth * 52.) / 17.); if (v.x > .01 && v.x < .99 && v.y > .01 && v.y < .99) { vec4 pic = textureGrad(signs_, vec2(v.x * .5 + .5, v.y), vec2(gx.y * .052, -gx.x * .0588), vec2(gy.y * .052, -gy.x * .0588)); paint = mix(paint, pic.rgb * .62, pic.a); }
       float keep = 1. - .62 * smoothstep(.5, .68, m.r * .55 + g.g * .2 + n.b * .25) - worn * .5; c = mix(wood, paint, clamp(keep, .15, .94)) * (.84 + .16 * tone + .16 * n.r) * (.88 + .24 * mix(.5, nz(vec2(s * 1.1, l * .14)).r, close_));
       c *= 1. - .5 * smoothstep(.06 + es * .7, .02, k) * show; c *= 1. - worn * .5; roadG = .3;

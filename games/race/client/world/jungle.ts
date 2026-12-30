@@ -7,7 +7,7 @@ import { skyline } from "../../../../core/client/sky.ts";
 import { nearest, type Path, type Track } from "../../track.ts";
 import { TREE } from "../../tracks/jungle.ts";
 import { drift, floorOf, Leaves, verge } from "./green.ts";
-import { Kit, kitMaterial, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { Kit, kitMaterial, rgb, type Paint, type RGB, type Steps, type V3, ease } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { oldRoad } from "./oldroad.ts";
 import { paper, plain, signs } from "./paper.ts";
@@ -28,7 +28,6 @@ const STONE = ["#8f9288", "#80847b", "#9ea095", "#727870"], MOSS = "#7fb03e", GO
 /** The water: two arms that fall off the cliff, a lake below the temple, and one river that leaves below the first straight. */
 const RIVER: (readonly [number, number])[][] = [[[46, -424], [44, -330], [14, -240], [-50, -186]], [[122, -424], [70, -384], [45, -346]], [[-214, -424], [-206, -340], [-178, -271], [-120, -212], [-70, -170]], [[-70, -160], [-74, -60], [-70, 0], [-62, 90], [-40, 200], [-60, 700]]], LAKE = { x: -72, z: -158, r: 46 };
 const lineTo = (x: number, z: number, list: readonly (readonly [number, number])[]) => { let least = Infinity; for (let i = 0; i + 1 < list.length; i++) { const [ax, az] = list[i], bx = list[i + 1][0] - ax, bz = list[i + 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz))); least = Math.min(least, Math.hypot(x - ax - bx * t, z - az - bz * t)); } return least; };
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const toWater = (x: number, z: number) => Math.min(...RIVER.map((r) => lineTo(x, z, r)), Math.max(0, Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r));
 
 /** The land follows the road that is near and stays below it. To the north it is a cliff, and the water cuts deep into it. */

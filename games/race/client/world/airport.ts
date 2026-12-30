@@ -264,13 +264,42 @@ function* terminal(y: Yard, s: Own): Steps {
   k.box(0, 14.5, 25, 45, 11.4, 0.8, { color: "#15182f" }); k.board(0, 14.8, 25.45, 44, 10.8, s.oops, 0.6); for (const e of [-1, 1]) k.beam([e * 20, 12, 18], [e * 20, 16, 24.6], 0.6, { color: STEEL });
 }
 
+/** An air bridge: a lit corridor with travellers in it on the side that you come from, a round waiting room of glass with the fin of its airline on the roof, and a hood that folds towards the plane. */
+function bridge(k: Kit, R: number, a: number, b: number, lo: number, hi: number, tail: string): void {
+  const mid = (a + b) / 2, long = b - a, night: Paint = { color: "#26304f" }, lit: Paint = { color: "#ffc67c", glow: 0.75, foot: 0.8 }, pale: Paint = { color: "#dfe2ee" }, bold: Paint = { color: tail, foot: 1 }, trim: Paint = { color: tail, glow: 0.9, foot: 1 };
+  // A piece of the side that looks at whoever comes.
+  const face = (z0: number, z1: number, y0: number, y1: number, out: number, q: Paint) => k.quad([-out, y0, z0], [-out, y0, z1], [-out, y1, z1], [-out, y1, z0], q);
+  k.box(0, lo, mid, 4.4, hi - lo, long, pale, { under: true, top: { color: "#b9bdd0" } }); k.box(2.26, lo, mid, 0.1, 0.5, long, bold); k.box(2.24, lo + 1.1, mid, 0.08, 1.1, long - 1, { color: "#ffd9a0", glow: 1.2, foot: 1 });
+  k.box(0, lo - 0.08, mid, 4.7, 0.55, long, bold); k.box(0, hi, mid, 4.9, 0.22, long, bold); face(a, b, lo + 0.62, lo + 2.72, 2.23, night);
+  const wide = 2.5; for (let z = a + 0.4, i = 0; z + wide < b - 4; z += wide, i++) {
+    // Behind the board with the name there is nothing to see.
+    if (z > -6.3 && z + wide < 6.3) continue; face(z + 0.1, z + wide - 0.1, lo + 0.78, lo + 2.58, 2.25, lit); face(z + 0.1, z + wide - 0.1, lo + 2.12, lo + 2.2, 2.27, night);
+    if (i % 3 === 1) continue; const m = z + 0.7 + ((i * 7) % 5) * 0.22, tall = 1.08 + ((i * 3) % 4) * 0.09, who: Paint = { color: ["#5a3a5e", "#3c4a7c", "#7a4048"][i % 3] }; face(m - 0.24, m + 0.24, lo + 0.78, lo + 0.78 + tall * 0.76, 2.28, who); face(m - 0.15, m + 0.15, lo + 0.8 + tall * 0.78, lo + 0.8 + tall * 1.04, 2.28, who); if (i % 2) face(m + 0.34, m + 0.74, lo + 0.78, lo + 1.3, 2.28, { color: CASES[i % 8] });
+  }
+  for (let z = a + 2; z < b - 4; z += 5) k.box(0.4, hi + 0.2, z, 1.7, 0.5, 2.2, { color: "#9aa0ba" });
+  // The hood, in folds.
+  for (let i = 0; i < 6; i++) { const e = i % 2 ? 0 : 0.28; k.box(0, lo - 0.25 - e / 2, b - 3.9 + i * 0.62, 4.9 + e * 2, hi - lo + 0.5 + e, 0.62, { color: i % 2 ? "#2a3048" : "#5a6284" }); }
+  k.round(0, lo - 0.4, b, [[3.4, 0], [3.5, 0.5], [3.4, 0.5], [3.4, 1.3]], 14, bold); k.round(0, lo + 0.9, b, [[3.42, 0], [3.42, 1.7]], 14, (_, i) => (i % 2 ? night : lit)); k.round(0, lo + 2.6, b, [[3.6, 0], [3.6, 0.7], [0, 1.6]], 14, bold);
+  for (const e of [-1, 1]) { const z = e * (R + 2.4); k.box(0, FLOOR - 2, z, 1.6, lo - FLOOR + 2, 1.6, { color: STEEL }); k.box(0, FLOOR, z, 2.1, 0.9, 2.1, { color: "#5a6284" }); k.box(0, lo - 1.5, z, 1.8, 0.35, 1.8, trim); k.beam([0, lo - 2.4, z], [0, lo, z + e * 2.2], 0.5, { color: STEEL }); }
+  // The waiting room: a white foot with a door, two floors of glass, and a wide roof with light below its edge.
+  const c = a - 3, N = 16, at = (r: number, h: number, i: number): V3 => [Math.cos((i / N) * 6.2832) * r, h, c + Math.sin((i / N) * 6.2832) * r];
+  k.round(0, FLOOR - 2, c, [[5, 0], [5, 5.4]], N, (_, i) => ({ color: i % 4 === 1 ? "#3a4568" : WHITE, foot: 0.75 })); k.round(0, 3.1, c, [[5.25, 0], [5.25, 0.7], [5, 0.7]], N, bold);
+  k.round(0, 3.8, c, [[4.9, 0], [4.9, 2.9], [5.05, 2.9], [5.05, 3.4], [4.9, 3.4], [4.9, 6.6]], N, (j, i) => (j === 0 || j === 4 ? { color: (i * 5 + j) % 7 === 2 ? "#6f9cc0" : "#ffc67c", glow: (i * 5 + j) % 7 === 2 ? 0.3 : 0.7, foot: 0.7 } : { color: WHITE }), { smooth: false });
+  for (let i = 0; i < N; i++) { k.beam(at(4.98, 3.8, i), at(4.98, 10.4, i), 0.2, night); if (i % 3 === 0) continue; const f = (u: number, h: number): V3 => at(4.96, h, i + u), y0 = i % 2 ? 7.2 : 3.8, who: Paint = { color: i % 4 < 2 ? "#4a3a62" : "#6e3f50" }; k.quad(f(0.62, y0), f(0.36, y0), f(0.36, y0 + 1.15), f(0.62, y0 + 1.15), who); k.quad(f(0.57, y0 + 1.2), f(0.41, y0 + 1.2), f(0.41, y0 + 1.55), f(0.57, y0 + 1.55), who); }
+  k.round(0, 10.4, c, [[4.9, 0], [6.5, 0.3], [6.5, 1.1], [3, 2], [3, 2.7], [0, 3.1]], N, (j) => (j === 0 ? { color: "#ffd9a0", glow: 1, foot: 1 } : j === 1 ? bold : { color: j === 3 ? tail : "#d5d8e6" }));
+  // The fin of a plane, with a white stripe.
+  for (const [w, h, x, q, o] of [[1, 1, 0, bold, 0.22], [0.86, 0.16, -0.62, { color: WHITE, foot: 1 }, 0.26]] as const) { const y0 = x ? 15.1 : 13, sw = x ? 1.35 : 0, p = (u: number, v: number, e: number): V3 => [e * o, y0 + v * 5.2 * h, c - 2.4 + sw + (u * 4.6 + v * h * 3.1 * (1 - u * 0.42)) * w]; k.quad(p(0, 0, -1), p(1, 0, -1), p(1, 1, -1), p(0, 1, -1), q); k.quad(p(1, 0, 1), p(0, 0, 1), p(0, 1, 1), p(1, 1, 1), q); if (!x) { k.quad(p(0, 0, 1), p(0, 0, -1), p(0, 1, -1), p(0, 1, 1), q); k.quad(p(0, 1, -1), p(1, 1, -1), p(1, 1, 1), p(0, 1, 1), q); } }
+}
+
 /** Planes with their noses at the road, and air bridges that go over it. */
 function* gates(y: Yard, s: Own): Steps {
   const { kit: k } = y, FIN = ["#e0447c", "#5f6fd0", ORANGE, TEAL]; let n = 0;
   for (const at of [1062, 1116, 1168, 1218]) {
     yield; const R = y.wall(at, 1), q = y.at(at, 0), tail = FIN[n], cell = [s.gate, s.maybe, s.run, s.liquids][n]; n++; k.put(q.x, 0, q.z, q.turn); const wall = { color: WHITE }, lo = 6.9, hi = 10, a = -(R + 6), b = R + 9;
-    k.box(0, lo, (a + b) / 2, 4.4, hi - lo, b - a, { color: "#e4e6f0" }, { under: true, top: { color: "#c3c6d6" } }); for (const e of [-1, 1]) { k.box(e * 2.24, lo + 1.1, (a + b) / 2, 0.08, 1.1, b - a - 1, { color: "#ffd9a0", glow: 1.2, foot: 1 }); k.box(e * 2.26, lo, (a + b) / 2, 0.1, 0.5, b - a, { color: tail, foot: 1 }); }
-    for (const z of [-(R + 2.4), R + 2.4]) k.box(0, FLOOR - 2, z, 1.6, lo - FLOOR + 2, 1.6, { color: STEEL }); k.round(0, FLOOR - 2, a - 3, [[5, 0], [5, 12.6], [5.6, 12.7], [5.6, 13.6], [0, 14.6]], 12, (i, j) => (i === 0 ? (j % 2 ? { color: GLASS, glow: 0.4 } : wall) : { color: tail })); k.round(0, lo - 0.3, b, [[3.4, 0], [3.4, 3.7], [0, 4.4]], 10, { color: tail });
+    if (!software) bridge(k, R, a, b, lo, hi, tail); else {
+      k.box(0, lo, (a + b) / 2, 4.4, hi - lo, b - a, { color: "#e4e6f0" }, { under: true, top: { color: "#c3c6d6" } }); for (const e of [-1, 1]) { k.box(e * 2.24, lo + 1.1, (a + b) / 2, 0.08, 1.1, b - a - 1, { color: "#ffd9a0", glow: 1.2, foot: 1 }); k.box(e * 2.26, lo, (a + b) / 2, 0.1, 0.5, b - a, { color: tail, foot: 1 }); }
+      for (const z of [-(R + 2.4), R + 2.4]) k.box(0, FLOOR - 2, z, 1.6, lo - FLOOR + 2, 1.6, { color: STEEL }); k.round(0, FLOOR - 2, a - 3, [[5, 0], [5, 12.6], [5.6, 12.7], [5.6, 13.6], [0, 14.6]], 12, (i, j) => (i === 0 ? (j % 2 ? { color: GLASS, glow: 0.4 } : wall) : { color: tail })); k.round(0, lo - 0.3, b, [[3.4, 0], [3.4, 3.7], [0, 4.4]], 10, { color: tail });
+    }
     k.box(-2.5, lo + 0.05, 0, 0.3, 3.4, 12.6, { color: "#15182f" }); k.quad([-2.68, lo + 0.2, -6.1], [-2.68, lo + 0.2, 6.1], [-2.68, lo + 3.25, 6.1], [-2.68, lo + 3.25, -6.1], { color: "#ffffff", cell, glow: 0.12 });
     const w = y.at(at + 3, R + 31), h = y.ground(w.x, w.z); park(y, w.x, h, w.z, q.turn - Math.PI / 2, 1.05, { tail });
     for (let i = 0; i < 5; i++) { const g = y.at(at - 14 - i * 2.4, R + 5 + (i % 2) * 2); pile(y, g.x, g.z, 5, 1.6); }

@@ -4,7 +4,7 @@ import { LOOKS } from "../../../../core/client/light.ts";
 import { clock } from "../../../../core/client/shade.ts";
 import { heightAt, nearest, spot, type Path, type Track } from "../../track.ts";
 import { BED, SHELF } from "../../tracks/nap.ts";
-import { Bag, Kit, kitMaterial, lamplit, rgb, type Light, type Paint, type Steps, type V3 } from "./kit.ts";
+import { Bag, Kit, kitMaterial, lamplit, rgb, type Light, type Paint, type Steps, type V3, ease } from "./kit.ts";
 import { sweep } from "./land.ts";
 import { dot, paper, plain, signs, words, type Cell } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -141,14 +141,13 @@ function* bed(y: Yard, high: (x: number, z: number) => number): Steps {
 /** The cat. It breathes, the tip of its tail twitches, and you drive below its arm. On the last lap it opens one eye and looks at whoever is nearest. */
 function* cat(y: Yard): Steps {
   const FUR = "#d9741f", DEEP = "#8f3a12", BELLY = "#ffe9c8", PINK = "#ff8f9c";
-  const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   /** Tabby: dark bands that waver. */
-  const bands = (at: number, wave: number, much = 1): number => smooth(0.25, 0.8, Math.sin(at + Math.sin(wave) * 1.3)) * much;
+  const bands = (at: number, wave: number, much = 1): number => ease(0.25, 0.8, Math.sin(at + Math.sin(wave) * 1.3)) * much;
   // Lamps first, so that the fur catches them.
   for (const [lx, ly, lz, power] of [[150, 44, 268, 0.9], [186, 34, 262, 0.55], [172, 58, 214, 0.6], [176, 40, 160, 0.5]]) y.light.add(lx, BED + ly, lz, WARM, power, 85);
   const s = new Soft();
   // The body: a round back, a haunch and a shoulder, and a cream front.
-  const coat = (u: number, v: number, p: V3) => mix(mix(FUR, DEEP, bands(p[2] * 0.3, p[1] * 0.12 + p[0] * 0.05, smooth(14, 30, p[1] - BED))), BELLY, smooth(0.55, 0.95, (222 - p[0]) / 32 - (p[1] - BED - 12) / 40));
+  const coat = (u: number, v: number, p: V3) => mix(mix(FUR, DEEP, bands(p[2] * 0.3, p[1] * 0.12 + p[0] * 0.05, ease(14, 30, p[1] - BED))), BELLY, ease(0.55, 0.95, (222 - p[0]) / 32 - (p[1] - BED - 12) / 40));
   s.ball([248, BED + 14, 214], [41, 46, 56], { colour: coat, glow: 0.05, tufts: 2600, long: 3 }, 64, 40, (d) => 1 + 0.035 * Math.sin(d[0] * 3 + 1) * Math.sin(d[2] * 4));
   s.ball([246, BED + 16, 185], [35, 34, 34], { colour: coat, glow: 0.05, tufts: 700, long: 2.6 }, 40, 24);
   s.ball([240, BED + 12, 250], [28, 30, 27], { colour: coat, glow: 0.05, tufts: 500, long: 2.6 }, 32, 20);
@@ -168,20 +167,20 @@ function* cat(y: Yard): Steps {
   s.limb(T([[0, 0, 0], [-10, 7, -17], [-32, 14, -23], [-56, 18, -22], [-76, 18.6, -18], [-90, 15.4, -13.5]]), (t) => 7 - t * 1.6, { colour: ring(30), glow: 0.05, tufts: 800, long: 2.4 }, 18, 40);
   const tail = s.mesh(y.light, { centre: AT }); y.extra.push(tail);
   const TIP: V3 = [AT[0] - 87, AT[1] + 16, AT[2] - 14.6];
-  s.limb(T([[-87, 16, -14.6], [-97, 10, -9.5], [-101, 3, -6], [-106, 1.6, -2]]), (t) => 5.4 - t * 2, { colour: (u, v) => mix(FUR, BELLY, smooth(0.35, 0.6, v)), glow: 0.06, tufts: 260, long: 2.6 }, 16, 20);
+  s.limb(T([[-87, 16, -14.6], [-97, 10, -9.5], [-101, 3, -6], [-106, 1.6, -2]]), (t) => 5.4 - t * 2, { colour: (u, v) => mix(FUR, BELLY, ease(0.35, 0.6, v)), glow: 0.06, tufts: 260, long: 2.6 }, 16, 20);
   const tip = s.mesh(y.light, { centre: TIP }); y.extra.push(tip);
   y.moving.push((time) => { const x = 0.022 * Math.sin(time * 0.7), z = 0.014 * Math.sin(time * 0.9 + 1), flick = Math.max(0, Math.sin(time * 1.1)) ** 6; tail.rotation.set(0, x, z); tip.rotation.set(flick * Math.sin(time * 9) * 0.22, flick * Math.sin(time * 9 + 1.4) * 0.3, 0); tip.position.set(...TIP).sub(tail.position).applyEuler(tail.rotation).add(tail.position); });
   // The head looks along its own x, and is turned to whoever comes over the blanket.
   yield;
   const HX = 216, HZ = 291, LOOK_ = Math.PI - 0.24, where = new THREE.Matrix4().compose(new THREE.Vector3(HX, BED, HZ), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), LOOK_), new THREE.Vector3(1.3, 1.3, 1.3));
   const side = curve([[11, 0, 0], [15, 1.4, 0], [21.4, 6, 0], [23.4, 14, 0], [21.4, 23, 0], [15.6, 31, 0], [8, 35.8, 0], [0, 37.2, 0]]);
-  const face = (u: number, v: number, p: V3) => { const a = Math.atan2(p[2], p[0]), h = p[1], brow = smooth(24, 28, h) * bands(a * 13 + 1.6, h * 0.2) * smooth(1, 0.7, Math.abs(a)), cheek = smooth(0.75, 1.05, Math.abs(a)) * bands(h * 0.75, a * 3, 0.9), pale = smooth(12, 7, h) * smooth(1, 0.6, Math.abs(a)); return mix(mix(FUR, DEEP, Math.max(brow, cheek)), BELLY, pale); };
+  const face = (u: number, v: number, p: V3) => { const a = Math.atan2(p[2], p[0]), h = p[1], brow = ease(24, 28, h) * bands(a * 13 + 1.6, h * 0.2) * ease(1, 0.7, Math.abs(a)), cheek = ease(0.75, 1.05, Math.abs(a)) * bands(h * 0.75, a * 3, 0.9), pale = ease(12, 7, h) * ease(1, 0.6, Math.abs(a)); return mix(mix(FUR, DEEP, Math.max(brow, cheek)), BELLY, pale); };
   s.surface(56, 36, (u, v) => { const [r, h] = v <= 0 ? [0.01, 0] : side(Math.min(1, v)), a = u * 6.28319, wide = 1 + 0.09 * Math.sin(a) ** 2 * Math.exp(-(((h - 11) / 9) ** 2)); return [Math.cos(a) * Math.max(0.01, r), h, Math.sin(a) * Math.max(0.01, r) * wide]; }, { colour: face, glow: 0.05 });
   // Longer hairs at the cheeks.
   for (const e of [-1, 1]) s.ball([4, 11, e * 17], [10, 8.5, 7.5], { colour: face, glow: 0.05, tufts: 190, long: 3.4 }, 20, 14);
   for (const e of [-1, 1]) {
     s.ball([20.4, 9.6, e * 5], [7, 5.9, 7], { colour: () => BELLY, glow: 0.07 }, 24, 16);
-    s.limb([[-3, 27, e * 13.5], [-2.6, 34, e * 15], [-3, 40, e * 16.4], [-3.4, 45.5, e * 17.4]], (t) => 9.4 * (1 - t) ** 0.75 + 0.3, { colour: (u, v) => mix(FUR, DEEP, smooth(0.6, 0.9, v)), glow: 0.05, tufts: 60, long: 1.6 }, 20, 18);
+    s.limb([[-3, 27, e * 13.5], [-2.6, 34, e * 15], [-3, 40, e * 16.4], [-3.4, 45.5, e * 17.4]], (t) => 9.4 * (1 - t) ** 0.75 + 0.3, { colour: (u, v) => mix(FUR, DEEP, ease(0.6, 0.9, v)), glow: 0.05, tufts: 60, long: 1.6 }, 20, 18);
     s.limb([[3.4, 29, e * 13.7], [3.6, 34, e * 15], [1.4, 39, e * 16.3], [-1.4, 42.6, e * 17]], (t) => 5.4 * (1 - t) ** 0.8 + 0.2, { colour: (u, v) => mix(PINK, "#c4586e", v), glow: 0.12 }, 14, 14);
     for (let i = 0; i < 3; i++) s.limb([[25, 9.4 + i * 1.5, e * 8], [28.4 - i, 10 + i * 2.6, e * 16], [27 - i * 2.4, 7.4 + i * 4.4, e * 27]], (t) => 0.36 - t * 0.28, { colour: () => "#fffaf0", glow: 0.75 }, 5, 10);
     // The mouth, smiling in its sleep.
@@ -194,7 +193,7 @@ function* cat(y: Yard): Steps {
   const head = s.mesh(y.light, { to: where }); head.position.set(HX, BED, HZ); head.rotation.y = LOOK_; head.scale.setScalar(1.3); y.extra.push(head);
   yield;
   const eye = new THREE.Group(), seen = where.clone().multiply(new THREE.Matrix4().makeTranslation(15.6, 20.4, 8.8));
-  s.ball([0, 0, 0], [6.1, 6.1, 6.1], { colour: (u, v, p) => { const d = p[0] / 6.1, slit = Math.abs(p[2]) < 1.15 * Math.max(0, 1 - (p[1] / 4.6) ** 2) && d > 0.5; return slit ? "#17112a" : mix("#e8ff5a", "#3fae4a", smooth(0.97, 0.6, d)); }, glow: 0.85 }, 40, 28);
+  s.ball([0, 0, 0], [6.1, 6.1, 6.1], { colour: (u, v, p) => { const d = p[0] / 6.1, slit = Math.abs(p[2]) < 1.15 * Math.max(0, 1 - (p[1] / 4.6) ** 2) && d > 0.5; return slit ? "#17112a" : mix("#e8ff5a", "#3fae4a", ease(0.97, 0.6, d)); }, glow: 0.85 }, 40, 28);
   s.ball([5.7, 2.4, 1.9], [0.75, 0.75, 0.75], { colour: () => "#ffffff", glow: 2.4 }, 8, 6);
   const white = s.mesh(y.light, { to: seen, shadow: false });
   lid(s, [0, 0, 0], FUR, DEEP); const cover = s.mesh(y.light, { to: seen, shadow: false }); eye.position.set(15.6, 20.4, 8.8); eye.add(white, cover); head.add(eye); head.userData.eye = eye;
@@ -255,7 +254,10 @@ function book(k: Kit, x: number, y: number, z: number, turn: number, long: numbe
 /** Picture books up to the blanket, the bookcase, cushions below the leap, and building blocks down to the floor. */
 function* props(y: Yard): Steps {
   const { kit: k, main: p, t, rnd } = y, c = S(), g = partsOf(t), names: Cell[] = [c.sheep, c.nine, c.tax, c.train, c.ghost], cut = t.paths[1];
-  let n = 0; for (let s = g.books + 4; s < g.bed - 2; s += 13, n++) { yield; const top = Math.min(heightAt(p, s - 7, 0), heightAt(p, s + 7, 0)) - 0.9, q = y.at(s, 0), many = Math.max(1, Math.round(top / 3)), each = top / many, w = (y.wall(s, 1) + 2.6) * 2; if (top < 0.8) continue; for (let i = 0; i < many; i++) book(k, q.x, FLOOR + i * each, q.z, q.turn + (rnd() - 0.5) * 0.16, 15 + rnd() * 2, w + rnd() * 5, each, TOYS[(n * 2 + i) % 6]); }
+  let n = 0; for (let s = g.books + 4; s < g.bed - 2; s += 13, n++) { yield; const top = Math.min(heightAt(p, s - 7, 0), heightAt(p, s + 7, 0)) - 0.9, q = y.at(s, 0), many = Math.max(1, Math.round(top / 3)), each = top / many, w = (y.wall(s, 1) + 2.6) * 2; if (top < 0.8) continue;
+    // Where the shortcut runs through the stack, it stops below it.
+    let under = Infinity; for (let i = 0; i < cut.n; i++) { const dx = cut.x[i] - q.x, dz = cut.y[i] - q.z, long = dx * Math.cos(q.turn) + dz * Math.sin(q.turn), across = dz * Math.cos(q.turn) - dx * Math.sin(q.turn); if (Math.abs(long) < 9 + cut.half[i] && Math.abs(across) < w / 2 + 2.5 + cut.half[i]) under = Math.min(under, cut.z[i] - 0.3); }
+    for (let i = 0; i < many; i++) { const turn = q.turn + (rnd() - 0.5) * 0.16, long = 15 + rnd() * 2, wide = w + rnd() * 5; if (FLOOR + (i + 1) * each <= under) book(k, q.x, FLOOR + i * each, q.z, turn, long, wide, each, TOYS[(n * 2 + i) % 6]); } }
   // Something to lie on for the fort: long cushions, one after the other.
   yield; const soft = (q: Path, from: number, to: number, over: number, cols: string[], step = 3) => sweep(k, q, from, to, step, (s) => { const L = y.wall(s, -1, q), R = y.wall(s, 1, q), h = heightAt(q, s, 0) - FLOOR, u = ((s - from) % 21) / 21, o = over * (0.45 + 0.55 * Math.sin(u * Math.PI)) * Math.min(1, h / 5) * Math.min(1, (s - from + 2) / 14); return [[-L - 0.3, -h], [-L - o, -h * 0.62], [-L - o * 0.9, -h * 0.3], [-L - 0.36, -0.5], [R + 0.36, -0.5], [R + o * 0.9, -h * 0.3], [R + o, -h * 0.62], [R + 0.3, -h]]; }, (i, j) => (j === 3 ? null : { color: cols[Math.floor((i * step) / 21) % cols.length], foot: j === 0 || j === 6 ? 0.8 : 1 }), true);
   soft(cut, 45, cut.length - 16, 3.4, ["#ff8fc0", "#8a6cff", MINT, WARM]); soft(p, g.land + 0.5, g.blocks, 6, [MINT, "#ff8fc0", WARM, "#8a6cff", "#ff9a86"]);
@@ -267,8 +269,28 @@ function* props(y: Yard): Steps {
   yield; const x0 = y.at(g.lip, 0).x + 0.3, x1 = 150, Z = 64, D = 19, T = SHELF - 1.2; k.put((x0 + x1) / 2, FLOOR, Z); k.box(0, T - 1.6, 0, x1 - x0, 1.9, D, { color: CREAM }, { under: true }); k.box(0, 0, 0, x1 - x0, 2.4, D, { color: CREAM }); k.box(0, 12.8, 0, x1 - x0, 1.5, D, { color: CREAM }, { under: true }); for (let i = 0; i <= 4; i++) k.box(-(x1 - x0) / 2 + ((x1 - x0 - 1.6) * i) / 4 + 0.8, 0, 0, 1.6, T, D, { color: CREAM });
   let m = 0; for (const [base, room_] of [[2.4, 10.4], [14.3, 9.8]]) for (let x = x0 + 2.4; x < x1 - 4; m++) { if (!(m & 7)) yield; const w = 2.6 + rnd() * 3.4, h = room_ * (0.72 + rnd() * 0.24), wall = [0, 1, 2, 3, 4].some((i) => Math.abs(x0 + ((x1 - x0 - 1.6) * i) / 4 + 0.8 - (x + w / 2)) < w / 2 + 1); if (wall || m % 13 === 12) { x += wall ? 1 : 4; continue; } const color = TOYS[(m * 5 + (base > 5 ? 2 : 0)) % 6]; k.put(x + w / 2, base, Z); k.box(0, 0, 0, w - 0.3, h, D - 3.4, { color, foot: 0.8 }, { top: { color: CREAM } });
     if (w > 3.6) for (const e of [-1, 1]) { const f = (a: number, b: number): V3 => [-e * a * (w * 0.32), h * (0.5 + b * 0.44), -e * (D / 2 - 1.6)], cell = names[m % 5]; k.quad(f(-1, 1), f(-1, -1), f(1, -1), f(1, 1), { color: "#ffffff", cell, glow: 0.45 }); } else k.box(0, h * 0.72, 0, w - 0.2, h * 0.08, D - 3.2, { color: WARM }); x += w; }
+  if (!software) { yield; upright(y, names, Z - 17, x0); }
   // A toy chest at the corner, and a ruler from there to the bed.
   yield; k.put(180, FLOOR, 78); k.box(0, 0, 0, 58, T - 3, 52, { color: BRICK, foot: 0.8 }); k.box(0, T - 3, 0, 61, 3, 55, { color: "#f06a55" }, { under: true }); for (const [turn, w] of [[Math.PI, 58], [Math.PI / 2, 52], [-Math.PI / 2, 52]] as const) { k.put(180, FLOOR, 78, turn); const d = w === 58 ? 26 : 29; for (const e of [-1, 1]) k.box(e * w * 0.38, 0, d, 4, T - 3, 0.8, { color: WARM }); k.board(0, 9, d + 0.3, 30, 7.5, c.toy, 0.7); }
+}
+/** The next case, a little lower than the road and well away from it, with the tallest books of the room on top: they lean on each other, with a toy here and there. */
+function upright(y: Yard, names: Cell[], z: number, x0: number): void {
+  const { kit: k } = y, base = SHELF - 5, D = 9, gold: Paint = { color: WARM, glow: 0.3, foot: 1 }, ok = (x: number) => Math.min(y.free(x, z), y.free(x, z + D / 2), y.free(x, z - D / 2)) > 2.6 && y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + 5); let from = 130, to = x0 + 6; while (from > to && !ok(from)) from--; let end = from; while (end > to && ok(end)) end--; if (from - end < 24) return; to = end;
+  const mid = (from + to) / 2, long = from - to; k.put(mid, FLOOR, z); k.box(0, 0, 0, long, base - FLOOR, D, { color: CREAM, foot: 0.7 }); k.put(mid, base, z); k.box(0, 0, 0, long + 1.4, 0.9, D + 1, { color: WARM }, { under: true });
+  // You come from where x is large, so a book shows its cover to you, and its back to the road.
+  let n = 0; for (let x = from - 1; x > to + 8; n++) {
+    if (n % 7 === 6) { k.put(x - 4, base + 0.9, z + 0.5); if (n % 2) { k.box(0, 0, 0, 5, 5, 5, { color: BLUE }); k.box(0.4, 5, 0, 4.2, 4.2, 4.2, { color: "#ff8fc0" }); } else { k.ball(0, 3.2, 0, 3.2, { color: BRICK, sun: "#ffb09a" }, 1, 2); k.round(0, 2.6, 0, [[3.22, 0], [3.26, 0.6], [3.22, 1.2]], 20, { color: CREAM }); } x -= 9; continue; }
+    const w = 2.2 + ((n * 37) % 5) * 0.42, h = 9.5 + ((n * 23) % 7) * 0.72, color = TOYS[(n * 5) % 6], first = n % 7 === 0, a = x - w, d = D - 1.6; k.put(a + w / 2, base + 0.9, z);
+    k.box(0, 0, -0.3, w - 0.5, h - 0.35, d - 0.5, { color: "#fff3dc", foot: 0.85 }); for (const e of [-1, 1]) k.box(e * (w / 2 - 0.16), 0, 0, 0.3, h, d, { color, foot: 0.75 });
+    // Its back is round, with golden lines and a title.
+    const W = w / 2, line = [[-W, 0], [-W * 0.5, 0.42], [W * 0.5, 0.42], [W, 0]], F = d / 2, ring = (y0: number, y1: number, out: number, q: Paint) => { for (let i = 0; i < 3; i++) { const [p, u] = line[i], [r, v] = line[i + 1]; k.quad([p, y0, F + u + out], [r, y0, F + v + out], [r, y1, F + v + out], [p, y1, F + u + out], q); } };
+    ring(0, h, 0, { color, foot: 0.75 }); for (const t of [0.07, 0.13, 0.86, 0.92]) ring(h * t, h * t + 0.22, 0.05, gold);
+    if (w > 2.9) { const u = w * 0.23, cell = names[n % 5]; k.quad([-u, h * 0.8, F + 0.5], [-u, h * 0.2, F + 0.5], [u, h * 0.2, F + 0.5], [u, h * 0.8, F + 0.5], { color: "#ffffff", cell, glow: 0.4 }); } else { const r = w * 0.2; for (const t of [0.35, 0.5, 0.65]) k.quad([0, h * t - r * 1.5, F + 0.5], [r, h * t, F + 0.5], [0, h * t + r * 1.5, F + 0.5], [-r, h * t, F + 0.5], gold); }
+    // The cover of the first one of a row: a frame, a title and a moon.
+    if (first) { k.put(a + w + 0.02, base + 0.9, z, -Math.PI / 2); const f = (x1: number, x2: number, y1: number, y2: number) => k.quad([x1, y1, 0.02], [x2, y1, 0.02], [x2, y2, 0.02], [x1, y2, 0.02], gold); f(-3, 3, 0.7, 0.9); f(-3, 3, h - 0.9, h - 0.7); f(-3, -2.8, 0.7, h - 0.7); f(2.8, 3, 0.7, h - 0.7); k.board(0, h * 0.68, 0.05, 5.2, 1.3, names[(n / 7 + 2) % 5 | 0], 0.5); for (const [r, u, c, o] of [[1.7, 0, WARM, 0.04], [1.5, 0.75, color, 0.07]] as const) for (let i = 0; i < 18; i++) { const g = (j: number): V3 => [u + Math.cos(j * 0.349) * r, h * 0.4 + Math.sin(j * 0.349) * r, o]; k.tri([u, h * 0.4, o], g(i), g(i + 1), { color: c, glow: r > 1.6 ? 0.4 : 0 }); } }
+    x -= w + 0.08;
+  }
+  for (let x = from - 10; x > to; x -= 26) y.light.add(x, base + 13, z + 9, WARM, 0.9, 20);
 }
 /** A pillow that stands on its side: thick in the middle, thin at the edge, with corners that stick out and a pattern. */
 function pillow(k: Kit, w: number, h: number, thick: number, a: string, b: string, kind: number): void {

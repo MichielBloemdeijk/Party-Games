@@ -5,7 +5,7 @@ import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { heightAt, spot, type Track } from "../../track.ts";
 import { DRAIN } from "../../tracks/deep.ts";
-import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
+import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type Steps, type V3, ease } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { dot, paper, plain, poly, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -13,6 +13,7 @@ import type { Site } from "./place.ts";
 import { reefs, scaly } from "./reef.ts";
 import { seafloor } from "./seafloor.ts";
 import { boat, palm, stall, stone, string, tube } from "./shapes.ts";
+import { NZ } from "./glsl.ts";
 
 // The bottom of the sea on the day somebody pulled the plug. The water has moved aside and stands in walls, with fish in it. A harbour without water, a wreck
 // to drive through, a ship that stands on its nose, the drain, a wood of kelp, and a serpent that swims over the road and never gets to the other side.
@@ -38,7 +39,7 @@ const S = signs({
 const TOP = 20, DRAINED = -22.5;
 const LOOK = { hazeFrom: 70, hazeTo: 640, haze: "#4fb9bd", power: 3.7, fill: 1.35, key: "#fff0cc", from: [-0.34, 1, 0.3] as [number, number, number], sky: "#a8f0f0", ground: "#7f9a80", top: "#1b86c4", mid: "#5cc9de", horizon: "#d2f7ee", low: "#4fb9bd", clouds: 0.6, edge: "#c9fff4" };
 const RUST = "#a6492e", CORAL = ["#ff6f59", "#ff9a5a", "#ff5f9e", "#c77dff", "#ffd166", "#f4f0e0"], ROCK = ["#4f7f86", "#5d8f8c", "#6b8a7c", "#48707c", "#7b9a86"], WOOD = ["#7a5238", "#896044", "#6d4a34", "#957052"];
-const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The part of the shortcut that runs through the wreck and over its deck, in metres of the shortcut. */
 const WRECK = { from: 70, open: 122, to: 189 };
 
@@ -169,7 +170,7 @@ function* water(loops: readonly Foot[][]): Steps<THREE.Mesh> {
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
     vertexShader: "attribute vec4 more; attribute vec2 tangent_; uniform float time; varying vec4 q; varying vec3 eye, at;\n#include <fog_pars_vertex>\nvoid main() { q = more; vec3 p = position; float crest = smoothstep(.8, 1., min(more.w, 1.)); p.y += crest * (sin(more.x * .29 + time * 1.5) * .42 + sin(more.x * .11 - time * .9) * .55); at = p; vec3 d = p - cameraPosition; eye = vec3(dot(d.xz, tangent_), d.y, dot(d.xz, vec2(tangent_.y, -tangent_.x))); vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
     fragmentShader: `varying vec4 q; varying vec3 eye, at; uniform float time; uniform sampler2D noise; uniform vec4 holes[6];\n#include <fog_pars_fragment>\n${WEB}
-      vec4 nz(vec2 p) { return texture2D(noise, p); }
+      ${NZ}
       // What stands far inside the water: the same place moves less when it is further away.
       vec2 way_() { return eye.xy / max(6., abs(eye.z)); }
       float hill(float far, float seed, float high) { vec2 p = q.xy + way_() * far; float h = nz(vec2(p.x * .0047 + seed, seed)).r * 1.3 + nz(vec2(p.x * .023, seed + .3)).g * .28 - .42; return smoothstep(.35, -.35, p.y - (-15. + h * high)); }

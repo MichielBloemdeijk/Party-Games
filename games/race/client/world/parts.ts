@@ -8,7 +8,7 @@ import { along, heightAt, nearest, spot, type Path, type Track } from "../../tra
 import { Kit, Light, type Paint, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
 import { People } from "./people.ts";
-import type { Edge } from "./road.ts";
+import { onRoad, type Edge } from "./road.ts";
 
 // What all three places use: lamps, stands with people, boards, arches, arrows on the road. A place puts them where it wants.
 
@@ -82,7 +82,9 @@ export class Yard {
   }
   /** A board on two legs beside the road, that looks at who comes. */
   sign(s: number, side: number, cell: Cell, o: { w?: number; h?: number; up?: number; glow?: number; off?: number; p?: Path; turn?: number; pole?: string } = {}): void {
-    const p = o.p ?? this.main, w = this.at(s, side * (this.wall(s, side, p) + (o.off ?? 1.6)), 0, p), W = o.w ?? 4, H = o.h ?? W / 4, up = o.up ?? 2, k = this.kit, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y)); if (this.blocks(w.x, w.z, w.y, p, W * 0.4 + 0.5) || (W > 2 && this.taken.some((q) => Math.hypot(q.x - w.x, q.z - w.z) < q.r + W * 0.5 + 1))) return; k.put(w.x, w.y, w.z, w.turn + (o.turn ?? 0));
+    const p = o.p ?? this.main, W = o.w ?? 4, edge = this.wall(s, side, p),
+      // Far enough out that no part of the board hangs over the road.
+      w = this.at(s, side * Math.max(edge + (o.off ?? 1.6), p.half[nearest(p, s)] + 0.65 + W / 2), 0, p), H = o.h ?? W / 4, up = o.up ?? 2, k = this.kit, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y)); if (this.blocks(w.x, w.z, w.y, p, W * 0.4 + 0.5) || (W > 2 && this.taken.some((q) => Math.hypot(q.x - w.x, q.z - w.z) < q.r + W * 0.5 + 1))) return; k.put(w.x, w.y, w.z, w.turn + (o.turn ?? 0));
     for (const z of W > 2 ? [-W * 0.35, W * 0.35] : [0]) k.box(0.08, foot, z, 0.13, up + H - foot, 0.13, { color: o.pole ?? "#30365c" });
     k.box(0.02, up - 0.08, 0, 0.1, H + 0.16, W + 0.16, { color: "#1b2040", foot: 1 }); k.quad([-0.05, up, -W / 2], [-0.05, up, W / 2], [-0.05, up + H, W / 2], [-0.05, up + H, -W / 2], { color: "#ffffff", cell, glow: o.glow ?? 0.35 });
   }
@@ -102,7 +104,7 @@ export class Yard {
     const cut = this.t.cuts[number - 1], a = this.at(30, 0, 0, p), q = this.at(cut.from + 30, 0), side = -(a.x - q.x) * Math.sin(q.turn) + (a.z - q.z) * Math.cos(q.turn) > 0 ? 1 : -1; this.sign(cut.from - 48, side, cell, { w: 6.4, up: 1.7, off: 1.3, glow: 1.2 });
   }
   /** Tyres where a wall ends. */
-  ends(list: readonly Edge[], colors: [string, string]): void { for (const e of list) { const p = this.t.paths[e.path], w = this.at(e.i * p.step, e.side * (this.wall(e.i * p.step, e.side, p) + 0.35), 0, p), k = this.kit; k.put(w.x, w.y, w.z); for (let i = 0; i < 4; i++) k.round(0, i * 0.34, 0, [[0.46, 0], [0.6, 0.09], [0.6, 0.25], [0.46, 0.34]], 9, { color: colors[i & 1], foot: 0.8 }); k.round(0, 1.36, 0, [[0.46, 0], [0, 0.02]], 9, { color: "#20243c" }); } }
+  ends(list: readonly Edge[], colors: [string, string]): void { for (const e of list) { const p = this.t.paths[e.path], s = e.i * p.step, w = this.at(s, e.side * Math.max(this.wall(s, e.side, p) + 0.35, p.half[e.i] + 1.15), 0, p), k = this.kit; if (onRoad(this.t, e.path, w.x, w.z, w.y, 1.1)) continue; k.put(w.x, w.y, w.z); for (let i = 0; i < 4; i++) k.round(0, i * 0.34, 0, [[0.46, 0], [0.6, 0.09], [0.6, 0.25], [0.46, 0.34]], 9, { color: colors[i & 1], foot: 0.8 }); k.round(0, 1.36, 0, [[0.46, 0], [0, 0.02]], 9, { color: "#20243c" }); } }
 }
 
 // ---------------------------------------------------------------- on the road
