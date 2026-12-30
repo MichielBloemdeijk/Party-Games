@@ -69,7 +69,7 @@ A quick glass note marks a selection. Two rising tones follow a move, with a low
 
 `client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. The low pulse comes in with ten seconds left to plan. At five the drum takes over from the tune. You hear both again during the film. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.
 
-In a campaign the calm music is for the map and the dark one for the finale. The pulse climbs an octave with ten seconds left in the finale, then another with five. The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
+In a campaign the calm music is for the map and the dark one for the finale. The pulse climbs an octave with ten seconds left in the finale, then another with five. The **Music** slider under **Settings** turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
 
 ## The other modes, and why
 
@@ -109,7 +109,7 @@ The mode Campaign: One Evening is Flare with the other games in it: four chapter
 - From chapter 2 the half of the empires with the fewest stars gets extra minerals and science every round (`aid`), so a campaign is not decided halfway.
 - Chapter 2 opens science, ideas, deals and the market, and chapter 3 wonders.
 - At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it. The finale compares crowns, then surviving units. Whoever holds every place for 20 seconds ends the act, and wins the battle in the last one. Without any place your ships hit harder, and every place you take steals a tenth of the crowns of its owner. If both are tied, the game draws lots among those still tied.
-- It needs two thirds of the people. After a 20-minute wait half can resume and keep playing. If they pause again, two thirds must return before the next restart. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, Go on with it in the menu brings it back.
+- It needs two thirds of the people. After a 20-minute wait half can resume and keep playing. If they pause again, two thirds must return before the next restart. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, **Go on with the last campaign** in the lobby brings it back.
 - After a chapter there is time to visit your ship and open the crates that it got. A ship with the right parts gives a little back: at most `shipGift` (2) of energy, minerals or science.
 - Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.
 - Every second chapter ends with a big game of a few minutes, such as Breach, and without laws.

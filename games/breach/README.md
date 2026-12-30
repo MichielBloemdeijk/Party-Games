@@ -61,7 +61,7 @@ A pick leaves a short rattle of loose rock. In the ice the same hit crunches and
 
 All skins play the same tune in `client/music.ts`. The dwarves have it low, with open fifths and a hammer on the beat. For the astronauts it floats, with long echoes and small notes that go round. The penguins have a music box that waddles. It is calm while you dig, silent when the wall groans and falls, quicker in the fight, and in minor for the last stand. In the last ten seconds before the cave starts to fall and again as the safe ground runs out, the drum answers itself. At five seconds the bass gets a high echo. When the match is over you hear the start of the tune once more, and it ends high. It is much quieter than the sounds of the game, because those tell you something.
 
-The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. Under Musical Statues there is only the march of the law. `STYLES` has the notes of every skin and `BANDS` the instruments.
+The **Music** slider under **Settings** turns it off on this device, together with the tune of the lobby. Under Musical Statues there is only the march of the law. `STYLES` has the notes of every skin and `BANDS` the instruments.
 
 ## Where things are
 
