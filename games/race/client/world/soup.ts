@@ -190,8 +190,8 @@ function ladle(y: Yard, c: ReturnType<typeof S>): void {
 // ---------------------------------------------------------------- the town
 
 const WALLS = ["#f0e2bd", "#d9a58c", "#a9bfae", "#e6c987", "#9fb3b8", "#cf9a78"], ROOFS = [TOMATO, "#4f5f7a", "#7d4a5e", "#5f7a56", "#b5562f"];
-/** A house that leans: a floor of stone, a wider one of beams and plaster above it, and a roof with its ridge askew. It stands where `k.put` was called last. */
-function house(k: Kit, rnd: () => number, w: number, d: number, h: number, lit = 0.6): void {
+/** A house that leans, without windows at the back when nobody comes there: a floor of stone, a wider one of beams and plaster above it, and a roof with its ridge askew. It stands where `k.put` was called last. */
+function house(k: Kit, rnd: () => number, w: number, d: number, h: number, lit = 0.6, back = true): void {
   const lx = (rnd() - 0.5) * h * 0.24, lz = (rnd() - 0.5) * h * 0.2, wall = WALLS[Math.floor(rnd() * WALLS.length)], roof = ROOFS[Math.floor(rnd() * ROOFS.length)], beam: Paint = { color: "#5a3f30" }, floors = Math.max(2, Math.round(h / 4.2)), each = h / floors, low = floors > 2 ? 1 : 0.9;
   const P = (a: number, b: number, y: number, out = 1): V3 => { const t = y / h; return [a * w * 0.5 * out + lx * t * t, y, b * d * 0.5 * out + lz * t * t]; }, F = [(u: number, o: number): [number, number] => [u, o], (u: number, o: number): [number, number] => [o, -u], (u: number, o: number): [number, number] => [-u, -o], (u: number, o: number): [number, number] => [-o, u]];
   for (let f = 0; f < floors; f++) {
@@ -199,7 +199,7 @@ function house(k: Kit, rnd: () => number, w: number, d: number, h: number, lit =
     for (let i = 0; i < 4; i++) {
       const at = (u: number, y: number, off = 0): V3 => { const [a, b] = F[i](u, 1 + off), v = P(a, b, y, g); return v; }; k.quad(at(-1, y0), at(1, y0), at(1, y1), at(-1, y1), { color: stone ? "#8a8b7c" : wall, foot: f ? 0.86 : 0.6 });
       if (!stone) { k.quad(at(-1, y0, 0.012), at(1, y0, 0.012), at(1, y0 + 0.45, 0.012), at(-1, y0 + 0.45, 0.012), beam); if (f === floors - 1) k.quad(at(-1, y1 - 0.4, 0.012), at(1, y1 - 0.4, 0.012), at(1, y1, 0.012), at(-1, y1, 0.012), beam); }
-      const n = (i % 2 ? d : w) > 8 ? 3 : 2; for (let j = 0; j < n; j++) { if (rnd() > (stone ? 0.55 : 0.85)) continue; const u = ((j + 0.5) / n) * 2 - 1, on = rnd() < lit, s = 0.62 / n, a = y0 + each * 0.32, b = y0 + each * 0.8; k.quad(at(u - s - 0.05, a - 0.18, 0.016), at(u + s + 0.05, a - 0.18, 0.016), at(u + s + 0.05, b + 0.18, 0.016), at(u - s - 0.05, b + 0.18, 0.016), beam); k.quad(at(u - s, a, 0.03), at(u + s, a, 0.03), at(u + s, b, 0.03), at(u - s, b, 0.03), on ? { color: rnd() < 0.8 ? "#ffcf6a" : "#ff9f4a", glow: 2, foot: 1 } : { color: "#3c4c50", foot: 1 }); }
+      if (i === 2 && !back) continue; const n = (i % 2 ? d : w) > 8 ? 3 : 2; for (let j = 0; j < n; j++) { if (rnd() > (stone ? 0.55 : 0.85)) continue; const u = ((j + 0.5) / n) * 2 - 1, on = rnd() < lit, s = 0.62 / n, a = y0 + each * 0.32, b = y0 + each * 0.8; k.quad(at(u - s - 0.05, a - 0.18, 0.016), at(u + s + 0.05, a - 0.18, 0.016), at(u + s + 0.05, b + 0.18, 0.016), at(u - s - 0.05, b + 0.18, 0.016), beam); k.quad(at(u - s, a, 0.03), at(u + s, a, 0.03), at(u + s, b, 0.03), at(u - s, b, 0.03), on ? { color: rnd() < 0.8 ? "#ffcf6a" : "#ff9f4a", glow: 2, foot: 1 } : { color: "#3c4c50", foot: 1 }); }
     }
   }
   const g = 1.14 + 0.07 * Math.min(2, floors - low), H = h + Math.min(w, d) * (0.62 + rnd() * 0.4), sk = (rnd() - 0.5) * w * 0.3, e = (a: number, b: number): V3 => { const v = P(a, b, h, g); return [v[0], h - 0.4, v[2]]; }, r = (a: number): V3 => [lx + sk + a * w * 0.44, H + a * (rnd() - 0.5) * 1.2, lz], A = r(-1), B = r(1), q: Paint = { color: roof, foot: 0.8 };
@@ -213,12 +213,12 @@ function* town(y: Yard, c: ReturnType<typeof S>): Steps {
   // Along the road first, with their fronts to it. Next to a road on legs they are so high that you drive between the roofs.
   for (const off of [0, 1]) for (let s = 0; s < main.length; s += 6) { yield; for (const side of [-1, 1]) {
     const w = 8 + rnd() * 4, d = 7.5 + rnd() * 3, r = Math.max(w, d) * 0.62, q = y.at(s, side * (y.wall(s, side) + r + 1 + rnd() * 1.4 + off * 13)); if (!fits(q.x, q.z, r)) continue;
-    const road = heightAt(main, s, 0), h = road > 5 ? road + (off ? 2 : -3.4) + rnd() * 4 : 8 + rnd() * 5 + off * 5; k.put(q.x, STREET, q.z, q.turn + (side > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.24); house(k, rnd, w, d, Math.max(8, h)); put.push([q.x, q.z, r]);
+    const road = heightAt(main, s, 0), h = road > 5 ? road + (off ? 2 : -3.4) + rnd() * 4 : 8 + rnd() * 5 + off * 5; k.put(q.x, STREET, q.z, q.turn + (side > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.24); house(k, rnd, w, d, Math.max(8, h), 0.6, false); put.push([q.x, q.z, r]);
     if (!off && road < 2 && rnd() < 0.4) { const cell = cells[n++ % cells.length]; k.box(0, 3.4, d * 0.5 + 0.5, 6.4, 1.8, 0.3, { color: INK }); k.board(0, 3.5, d * 0.5 + 0.7, 6.2, 1.55, cell, 1.2); const [a, b, e] = k.world(0, 4, d * 0.5 + 2.4); y.light.add(a, b, e, GOLD, 1.5, 12); }
     if (!off && road > 5 && rnd() < 0.5) { const [a, b, e] = k.world(0, h - 1, d * 0.5 + 1); y.light.add(a, b, e, GOLD, 1.3, 13); }
   } }
   // And the streets behind them, less and less of it, because the steam hides them.
-  for (let i = 0; i < 520 && put.length < 230; i++) { if (!(i & 7)) yield; const x = -330 + rnd() * 650, z = -345 + rnd() * 580, w = 9 + rnd() * 4, d = 9 + rnd() * 4, r = 8; const free = y.free(x, z); if (free > 62 || !fits(x, z, r)) continue; k.put(x, STREET, z, rnd() * 6.3); house(k, rnd, w, d, 9 + rnd() * 13, 0.7); put.push([x, z, r]); }
+  for (let i = 0; i < 520 && put.length < 190; i++) { if (!(i & 7)) yield; const x = -330 + rnd() * 650, z = -345 + rnd() * 580, w = 9 + rnd() * 4, d = 9 + rnd() * 4, r = 8; const free = y.free(x, z); if (free > 62 || !fits(x, z, r)) continue; k.put(x, STREET, z, rnd() * 6.3); house(k, rnd, w, d, 9 + rnd() * 13, 0.7); put.push([x, z, r]); }
   yield* veilOff(y, k);
 }
 
@@ -296,7 +296,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (const [a, h] of [[0.5, 27], [2.6, 25], [4.7, 27]] as const) string(k, [Math.cos(a) * 5, 30, Math.sin(a) * 5], [Math.cos(a) * 60, h, Math.sin(a) * 60], 1.6, [GOLD, TOMATO, "#d8ff8a"], 1.8, 0.24);
   yield; y.arch(300, c.fog, { high: 7.2, color: "#4a3a34", glow: 1.1 }); y.arch(1105, c.roofs, { high: 7, color: "#4a3a34", glow: 1.1 }); y.arch(2130, all.juice, { high: 7.4, color: "#4a3a34", glow: 1.1 });
   yield; for (const [s, side, cell, glow] of [[182, 1, c.here, 0.9], [262, 1, c.menu, 0.9], [470, 1, c.lost, 0.9], [640, 1, c.here, 0.9], [820, 1, c.inn, 0.9], [940, 1, c.here, 0.9], [1225, -1, c.lost, 0.9], [L - 112, 1, c.queue, 0.9], [1470, -1, c.swim, 0.9], [t.jumps[0].s - 34, -1, c.bread, 1.1]] as const) y.sign(s, side, cell, { w: 6.8, up: 1.6, off: 1.4, glow, pole: WOOD });
-  yield; for (const [s, side] of [[566, -1], [866, -1], [1030, -1], [1700, -1], [1800, -1], [2040, -1]] as const) y.brake(s, side);
+  yield; for (const [s, side] of [[566, -1], [866, -1], [1030, -1], [1800, -1], [2040, -1]] as const) y.brake(s, side);
   yield; people(y); yield* town(y, c); yield* garden(y, high, c);
 
   // Slabs in the town, and earth in the garden.
