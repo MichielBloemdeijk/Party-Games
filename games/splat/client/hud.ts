@@ -49,7 +49,7 @@ const GOAL: Record<string, [string, string]> = {
 };
 /** The one thing you have to know, in at most eight words. The little film of films.ts shows the same. */
 const TIP: Record<string, string> = {
-  ladder: "Every splat gives you the next gun.", lastball: "Hit somebody, and you get a new ball.", sticks: "Your can takes all of somebody's points.",
+  ladder: "Every splat gives you the next gun.", lastball: "Missed? Dash into someone for another ball.", sticks: "Your can takes all of somebody's points.",
   infected: "Run! Shoot them before they touch you.", zones: "Stand on a checkpoint until it is yours.", hill: "Stand on the star. It moves.",
   flags: "Grab their flag and run home with it.", tags: "Pick up the blot that they leave.", battle: "Stand on a checkpoint until it is yours.",
 };
