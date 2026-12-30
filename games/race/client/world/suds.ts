@@ -36,7 +36,7 @@ function material(kind: Finish): THREE.Material {
     : kind === "chrome" ? patch(base, { ...common, end: `${SEE} vec3 tint = mix(vec3(1.), diffuseColor.rgb, .75); outgoingLight = mix(outgoingLight, roomSeen(R) * tint * 1.35, .66) + lampSeen(R) * tint * .8;` })
     // Towelling: loops of thread that catch the light, and a soft edge against it.
     : kind === "terry" ? patch(base, { ...common,
-      color: "vec3 q = floor(vAt * 2.4); float h = fract(sin(dot(q, vec3(12.99, 78.23, 37.71))) * 43758.5); float near = smoothstep(220., 40., distance(vAt, cameraPosition)); diffuseColor.rgb *= 1. + (h - .5) * .34 * near + .05 * sin(vAt.y * 2.1) * near;",
+      color: "vec3 q = floor(vAt * 3.7); float h = fract(sin(dot(q, vec3(12.99, 78.23, 37.71))) * 43758.5); float near = smoothstep(220., 40., distance(vAt, cameraPosition)); diffuseColor.rgb *= 1. + (h - .5) * .15 * near + .05 * sin(vAt.y * 2.1) * near;",
       end: `${SEE} outgoingLight += diffuseColor.rgb * f * .45;` })
     : patch(base, { ...common, end: `${SEE} outgoingLight += diffuseColor.rgb * vec3(1.3, 1.4, .5) * f * .6 + lampSeen(R) * .16;` });
   made.set(kind, m); return m;
@@ -139,7 +139,7 @@ if (floorish < .5) {
   glazeAdd += vec3(.35, .75, .8) * c * exp(-length(vAt.xz - vec2(70., -214.)) / 190.) * (ceiling > .5 ? .34 : .22) * smoothstep(3., 12., h);
 }
 // The ceiling: a warm ring of light around the lamp in the middle.
-if (ceiling > .5) { float r = length(vAt.xz - vec2(45., -155.)); glazeAdd += diffuseColor.rgb * vec3(.36, .22, .2) * (.5 + .5 * exp(-r * r / 90000.)) + vec3(.55, .34, .18) * exp(-r * r / 26000.) + vec3(1.6, 1.25, .8) * smoothstep(30., 27., r) + vec3(.5, .3, .14) * smoothstep(3., 0., abs(r - 40.)); }
+if (ceiling > .5) { float r = length(vAt.xz - vec2(45., -155.)); glazeAdd += diffuseColor.rgb * vec3(.34, .22, .11) * (.5 + .5 * exp(-r * r / 90000.)) + vec3(.55, .34, .18) * exp(-r * r / 26000.) + vec3(1.6, 1.25, .8) * smoothstep(30., 27., r) + vec3(.5, .3, .14) * smoothstep(3., 0., abs(r - 40.)); }
 // Where it is steamy the wall is wet, and drops run down it.
 if (wall > .5 && h < 117. && dist < 620.) {
   vec2 q = vec2(along / 5.5, h / 22.); float col = floor(q.x), r1 = hash21(vec2(col, 1.3));
@@ -167,8 +167,9 @@ export function mood(y: Yard, floor: number, depth: (x: number, z: number) => nu
   const chrome = finished(y, "chrome"), china = finished(y, "china"), terry = finished(y, "terry"), leaf = finished(y, "leaf");
   for (const [x, h, z, a, b] of SCONCES) {
     chrome.put(x + a * 2, h - 8, z + b * 2); chrome.round(0, -3, 0, [[0, 0], [3, 1], [1.4, 4], [1.4, 8]], 10, { color: "#ffd58a" }); chrome.beam([0, 2, 0], [a * 7, 2, b * 7], 1.4, { color: "#ffd58a" });
-    china.put(x + a * 9, h, z + b * 9, 0, 1.6); china.round(0, -7, 0, [[2, 0], [5.4, 2.4], [6.2, 7], [4.6, 11.6], [0, 13]], 14, { color: "#fff0c4", glow: 1.5 });
-    y.glows.push({ x: x + a * 12, y: h, z: z + b * 12, color: "#ffb760", size: 26, power: 0.3, floor: -400 });
+    china.put(x + a * 9, h, z + b * 9, 0, 1.6); china.round(0, -7, 0, [[2, 0], [5.4, 2.4], [6.2, 7], [4.6, 11.6], [0, 13]], 14, { color: "#ffc673", glow: 0.75 });
+    chrome.put(x + a * 9, h, z + b * 9, 0, 1.6); chrome.round(0, -8.4, 0, [[0, 0], [2.6, 0.4], [2.2, 1.6]], 12, { color: "#ffd58a" }); chrome.round(0, 12.6, 0, [[1.6, 0], [1, 1.6], [0, 2]], 10, { color: "#ffd58a" });
+    y.glows.push({ x: x + a * 12, y: h, z: z + b * 12, color: "#ffa640", size: 22, power: 0.26, floor: -400 });
   }
   const candle = (x: number, z: number, r: number, h: number, color: string) => {
     china.put(x, floor, z); china.round(0, 0, 0, [[r + 1, 0], [r + 1.6, 1], [r, 1.2]], 16, { color: "#8fb0c4" }); china.round(0, 1, 0, [[r, 0], [r, h], [r * 0.82, h + 0.7], [r * 0.3, h - 0.3], [0, h - 0.4]], 16, { color, glow: 0.02 });
@@ -193,15 +194,15 @@ export function mood(y: Yard, floor: number, depth: (x: number, z: number) => nu
   for (const [x, z] of [[-130, -330], [252, -250], [-175, -150], [110, -60], [-20, -330], [330, -250], [30, -100], [-140, -40]] as const) candles(x, z);
   /** Rolled towels in a stack. */
   const towels = (x: number, z: number, turn: number) => {
-    if (!clear(y, x, z, 14) || depth(x, z) > -14) return; terry.put(x, floor, z, turn);
+    if (!clear(y, x, z, 21) || depth(x, z) > -14) return; terry.put(x, floor, z, turn);
     [[0, -11, "#ff8f7a"], [0, 0, "#fff1e2"], [0, 11, "#ffd23a"], [1, -5.5, "#fff1e2"], [1, 5.5, "#54cfd2"], [2, 0, "#ff8f7a"]].forEach(([level, at, color]) => { const h = 5.4 + (level as number) * 9.4, N = 16, len = 13; for (let i = 0; i < N; i++) { const A = (i / N) * 6.2832, B = ((i + 1) / N) * 6.2832, P = (a: number, x2: number, r: number): V3 => [x2, h + Math.sin(a) * r, (at as number) + Math.cos(a) * r], q = { color: color as string }; terry.quad(P(A, -len, 5.4), P(A, len, 5.4), P(B, len, 5.4), P(B, -len, 5.4), q); for (const e of [-1, 1]) for (const [r0, r1, c] of [[0, 2, color], [2, 3.4, "#e8d8c8"], [3.4, 5.4, color]] as const) { const Q = { color: c as string }; if (e > 0) terry.quad(P(A, len, r0), P(A, len, r1), P(B, len, r1), P(B, len, r0), Q); else terry.quad(P(B, -len, r0), P(B, -len, r1), P(A, -len, r1), P(A, -len, r0), Q); } } });
   };
   for (const [x, z, turn] of [[-160, -220, 0.5], [285, -215, 1.9], [130, -340, 0.2]] as const) towels(x, z, turn);
   /** A bar of soap in its dish, sitting in its own lather. */
   const dish = (x: number, z: number, turn: number, color: string) => {
-    if (!clear(y, x, z, 12) || depth(x, z) > -12) return; china.put(x, floor, z, turn);
+    if (!clear(y, x, z, 12) || depth(x, z) > -12) return; china.put(x, floor, z, turn, 0.75);
     china.round(0, 0, 0, [[9, 0], [12.5, 3.5], [13.5, 4], [12, 4.6], [9, 2.4], [0, 2.2]], 20, { color: "#fff1e2" }); china.soft = 0.45; china.box(0, 2.4, 0, 15, 7, 10, { color }); china.soft = 0;
-    for (let i = 0; i < 16; i++) { const a = i * 2.4; bubble(y, x + Math.cos(a) * (7 + (i % 3) * 2.5), floor + 3.6 + (i % 4) * 0.5, z + Math.sin(a) * (7 + (i % 3) * 2.5), 1.3 + ((i * 7) % 5) * 0.45, 0.9); }
+    for (let i = 0; i < 16; i++) { const a = i * 2.4; bubble(y, x + Math.cos(a) * (5 + (i % 3) * 1.8), floor + 3 + (i % 4) * 0.4, z + Math.sin(a) * (5 + (i % 3) * 1.8), 0.7 + ((i * 7) % 5) * 0.22, 0.9); }
   };
   // Along the long stretches over the floor, something to drive past: just behind the wall, and high enough to be seen over it.
   const L = y.t.length;
