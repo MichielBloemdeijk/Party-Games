@@ -75,7 +75,7 @@ export function froth(y: Yard): void {
   const all = foams.get(y); if (!all || software) return; foams.delete(y);
   const skin = patch(solid({ color: "#ffffff", roughness: 0.3, emissive: "#5a6c80", emissiveIntensity: 0.4 }), { key: "bath-bubble", head: WORLD + ROOM_SEEN, vertex: WORLD_AT,
     end: `${SEE} vec3 bow = .58 + .55 * cos(6.283 * (f * 1.4 + N.y * .4 + (vAt.x + vAt.z) * .045 + vec3(0., .33, .67))); outgoingLight = mix(outgoingLight, bow, smoothstep(.02, .6, f) * .85); outgoingLight += lampSeen(R) * .55 + vec3(.5) * pow(max(dot(R, vec3(.45, .8, -.4)), 0.), 40.);` });
-  const big = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), skin, all.length), small = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), skin, all.length), o = new THREE.Object3D();
+  const big = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), skin, all.length), small = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), skin, all.length), o = new THREE.Object3D();
   const set = (mesh: THREE.InstancedMesh, i: number, x: number, h: number, z: number, r: number, high: number) => { o.position.set(x, h, z); o.scale.set(r, r * high, r); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); };
   all.forEach((b, i) => { set(big, i, b.x, b.y, b.z, b.r, b.high); for (let n = 0; n < 1; n++) { const a = i * 2.4 + n * 2.9, r = b.r * (0.22 + 0.2 * ((i * 7 + n * 3) % 5) / 5), up = 0.35 + 0.5 * ((i * 3 + n) % 4) / 4, d = b.r * Math.sqrt(1 - up * up); set(small, i + n, b.x + Math.cos(a) * d, b.y + up * b.r * b.high, b.z + Math.sin(a) * d, r, 1); } });
   for (const m of [big, small]) { m.receiveShadow = false; m.matrixAutoUpdate = false; y.extra.push(m); }
@@ -167,9 +167,9 @@ export function mood(y: Yard, floor: number, depth: (x: number, z: number) => nu
   const chrome = finished(y, "chrome"), china = finished(y, "china"), terry = finished(y, "terry"), leaf = finished(y, "leaf");
   for (const [x, h, z, a, b] of SCONCES) {
     chrome.put(x + a * 2, h - 8, z + b * 2); chrome.round(0, -3, 0, [[0, 0], [3, 1], [1.4, 4], [1.4, 8]], 10, { color: "#ffd58a" }); chrome.beam([0, 2, 0], [a * 7, 2, b * 7], 1.4, { color: "#ffd58a" });
-    china.put(x + a * 9, h, z + b * 9, 0, 1.6); china.round(0, -7, 0, [[2, 0], [5.4, 2.4], [6.2, 7], [4.6, 11.6], [0, 13]], 14, { color: "#ffc673", glow: 0.75 });
-    chrome.put(x + a * 9, h, z + b * 9, 0, 1.6); chrome.round(0, -8.4, 0, [[0, 0], [2.6, 0.4], [2.2, 1.6]], 12, { color: "#ffd58a" }); chrome.round(0, 12.6, 0, [[1.6, 0], [1, 1.6], [0, 2]], 10, { color: "#ffd58a" });
-    y.glows.push({ x: x + a * 12, y: h, z: z + b * 12, color: "#ffa640", size: 22, power: 0.26, floor: -400 });
+    china.put(x + a * 9, h, z + b * 9, 0, 1.6); china.round(0, -4, 0, [[0, 0], [7, 0.2], [4, 10], [0, 10.2]], 16, { color: "#ffc673", glow: 0.75 });
+    chrome.put(x + a * 9, h, z + b * 9, 0, 1.6); chrome.round(0, -6.5, 0, [[0, 0], [1.6, 1], [0.8, 2.6]], 10, { color: "#ffd58a" }); chrome.round(0, 6, 0, [[4.4, 0], [3.8, 1], [0, 1.6]], 12, { color: "#ffd58a" });
+    y.glows.push({ x: x + a * 12, y: h, z: z + b * 12, color: "#ffa640", size: 16, power: 0.22, floor: -400 });
   }
   const candle = (x: number, z: number, r: number, h: number, color: string) => {
     china.put(x, floor, z); china.round(0, 0, 0, [[r + 1, 0], [r + 1.6, 1], [r, 1.2]], 16, { color: "#8fb0c4" }); china.round(0, 1, 0, [[r, 0], [r, h], [r * 0.82, h + 0.7], [r * 0.3, h - 0.3], [0, h - 0.4]], 16, { color, glow: 0.02 });
