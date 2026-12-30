@@ -58,6 +58,7 @@ export class Cars {
   /** So many frames it draws a bubble that nobody sees. */ warm = 4;
   private cars = new Map<string, Car>(); private material = carMaterial(paint());
   /** Below this height a fallen car is under water, or gone in the depth. */ sea = -1e4;
+  /** Where that water is. Left out: everywhere. */ over: ((x: number, z: number) => boolean) | undefined;
   private bags: THREE.InstancedMesh; private hats: THREE.InstancedMesh; private time = 0;
   private m = new THREE.Matrix4(); private f = new THREE.Vector3(); private s = new THREE.Vector3(); private p = new THREE.Vector3(); private c = new THREE.Color(); private e = new THREE.Euler();
 
@@ -199,7 +200,7 @@ export class Cars {
       }
       c.mesh.updateMatrixWorld(true); c.root.updateMatrixWorld(true);
 
-      this.veil(o, c, mine, camera, dt); c.root.visible = o.z >= this.sea - 0.5 || heightAt(track.paths[p.path] ?? track.paths[0], p.s, 0) < this.sea; // on the floor next to a full bath you are not under water
+      this.veil(o, c, mine, camera, dt); c.root.visible = o.z >= this.sea - 0.5 || heightAt(track.paths[p.path] ?? track.paths[0], p.s, 0) < this.sea || !(this.over?.(o.x, o.y) ?? true); // on the floor next to a full bath you are not under water, nor beside the pan of soup
       if (far < 150) this.lamps(o, c, content, braking, far);
       if (J.hat > 0 && hats < 12) {
         // At the end it blows off.

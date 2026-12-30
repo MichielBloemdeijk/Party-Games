@@ -309,7 +309,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
 const LOOK = { power: 2.3, fill: 1.5, from: [-0.45, 0.9, 0.3] as [number, number, number], key: "#fff2c8", sky: "#d9e8c0", ground: "#6f7a56", edge: "#ffe9b0", edgePower: 1, top: "#8fab78", mid: "#9ab582", horizon: FOG, low: "#94ae7e", clouds: 0, stars: 0, haze: FOG, hazeFrom: NEAR, hazeTo: FAR };
 
 export const soup: Site = {
-  look: () => ({ mood: "dusk", light: { below: "none", look: LOOK }, air: 0.62, wet: 0.5, gate: { glow: 0.9, color: "#4a3a34", lamp: "#fff0c0" }, fence: SLATE, tyres: [CREAM, TOMATO],
+  look: () => ({ mood: "dusk", light: { below: "none", look: LOOK }, air: 0.62, wet: 0.5, sea: { high: PAN.soup, splash: "#d8f29a", over: (x, z) => fromPan(x, z) < PAN.r }, gate: { glow: 0.9, color: "#4a3a34", lamp: "#fff0c0" }, fence: SLATE, tyres: [CREAM, TOMATO],
     road: { style: 0, road: "#59646a", kerb: [TOMATO, "#fff6dc"], line: "#fffbe6", ground: { tarmac: "#6d7a74", grass: "#5f9440", sand: "#b98f58", snow: "#f4f0e6" }, wall: { tall: 1, color: "#e4dcc0", cap: CREAM, strip: "#ffc45a", back: "#6a6f62", boards: 0.4 }, deck: { color: "#6a5548", leg: "#7d6250", every: 24 }, sign: paper().cells.turnneon } }),
   plan: (t) => { const high = groundOf(t); return { ground: high, build: (y) => build(y, high) }; },
 };
