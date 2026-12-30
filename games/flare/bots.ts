@@ -1,6 +1,6 @@
 import { LAND, SIZE, distance, isOpen, wedgeOf } from "./map.ts";
 import { MINDS, type Mood } from "./minds.ts";
-import { BUILD, MAX_SHIP, against, beats, budget, costOf, covered, defence, friends, isStorm, linked, powerCache, powered, reach, shipDef, sites, standing, systemYield, type Buildable, type Order, type World } from "./rules.ts";
+import { BUILD, MAX_SHIP, against, beats, budget, costOf, covered, defence, fleetCost, fleetUpkeep, friends, isShip, isStorm, linked, powerCache, powered, reach, shipDef, shopFor, sites, standing, systemYield, type Order, type World } from "./rules.ts";
 import type { Entry } from "./spec.ts";
 
 /** What a bot finds out once per round about everybody else. That does not change while it plans. */
@@ -191,7 +191,22 @@ export function think(world: World, me: number, energy: number, m: Mood, rng: ()
   let front: Int16Array | undefined;
   let best: Order | null = null, top = 0;
   const offer = (o: Order, v: number) => { v += luck(); if (v > top) { top = v; best = o; } };
+  // In Burning Suns launch from a friendly star. Price the whole merge before buying the first fleet.
+  const prices = [0];
+  const reinforce = (at: number) => {
+    if (w.start[at] !== me || !mine.has(at) || b.done[at] || isStorm(b.wreck[at])) return;
+    const have = b.ship[at];
+    for (const to of linked(b, at)) {
+      if (!b.owner[to] || friends(w, me, b.owner[to]) || burns(to) === 1) continue;
+      const need = Math.min(MAX_SHIP, Math.floor(guarded(to)) + 1) - Number(w.strong === me);
+      if (need <= Math.max(1, have)) continue;
+      const count = need - have, upkeep = fleetUpkeep(w, me, need) - fleetUpkeep(w, me, have);
+      while (prices.length <= count) prices.push(prices.at(-1)! + fleetCost(w, me, 1, prices.length - 1));
+      if (afford(prices[count], upkeep, m.turns)) offer({ k: "build", what: "ship1", at }, prize(to) - risk(to, need) - prices[count] * m.price - upkeep * m.keep);
+    }
+  };
   for (const from of fleets) {
+    if (w.suns) reinforce(from);
     const s = b.ship[from], all = reach(w, from, power), memo = new Map<number, number>();
     b.ship[from] = 0;
     const without = (i: number) => { let d = memo.get(i); if (d === undefined) memo.set(i, (d = defence(w, i, mine))); return d; };
@@ -222,8 +237,9 @@ export function think(world: World, me: number, energy: number, m: Mood, rng: ()
 
   // ---- energy
   const now = new Map<number, number>(), current = (i: number) => { let d = now.get(i); if (d === undefined) now.set(i, (d = defence(w, i, mine))); return d; };
-  for (let s = 1; s <= MAX_SHIP; s++) {
-    const what = `ship${s}` as Buildable, price = costOf(w, me, what), upkeep = shipDef(w.content, s).upkeep;
+  for (const what of shopFor(w)) {
+    if (!isShip(what)) continue;
+    const s = Number(what[4]), price = costOf(w, me, what), upkeep = shipDef(w.content, s).upkeep;
     if (!afford(price, upkeep, m.turns)) continue;
     const bill = price * m.price + upkeep * m.keep;
     for (const at of sites(w, me, what, power).keys()) {
@@ -232,6 +248,7 @@ export function think(world: World, me: number, energy: number, m: Mood, rng: ()
         if (s > 1 && beats(s - 1, d)) continue;
         offer({ k: "build", what, at }, prize(at) - risk(at, s) - bill + m.army);
       } else {
+        if (w.suns && !b.ship[at]) reinforce(at);
         const have = b.ship[at], more = have ? shipDef(w.content, have + s).upkeep - shipDef(w.content, have).upkeep : upkeep;
         if (have && !afford(price, more, m.turns)) continue;
         const storm = isStorm(b.wreck[at]) ? rules.stormReward + m.land * land(at) : 0, saves = m.guard * guards(at, have + s, current);
