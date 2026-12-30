@@ -571,7 +571,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const theirs = strong && help(strong, i) > Math.max(0, own) ? `. ${named(strong)} had ${signed(help(strong, i))} ${what(strong)}` : own < 0 && own > -n ? `. You had ${signed(own)} ${what(id)}` : "";
       const rest = { ...(even.length ? { even } : {}), ...(rivals.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
       if (home === mine) {
-        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Stop ${list(foes.map(named))}${strong && help(strong, i) > 0 ? ` (${signed(help(strong, i))})` : ""}. Your Defence is ${wall(i)} or more.${also}`, holds: true, top: limit(i), won: `${Planet} stays yours!${ours || (wall(i) ? ` Defence ${wall(i)} held` : "")}`, lost: `You lose ${planet}${theirs}` }
+        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Stop ${list(foes.map(named))}${strong && help(strong, i) > 0 ? ` (${signed(help(strong, i))})` : ""}. Your Defence is ${wall(i)} or more.${also}`, holds: true, top: limit(i), won: `${Planet} stays yours!${ours || (wall(i) ? " Defence {strength} held" : "")}`, lost: `You lose ${planet}${theirs}` }
           : { ...rest, title: `${Planet} is safe`, about: also ? also.trim() : rich ? "Nobody attacks it. A better place gives you more" : `Nobody attacks it. ${first}`, won: `${Planet} stays yours` };
         continue;
       }

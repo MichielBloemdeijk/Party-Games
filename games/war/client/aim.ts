@@ -1,4 +1,4 @@
-import { duelOf, goalOrder } from "../../../core/shared/round.ts";
+import { duelOf, goalOrder, strengthOf } from "../../../core/shared/round.ts";
 import { el } from "../../../core/client/dom.ts";
 import { Campaign } from "../campaign.ts";
 import { fleetName, type Plan } from "../deck.ts";
@@ -140,19 +140,16 @@ export function standing(seen: Bell & Partial<Pick<Seen, "round">>, me: string, 
   const planet = seen.choices[me], goal = seen.round?.stake?.goals?.[me];
   if (!seen.war.planets[planet]) return null;
   const ids = Object.keys(seen.choices), order = ids.map((id) => ({ id, place: place(id) })).filter((p) => Number.isFinite(p.place) && p.place > 0);
-  const positions = Object.fromEntries(order.map((p) => [p.id, p.place]));
   if (goal?.ahead) {
     // At the bell the server already put the real bonuses and defence in the goal.
     // The map still hides unexplored inhabitants, so it cannot tell us these numbers.
-    const n = ids.length, base = goal.top === undefined ? 0 : n - 1 - goal.top;
-    const power = (id: string) => Math.max(0, n - (positions[id] ?? n)) + (goal.ahead?.[id] ?? 0);
-    const mine = Math.max(goal.holds ? base : 0, power(me), ...(goal.mates ?? []).map(power));
-    const theirs = Math.max(goal.holds ? 0 : base, ...(goal.foes ?? []).map(power));
-    return { mine, theirs, ahead: duelOf(goal, me, goalOrder(seen.round?.stake, order)).won };
+    const scored = goalOrder(seen.round?.stake, order);
+    return { ...strengthOf(goal, me, scored, ids.length), ahead: duelOf(goal, me, scored).won };
   }
   // With no round card, only an explored planet has enough public information.
   if (seen.war.planets[planet].hidden) return null;
   const c = atBell(seen), side = c.sideOf(me);
+  const positions = Object.fromEntries(order.map((p) => [p.id, p.place]));
   const fight = c.judge(positions).find((f) => f.planet === planet);
   if (!fight || side < 0 || c.state.sides[side].plan === "dayoff") return null;
   const mine = fight.from === side ? fight.defence.n : fight.raids.find((r) => r.side === side)?.power.n ?? 0;

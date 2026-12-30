@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { compare } from "../../../core/shared/fair.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
-import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
+import { goalWords, type RoundModes, type RoundOrder } from "../../../core/shared/round.ts";
 import { roundRanks } from "../../../core/shared/trip.ts";
 import { atTheBell, preview } from "../client/preview.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "../client/recap.ts";
@@ -551,6 +551,27 @@ test("a reconnect during the bell keeps a seat, and a newcomer before the call g
   expect(seen().choices.cat).toBe(at);
   expect(asked[0].stake!.goals!.cat).toBeDefined();
   expect(asked[0].stake!.goals![bot]).toBeUndefined();
+});
+
+test("a shared first place defends with five, even when the planet started with two", () => {
+  const ids = ["ann", "bob", "cat", "dan", "eve", "fay"];
+  const { sim, run, asked, seen } = start(ids, { level: "pairs" });
+  sim.startMatch();
+  run(15, () => sim.stage === "choose", []);
+  const s = sim.war!.state;
+  for (const side of s.sides) { side.plan = ""; side.orders = []; side.fleets = []; }
+  const owner = sim.war!.sideOf("ann");
+  s.planets[0].owner = owner; s.planets[0].guest = "";
+  s.choices = Object.fromEntries(ids.map((id) => [id, id === "ann" || sim.war!.sideOf(id) !== owner ? 0 : 1]));
+  for (const id of ids) sim.order(id, { k: "go" });
+  run(30, () => sim.stage === "play", []);
+  const goal = asked[0].stake!.goals!.ann, order = ids.map((id) => ({ id, place: 1 }));
+  expect(goal.about).toContain("Defence is 2 or more");
+  expect(preview(seen(), "ann", order, true)).toMatchObject({ count: { mine: 5, theirs: 5 }, won: true, tie: true });
+  expect(goalWords(goal.won!, goal, "ann", order)).toContain("Defence 5 held");
+  sim.onRound({ id: asked[0].id, players: order.map((p) => ({ ...p, name: p.id, team: 0, bot: false, wins: 0, score: 0, falls: 0 })) });
+  sim.tick(0.05);
+  expect(s.fights?.find((f) => f.planet === 0)).toMatchObject({ defence: { n: 5 }, to: owner, tie: "owner" });
 });
 
 test("second as a team but fourth for War means a tied attack, so the owner keeps the planet", () => {

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Last, Seen } from "../schema.ts";
 import { WarSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { duelOf, takerOf, type RoundOrder } from "../../../core/shared/round.ts";
+import { duelOf, goalWords, takerOf, type RoundOrder } from "../../../core/shared/round.ts";
 import { BOT_NAMES } from "../../../core/shared/match.ts";
 import { PLANETS } from "../spec.ts";
 import type { Fight } from "../fight.ts";
@@ -89,7 +89,7 @@ it("never says that somebody takes a planet when the map says something else", (
         // Fleets and leaders move people up. Whenever the places alone say the opposite, the result says why.
         const { foe } = duelOf(g, id, places), place = (p: string) => places.find((x) => x.id === p)!.place;
         if (foe && place(foe) > place(id) && !won && !(g.top && place(id) - (g.ahead?.[id] ?? 0) > g.top)) { odd++; expect(g.lost, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−]\d+ (Power|Defence)/); }
-        if (foe && place(foe) < place(id) && won) { odd++; expect(g.won, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−]\d+ (Power|Defence)|The best of you counts|Defence \d+ held|did not help/); }
+        if (foe && place(foe) < place(id) && won) { odd++; expect(goalWords(g.won!, g, id, places), `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−]\d+ (Power|Defence)|The best of you counts|Defence \d+ held|did not help/); }
       }
       if (!taker) continue;
       said++;
