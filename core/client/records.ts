@@ -25,6 +25,6 @@ export class Records {
       const on = pane === nightPane ? now.id === "night" : pane() === now;
       return el("button", { className: "candy small" + (on ? " on" : ""), ariaPressed: String(on), onclick: () => { if (on) return; menuSounds.press(); const next = pane(); next.toggle(true); now.toggle(false); next.focusTab(); } }, name);
     }))];
-    this.root = el("div", { className: "records" }, el("button", { className: "candy round cup", ariaLabel: "Leaderboards and achievements", tip: { name: "Leaderboards and achievements", text: "Compare scores, see what you’ve earned, practise again, and look back at tonight." }, onclick: () => { menuSounds.press(); boards.toggle(true); } }, icon(CUP), el("span", {}, "Records")));
+    this.root = el("div", { className: "records" }, el("button", { className: "candy round cup", ariaLabel: "Leaderboards and achievements", tip: { name: "Leaderboards and achievements", text: "Compare scores, see what you’ve earned, practise again, and look back at tonight." }, onclick: () => { menuSounds.press(); boards.toggle(true); } }, icon(CUP), el("span", {}, "Leaderboards")));
   }
 }

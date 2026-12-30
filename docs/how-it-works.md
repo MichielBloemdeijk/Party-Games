@@ -115,7 +115,7 @@ On an upright phone the cards are along the top. Whoever is not the host sees th
 | Option | Where it goes |
 |---|---|
 | `personal` | Your own settings, on the page Settings |
-| `shared` | For everybody, behind the gear. Friends can read it |
+| `shared` | For everybody, under Game rules behind the gear. Friends can read it |
 | `kit` | What you play with, such as a car: its picture on the button next to You |
 | `other` | Another way to play, as a button below the gold card, such as a tournament |
 | `beside` | Something about who plays with whom, on the card with the teams |

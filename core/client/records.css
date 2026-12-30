@@ -61,6 +61,8 @@
 #lessons li small { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; } #lessons li em { padding: 2px 8px 3px; border-radius: 9px; background: #0b103055; font: 700 12px/1.25 var(--ui, system-ui); font-style: normal; color: #cfc6f5; } #lessons li em.on { background: #5cf07c; color: var(--ink); }
 #lessons .tick { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid var(--ink); border-radius: 50%; background: #5cf07c; } #lessons .tick svg { width: 18px; height: 18px; fill: var(--ink); }
 /* The windows behind the cup are tabs of each other. */
-.pane .kinds-of { display: flex; gap: 8px; flex: 1 0 100%; order: 1; } .pane .kinds-of .candy { min-height: 42px; }
+.pane .kinds-of { display: flex; gap: 8px; flex: 1 0 100%; } .pane .kinds-of .candy { min-height: 42px; }
 @media (max-width: 720px) { .pane .kinds-of { gap: 4px; } :is(#boards, #list, #lessons, #night) .kinds-of .candy.small { flex: 1 1 auto; min-width: 0; padding-inline: 2px; font-size: min(3.4vw, 16px); } }
 @media (max-height: 520px) { :is(#boards, #list, #lessons, #night) .kinds-of .candy.small { min-height: 34px; font-size: 13px; } }
+/* What is inside the scores is smaller than the tabs above it. */
+#boards .tabs button.candy { min-height: 36px; font-size: 14px; }

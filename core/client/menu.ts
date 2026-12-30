@@ -67,6 +67,8 @@ export interface MenuOptions {
   classes?: string;
   /** Headings for choices that mean something else in this game. */
   pickerLabels?: Partial<Record<Step, string>>;
+  /** The levels of this game say who plays together, and not where. They stand under Teams on the card of the players, by these names. */
+  sides?: Record<string, string>;
   /** What a mode is in two or three words each, such as how long it takes. It is on the card of the mode, and on the ticket in the lobby. */
   facts?(mode: never): string[];
   /** Draws a mode, when a picture of the game would be the same for all of them. */
@@ -136,7 +138,7 @@ const longs = (f: Family): [string, string][] => f.ids.map((id) => [id, f.long![
 /** Who can play it, for on its card. */
 const sided = (all: number[]): string => { const last = all.at(-1)!; return last === SPLIT.solo ? "No teams" : all[0] === SPLIT.solo ? "Teams or not" : all.length > 1 ? `${all[0]} to ${last} teams` : `${last} teams`; };
 
-type Page = "" | "settings" | "players" | "match" | "dress" | "host" | "me";
+type Page = "" | "settings" | "players" | "match" | "dress" | "host" | "me" | "kit";
 const EMOTE_ICONS: Record<Emote, string> = {
   wave: '<path d="M7.500 11V5a1.600 1.600 0 0 1 3.200 0V3.600a1.600 1.600 0 0 1 3.200 0V5a1.600 1.600 0 0 1 3.200 0v2.500a1.500 1.500 0 0 1 3 0V15c0 5-3 8-7 8-3.500 0-5.200-1.500-7-4.500L3 13.800c-.900-1.700 1.300-3 2.500-1.500z"/>',
   dance: '<path d="M9 3.500 21 1v14.500a3.700 3.700 0 1 1-3-3.600V7L12 8.300v10.200a3.700 3.700 0 1 1-3-3.600z"/>',
@@ -206,9 +208,9 @@ export class Menu {
       el("div", { className: "what" }, part("now"), part("other")),
       el("section", { className: "mid" }, part("unfair"), part("players")),
       part("side"),
-      el("section", { className: "you plate2" }, part("classes"), ...(opts.personal?.length ? [el("div", { className: "options" }, ...opts.personal.map((o) => o.root))] : []), soundSettings(), ...padSettings(), graphicsSettings(), el("div", { className: "options" }, ...this.screen.map((o) => o.root)), ...accelerationHint()),
+      el("section", { className: "you plate2" }, part("tabs"), part("classes"), ...(opts.personal?.length ? [el("div", { className: "options" }, ...opts.personal.map((o) => o.root))] : []), soundSettings(), ...padSettings(), graphicsSettings(), el("div", { className: "options" }, ...this.screen.map((o) => o.root)), ...accelerationHint()),
       el("section", { className: "match plate2" }, this.picker.root),
-      el("section", { className: "host plate2" }, ...(opts.shared?.length ? [el("div", { className: "options" }, ...opts.shared.map((o) => o.root))] : []), part("rules")),
+      el("section", { className: "host plate2" }, part("tabs2"), ...(opts.shared?.length ? [el("div", { className: "options" }, ...opts.shared.map((o) => o.root))] : []), part("rules")),
       part("pause", "nav"),
       el("section", { className: "me-box plate2" }, part("mine")),
       el("footer", { className: "go" }, part("own"), part("crew"), part("start")),
@@ -220,9 +222,9 @@ export class Menu {
     });
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => wake());
     // A press on the floor closes what lies over it.
-    addEventListener("pointerdown", (e) => { if (this.visible && this.kind === "lobby" && ["me", "settings", "host"].includes(this.page) && (e.target as Element).matches?.(".lounge")) { menuSounds.back(); this.turn(""); } });
+    addEventListener("pointerdown", (e) => { if (this.visible && this.kind === "lobby" && ["me", "settings", "host", "kit"].includes(this.page) && (e.target as Element).matches?.(".lounge")) { menuSounds.back(); this.turn(""); } });
     addEventListener("keydown", (e) => { if (e.key === "Escape" && this.visible && (this.page || invited())) { e.stopImmediatePropagation(); if (uninvite()) menuSounds.back(); else back(); } }, true);
-    const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? "section.host" : this.page === "settings" ? ".you" : this.page === "me" ? ".me-box" : "");
+    const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? "section.host" : this.page === "settings" || this.page === "kit" ? ".you" : this.page === "me" ? ".me-box" : "");
     const rules = openPane;
     /** A window of the game itself over the menu, like the tournament of Party. The last one is on top. */
     const modal = () => (this.visible ? [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].filter((d) => !d.querySelector(".pane")).at(-1) : null) ?? null;
@@ -404,10 +406,13 @@ export class Menu {
     // ---- what only the host or the owner of the computer needs
     const fresh = !saved(`${this.opts.game}-help`);
     const gear = canEdit || !!this.opts.shared?.length;
-    this.part("desk", [pause, lobby, self.host, self.owner, gear, this.sure, !!this.opts.help, fresh, this.page === "host"], () => (pause ? [] : [
+    const set = this.page === "settings" || this.page === "host";
+    this.part("desk", [pause, lobby, self.host, self.owner, gear, this.sure, !!this.opts.help, fresh, ["settings", "host"].includes(this.page)], () => (pause ? [] : [
       ...(self.owner && !self.host ? [el("button", { className: "candy small", onclick: press(() => act.claim()) }, "Take back host")] : []),
       ...(this.opts.help ? [el("button", { className: "candy round ask" + (fresh ? " fresh" : ""), ariaLabel: "How to play", tip: { name: "How to play", text: GAMES[this.opts.game].about }, onclick: press(() => { save(`${this.opts.game}-help`, "seen"); this.opts.help!(); }) }, "?", ...(fresh ? [el("span", {}, "New? Look here")] : []))] : []),
-      ...(gear ? [el("button", { className: "candy round cog" + (this.page === "host" ? " on" : ""), ariaLabel: "Extra options", tip: { name: "Extra options", text: "What you need less often." }, onclick: press(() => this.turn("host")) }, icon(GEAR))] : [])]));
+      el("button", { className: "candy round cog" + (set ? " on" : ""), ariaLabel: "Settings", ...(set ? {} : { tip: { name: "Settings", text: gear ? "Your sound, picture and controls, and the rules of this game." : "Your sound, picture and controls." } }), onclick: press(() => this.turn(set ? "" : "settings")) }, icon(GEAR))]));
+    // Two tabs of one window: what is only for you, and what counts for everybody.
+    for (const id of ["tabs", "tabs2"]) this.part(id, [pause, gear, this.page], () => (pause || !gear || this.page === "kit" ? [] : [el("nav", { className: "which pad-tabs" }, ...([["My settings", "settings"], ["Game rules", "host"]] as const).map(([label, page]) => el("button", { className: "candy small" + (this.page === page ? " on" : ""), ariaPressed: String(this.page === page), onclick: press(() => { if (this.page !== page) this.turn(page); }) }, label)))]));
 
     // ---- pause
     this.part("pause", [pause, self.host, self.owner, canEdit, this.sure, this.page], () => {
@@ -426,17 +431,16 @@ export class Menu {
     // ---- the big button, and what you can do while you wait
     const guests = people.filter((p) => !p.host), ready = guests.filter((p) => p.ready).length;
     const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label), away = this.act.ship?.there();
-    this.part("own", [pause, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[cls]?.name, looks, this.page === "me", this.page === "settings"], () => {
+    this.part("own", [pause, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[cls]?.name, looks, this.page === "me", this.page === "kit"], () => {
       if (pause) return [];
       const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
-      return [el("button", { className: "self" + (this.page === "me" ? " on" : ""), ariaLabel: "You", ariaExpanded: String(this.page === "me"), tip: { name: "You", text: "How you look, your ship, your settings, and something to do while you wait." }, onclick: press(() => this.turn("me")) }, face(color, suit), el("b", {}, "You")),
-        el("button", { className: "self gear" + (this.page === "settings" ? " on" : ""), tip: many ? this.opts.classes ?? "Change class" : "Settings", onclick: press(() => { if (many && kit?.open) kit.open(); else this.turn("settings"); }) }, many && kit?.picture ? kit.picture(cls, self) : icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[cls]?.name ?? "Class" : "Settings"))];
+      return [el("button", { className: "self" + (this.page === "me" ? " on" : ""), ariaLabel: "You", ariaExpanded: String(this.page === "me"), tip: { name: "You", text: "How you look, your ship, and something to do while you wait." }, onclick: press(() => this.turn("me")) }, face(color, suit), el("b", {}, "You")),
+        ...(!many ? [] : [el("button", { className: "self gear" + (this.page === "kit" ? " on" : ""), tip: this.opts.classes ?? "Change class", onclick: press(() => { if (kit?.open) kit.open(); else this.turn("kit"); }) }, kit?.picture ? kit.picture(cls, self) : icon(EMOTE_ICONS.cheer), el("b", {}, content.classes[cls]?.name ?? "Class"))])];
     });
     this.part("mine", [pause, !!this.lounge, away], () => (pause ? [] : [
       ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, tip: { name: e[0].toUpperCase() + e.slice(1), key: String(i + 1) }, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),
       el("button", { className: "candy", ariaLabel: "Change character", onclick: press(() => this.turn("dress")) }, "My look"),
-      ...(away ? [el("button", { className: "candy aboard", tip: { name: "My ship", text: "Go aboard while you wait. You are back when the match starts." }, onclick: press(() => { this.turn(""); this.act.ship!.visit(); }) }, "My ship")] : []),
-      ...(many ? [el("button", { className: "candy", onclick: press(() => this.turn("settings")) }, "Settings")] : [])]));
+      ...(away ? [el("button", { className: "candy aboard", tip: { name: "My ship", text: "Go aboard while you wait. You are back when the match starts." }, onclick: press(() => { this.turn(""); this.act.ship!.visit(); }) }, "My ship")] : [])]));
     const several = readPlan(state.plan ?? ""), going = several.some((r) => r.won) && several.some((r) => !r.won), start = !several.length ? "Start match" : going ? `Start match ${nextOf(several) + 1}` : `Start all ${several.length}`;
     this.part("start", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, start], () => {
       if (pause) return [];
@@ -449,7 +453,7 @@ export class Menu {
     // ---- what you play: a card for everybody, and a wall of cards for whoever chooses
     // The host's bot target stays the same when people take seats. Show who is actually here.
     const crew = players.filter((p) => p.bot), count = crew.length, full = players.length >= MAX_PLAYERS;
-    const labels = this.opts.pickerLabels, places = choices.places(state.mode), pickable = !this.opts.back && (choices.families.length > 1 || travel);
+    const labels = this.opts.pickerLabels, sides = this.opts.sides, placesOf = (m: string) => (sides ? [] : choices.places(m)), places = placesOf(state.mode), pickable = !this.opts.back && (choices.families.length > 1 || travel);
     const plan = this.opts.back ? [] : readPlan(state.plan ?? ""), turn = Math.min(state.planIndex ?? 0, Math.max(0, plan.length - 1)), arranging = canEdit && lobby && !!state.plan && !this.opts.back;
     if (this.peek.turn >= plan.length || canEdit || this.peek.of !== `${state.plan}${turn}`) this.peek.turn = -1;
     const seen = this.peek.turn < 0 ? at : seenAs(plan[this.peek.turn], at), shown = this.peek.turn < 0 ? turn : this.peek.turn, won = plan[shown]?.won;
@@ -463,7 +467,7 @@ export class Menu {
       } : {}) })]);
     this.part("matches", [pause, arranging, plan, shown, this.page === "match"], () => (this.page === "match" && plan.length ? tabs() : []));
     this.part("now", [pause, canEdit, travel, seen, content.modes, content.levels, plan, shown, arranging, this.opts.called?.(), this.opts.mapNeeds?.(content as never)], () => {
-      const family = choices.of(seen.mode), mode = content.modes[seen.mode], level = content.levels[seen.level], places = choices.places(seen.mode), state = seen;
+      const family = choices.of(seen.mode), mode = content.modes[seen.mode], level = content.levels[seen.level], places = placesOf(seen.mode), state = seen;
       const facts = mode ? this.opts.facts?.(mode as never) ?? [] : [], free = state.random === "on" && !pause, still = free ? undefined : stillOf(this.opts.game, "places", state.level), round = stillOf(this.opts.game, "rounds", state.mode) ?? stillOf(this.opts.game, "rounds", family.id);
       const long = mode && !facts.length && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode)), about = mode ? mode.about || GAMES[this.opts.game].rounds?.[state.mode]?.about || describeMode(mode, points) : "";
       // The place itself, or a picture of the round when all places look the same or the game still has to choose one.
@@ -480,9 +484,9 @@ export class Menu {
     const levels = Object.keys(content.bots ?? {}), text = `${people.length} ${people.length === 1 ? "player" : "players"}${count ? `, ${count} ${count === 1 ? "bot" : "bots"}` : ""}`;
     const botLevel = (may: boolean) => (state.botLevel && levels.length > 1 ? [choice("Bots", levels.map((id) => [id, botName(content, id)]), state.botLevel, may, (id) => act.match({ botLevel: id }))] : []);
     const splits = choices.splits(family), teamed = choices.families.some((f) => choices.splits(f).some((n) => n > SPLIT.solo) || f.ids.some((m) => choices.ownSides(m)));
-    const teamsOf = (may: boolean) => (!teamed ? [] : choices.ownSides(state.mode) ? [choice("Teams", [["", "By the game"]], "", false, () => {})]
+    const teamsOf = (may: boolean) => (sides ? [choice("Teams", Object.keys(content.levels).map((id): [string, string] => [id, sides[id] ?? content.levels[id].name]), state.level, may, (id) => act.match({ level: id }), true)] : !teamed ? [] : choices.ownSides(state.mode) ? [choice("Teams", [["", "By the game"]], "", false, () => {})]
       : [choice("Teams", splits.map((n): [string, string] => [String(n), n === SPLIT.solo ? "None" : splits.length > 1 ? String(n) : `${n} teams`]), String((!state.split && teamCount) || choices.split(state.mode, state.split)), may, (n) => { wishFor(Number(n)); act.match(choices.teams(Number(n), this.at)); }, true)]);
-    this.part("side", [pause, lobby, canEdit, family, state.mode, state.split, teamCount, teamed, text, state.botLevel, content.bots, old], () => (pause ? [] : [el("p", { className: "count" }, text), ...(lobby ? teamsOf(canEdit) : []), ...botLevel(canEdit), ...(beside && lobby ? [beside] : []),
+    this.part("side", [pause, lobby, canEdit, family, state.mode, sides && state.level, state.split, teamCount, teamed, text, state.botLevel, content.bots, old], () => (pause ? [] : [el("p", { className: "count" }, text), ...(lobby ? teamsOf(canEdit) : []), ...botLevel(canEdit), ...(beside && lobby ? [beside] : []),
       ...(old ? [el("button", { className: "candy small resume", tip: `Somebody stopped it in ${old}.`, onclick: press(this.opts.resume!.act) }, `Go on with the last ${this.opts.resume!.name}`, el("small", {}, `It stopped in ${old}`))] : [])]));
     // ---- everybody who is here. The host's bot target stays the same when people take seats, so this shows who is actually there.
     const alone = canEdit && !document.body.classList.contains("round"), room = !full && count < 8, does = { join: (team: number) => act.profile({ team }), away: (out: string) => act.match({ botCount: count - 1, out }), more: () => act.match({ botCount: count + 1 }) };

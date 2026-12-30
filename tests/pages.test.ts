@@ -20,12 +20,12 @@ async function calm(page: Page, expect: TestContext["expect"]): Promise<void> {
   await expect.poll(async () => {
     await tap(page.locator("#help .close"));
     // Ending it is behind the gear.
-    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) await tap(page.getByRole("button", { name: "Extra options" }));
+    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) { await tap(page.locator("#menu .cog")); await tap(page.locator("#menu .which button", { hasText: "Game rules" }).filter({ visible: true })); }
     await tap(page.getByRole("button", { name: "End match for everyone" }));
     await tap(page.getByRole("button", { name: "Sure? Press again" }));
     const lobby = await page.getByRole("button", { name: "Start match" }).isVisible(), panel = await page.locator("#menu section.host").isVisible();
     // The match can also end by itself while the window of the host is open.
-    if (lobby && panel) await tap(page.getByRole("button", { name: "Extra options" }));
+    if (lobby && panel) await tap(page.locator("#menu .cog"));
     return lobby && !panel && !await page.locator("#help").isVisible();
   }, { timeout: 45_000 }).toBe(true);
 }
@@ -186,7 +186,7 @@ describe.concurrent.each(all)("%s", (id) => {
       const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
       await calm(page, expect);
       // The quick war has no leaders and nothing to build.
-      await page.locator("#menu .now select").selectOption("evening");
+      await page.locator("#menu button.ticket").tap(); await page.locator('#menu .pic[data-id="evening"]').tap();
       await expect.poll(() => page.evaluate(() => (window as any).war.state.mode)).toBe("evening");
       await page.getByRole("button", { name: "Start match" }).tap();
       // The first turn explains the goal and gives a direct route to the technology tree.
