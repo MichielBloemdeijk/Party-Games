@@ -388,9 +388,9 @@ export class WarHud {
         if (from >= 0 && war.planets[from].owner !== side && S.people.length === 1) n.mine.orders.forEach((to, k) => { if (to === from) this.does.send({ k: "fly", fleet: k, to: own ? S.fleets[k] : i }); });
       }, `wide go-there${n.mine.planet < 0 ? " main" : ""}`));
       const sent = choosing ? n.mine.orders.map((to, k) => (to === i ? k : -1)).filter((k) => k >= 0) : [];
-      if (can && eco && S.fleets.length && (own ? !safe || sent.length : here)) {
-        const room = c.room(side, i), idle = S.fleets.some((from, k) => (n.mine.orders[k] ?? from) === from && from !== i), back = sent.findLast((k) => S.fleets[k] !== i) ?? sent.at(-1);
-        out.push(el("div", { className: "stepper" }, icon(own ? "shield" : "fleet"), el("span", {}, own ? "Guards here" : "Fleets with you", el("small", { className: room < 1 || !idle ? "stop" : "" }, room < 1 ? "Full" : !idle ? "All other fleets are busy" : own ? "They defend while you are away." : "+1 Power each")),
+      if (can && eco && S.fleets.length && (own ? !safe || sent.length : here && n.mine.plan !== "dayoff")) {
+        const room = c.room(side, i), over = c.idle(side, i), next = c.next(side, i), idle = next >= 0, from = !idle ? "" : (n.mine.orders[next] ?? S.fleets[next]) < 0 ? "home" : planetName(n.mine.orders[next] ?? S.fleets[next]), back = sent.findLast((k) => S.fleets[k] !== i) ?? sent.at(-1);
+        out.push(el("div", { className: "stepper" }, icon(own ? "shield" : "fleet"), el("span", {}, own ? "Guards here" : "Fleets with you", el("small", { className: room < 1 || !idle ? "stop" : "" }, over ? `Only ${sent.length - over} of ${sent.length} counts here` : room < 1 ? own ? "More guards don't help here" : "More fleets don't help here" : !idle ? sent.length ? "You have no more fleets" : "All your fleets are busy" : `+1 ${own ? "Defence" : "Power"}, next one from ${from}`)),
           b("−", () => { if (back !== undefined) this.does.send({ k: "fly", fleet: back, to: S.fleets[back] === i ? -1 : S.fleets[back] }); tone("select", 0.3); }, "", !sent.length), el("b", {}, String(sent.length)), b("+", () => { this.does.send({ k: "escort", planet: i }); tone("send", 0.3); }, "", !idle || room < 1)));
       }
       if (here) out.push(el("div", { className: "links" }, b([icon("map"), "Other planet"], () => { this.panel = "destinations"; tone("card", 0.4); }), b([icon("target"), n.mine.plan ? PLANS[n.mine.plan].name : "Pick a tactic"], () => { this.panel = "plan"; tone("card", 0.5); }, n.mine.plan ? "on" : "")));

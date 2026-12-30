@@ -1,4 +1,4 @@
-import type { Campaign } from "../campaign.ts";
+import { type Campaign, spare } from "../campaign.ts";
 import { canSplit, sizeOf } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
@@ -31,7 +31,7 @@ export function cardOf(o: Look): Card | null {
   if (p.laws.length) facts.push(["law", p.laws.length === 1 ? "1 law" : `${p.laws.length} laws`]);
   let text = "";
   if (o.choosing) {
-    const going = S.fleets.filter((from, i) => o.mine.orders[i] === at && from !== at).length, idle = S.fleets.filter((from, i) => (o.mine.orders[i] ?? from) === from && from !== at).length;
+    const going = S.fleets.filter((from, i) => o.mine.orders[i] === at && from !== at).length, idle = Math.min(c.room(side, at), spare(S.fleets, o.mine.orders, at).length);
     const work = own && c.cradled(at), aim = can ? target(c, side, at, seen.here.length) : "";
     text = p.dark ? "Closed this turn." : !can ? (p.owner >= 0 && war.sides[p.owner].safe ? "The owner is away. It is safe." : c.cradled(at) ? "Safe in the first chapter." : p.shield ? "Just defended, so safe this turn." : "Too far away.")
       : o.mine.plan === "dayoff" ? "Day Off. You can't capture or defend it."
@@ -41,7 +41,8 @@ export function cardOf(o: Look): Card | null {
     if (here) text = `Your pick. ${text}`;
     if (can && !here && !p.dark) acts.push({ text: own ? work ? "Stay and work" : "Defend it" : p.owner >= 0 ? "Attack" : "Go here", icon: "target", order: { k: "choose", planet: at }, main: true });
     if (eco && (can || own) && !p.dark) {
-      if (idle) acts.push({ text: "Send a fleet", short: "Fleet", n: idle, icon: "fleet", order: { k: "escort", planet: at } });
+      // Fleets only go along with you, or guard what is yours.
+      if (idle && (own || (here && o.mine.plan !== "dayoff"))) acts.push({ text: "Send a fleet", short: "Fleet", n: idle, icon: "fleet", order: { k: "escort", planet: at } });
       const back = S.fleets.findIndex((from, i) => o.mine.orders[i] === at && from !== at);
       if (going) acts.push({ text: "Call one back", short: "Back", n: going, icon: "fleet", order: { k: "fly", fleet: back, to: S.fleets[back] }, on: true });
     }

@@ -195,7 +195,9 @@ Some turns bring more. On the second and fifth turn of a chapter something happe
 2. Every planet shows its Defence. Come with more Power and it is yours. A tie keeps it.
 
 - **Defence** of a planet by itself is half of the people who play, minus one: 1 with four people, 3 with eight. Is the owner there, and did they beat more people than that? Then that number counts instead. Guards and a fort come on top.
-- **Help** has a limit. Fleets, forts, technologies and leaders together add at most as much as a planet has by itself, never more than 3, and always at least 1.
+- **Fleets:** with up to five people, 1 guard counts at a planet, and 2 fleets when you come to take one. With six or seven people that is 2 for both, and with eight it is 3.
+- **Forts, technologies and leaders** add at most as much as guards do, on top of the fleets. Together help is never more than 2 for a planet and 3 for whoever comes to take it, or 3 for both with eight people.
+- **Moving a fleet:** use − and + in the window of the planet. The next one comes from home, then from where a guard does not count or nobody can come, and the window says from where. A fleet at your home guards nothing. One that you call home can go somewhere else in the same turn.
 - **A big empire** is hard to guard: from the fourth planet on, every one takes 1 Defence off all its planets.
 - **Two attackers:** the one with the most Power gets it. With the same Power it is the side with fewer planets.
 - **A free planet** where nobody lives has no Defence. The one with the most Power who came gets it.
