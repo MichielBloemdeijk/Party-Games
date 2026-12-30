@@ -12,7 +12,7 @@ const f = (v: number) => v.toFixed(2);
 /** Where each page of the road begins, in metres along the lap. The arches and the gate of the castle stand there. The music goes on over the line. */
 const PART = { sea: 232, map: 664, pleats: 938, comic: 1258, squares: 1500, music: 2052 };
 /** The wave: where it begins to rise, where it is whole, and where it has gone down again. */
-const WAVE = { from: 492, up: 548, down: 596, to: 634 };
+const WAVE = { from: 492, up: 548, down: 622, to: 662 };
 
 // ---------------------------------------------------------------- the drawings
 
@@ -65,7 +65,7 @@ export function pagesOfRoad(y: Yard): void {
   const mark = new THREE.Object3D(); let done = false; mark.matrixAutoUpdate = false; y.extra.push(mark);
   y.moving.push(() => {
     if (done || !mark.parent) return; done = true;
-    mark.parent.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m.userData.patches as string[] | undefined)?.some((p) => p.startsWith("road0"))) patch(m, { key: "poppages", uniforms: { drawings: { value: drawings() } }, head: HEAD, rough: SURFACE(y.main.length) }); });
+    mark.parent.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m.userData.patches as string[] | undefined)?.some((p) => p.startsWith("road0"))) patch(m, { key: "poppages", uniforms: { drawings: { value: drawings() } }, head: HEAD, rough: SURFACE(y.main.length, y.t.jumps.filter((j) => !j.path).flatMap((j) => [j.s - j.long, j.s - 1.2])) }); });
   });
 }
 const HEAD = `uniform sampler2D drawings;
@@ -73,7 +73,8 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float on_(float d, float e) { return smoothstep(e, -e, d); }
 /** One drawing: \`o\` from -.5 to .5, x to the right and y to where you drive. */
 vec2 draw_(float n, vec2 o, vec2 dx, vec2 dy) { if (max(abs(o.x), abs(o.y)) > .49) return vec2(0.); vec2 cell = vec2(mod(n, 4.), 3. - floor(n / 4.)); return textureGrad(drawings, (cell + .5 + o) * .25, dx * .25, dy * .25).rg; }`;
-const SURFACE = (length: number) => `
+/** `folds` are the marks across the road before and on every ramp: a dark band lies below them, so that they are clear on pale paper too. */
+const SURFACE = (length: number, folds: number[]) => `
   float s = vRoad.x < 0. ? vRoad.x + ${f(length)} : vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w, off = abs(l), room = half_ - off, el = fwidth(l) * .8 + .004, es = fwidth(vRoad.x) * .8 + .004, e = el + es, near_ = 1. - smoothstep(.25, 1.1, es);
   vec2 q = vec2(vRoad.x, l), px = dFdx(q), py = dFdy(q); vec3 c = diffuseColor.rgb, k = c; bool verge = kind > 1.5 && kind < 2.5;
   if (kind < .5 || (verge && vMore.y < .5)) {
@@ -86,8 +87,12 @@ const SURFACE = (length: number) => `
       begin = s > ${f(PART.music)} ? s - ${f(PART.music)} : 1e3; k = mix(vec3(.4, .33, .225), vec3(.47, .405, .295), big.g); old = mix(old, 1., .45);
       float staff = on_(abs(abs(fract(l / 1.7 + .5) - .5) * 1.7) - .045, .03 + el) * on_(off - 3.6, .02) * step(kind, .5); k = mix(k, ink, staff * .62);
       if (kind < .5 && (vRoad.x < -100. || vRoad.x > 30.)) {
-        float N = 9.5, id = floor(vRoad.x / N), h = hs(vec2(id, 3.)), at = (floor(h * 7.) - 3.) * .85, u = (fract(vRoad.x / N) - .5) * N / 1.9, up = at > 0. ? -1. : 1.; vec2 o = vec2(u, l - at), r = vec2(o.x * .94 + o.y * .34, o.y * .94 - o.x * .34); float some = step(.3, hs(vec2(id, 8.)));
-        float note = max(on_(length(r / vec2(.78, .56)) - 1., .12 + e), on_(max(abs(o.x - up * .66) - .09, abs(o.y - up * 1.9) - 1.9), .04 + e)); if (h > .45) note = max(note, on_(max(abs(o.x - up * .66 - .5) - .5, abs(o.y - up * 3.55 + (o.x - up * .66) * .5 * up) - .22), .05 + e)); k = mix(k, ink, note * some * .86);
+        // They are printed thin, so that nobody takes one for a hole. They stand upright for who drives there: a head on a line, a stem, and a flag or a second note.
+        float N = 15., id = floor(vRoad.x / N), h = hs(vec2(id, 3.)), at = (floor(h * 5.) - 2.) * .85, two = step(.55, hs(vec2(id, 5.))); vec2 o = vec2(l - at, (fract(vRoad.x / N) - .5) * N / 2.1 + 1.6), r = vec2(o.x * .94 + o.y * .34, o.y * .94 - o.x * .34); float some = step(.2, hs(vec2(id, 8.)));
+        float note = max(on_(length(r / vec2(.85, .62)) - 1., .1 + e), on_(max(abs(o.x - .74) - .1, abs(o.y - 1.7) - 1.7), .03 + e)); vec2 p2 = o - vec2(2.3, .35), r2 = vec2(p2.x * .94 + p2.y * .34, p2.y * .94 - p2.x * .34);
+        note = max(note, two * max(max(on_(length(r2 / vec2(.85, .62)) - 1., .1 + e), on_(max(abs(p2.x - .74) - .1, abs(p2.y - 1.7) - 1.7), .03 + e)), on_(max(abs(o.x - 1.89) - 1.25, abs(o.y - 3.35 - (o.x - .74) * .152) - .24), .04 + e))); note = max(note, (1. - two) * on_(max(abs(o.x - 1.2) - .55, abs(o.y - 3.2 + (o.x - .74) * .9) - .3), .04 + e));
+        if (vRoad.x > 30. && vRoad.x < 60.) { note = draw_(15., vec2(l, (vRoad.x - 45.) / 2.1) / 8.5, vec2(px.y, px.x / 2.1) / 8.5, vec2(py.y, py.x / 2.1) / 8.5).r; some = 1.; }
+        k = mix(k, ink, note * some * .6);
         k = mix(k, ink, on_(abs(fract(vRoad.x / 57.) * 57. - 28.5) - .14, .05 + es) * on_(off - 3.42, .03) * .6);
       }
     } else if (s < ${f(PART.map)}) {
@@ -99,9 +104,9 @@ const SURFACE = (length: number) => `
     } else if (s < ${f(PART.pleats)}) {
       // The map: old paper, a coast, and a dotted route that goes where you go.
       begin = s - ${f(PART.map)}; k = mix(vec3(.33, .215, .095), vec3(.44, .315, .165), smoothstep(.25, .75, big.r * .6 + mid.g * .4)); k *= .9 + .2 * fine.r; ink = vec3(.13, .055, .025); line = ink; old = mix(old, 1., .35);
-      float shore = nz(vec2(s * .0075 + 2., l * .011)).b + mid.r * .05 - .5, w = fwidth(shore) + .0012; k = mix(k, vec3(.2, .27, .26), smoothstep(-w, w, shore) * .5); k = mix(k, ink, (1. - smoothstep(w, w * 2.2, abs(shore))) * .6); k = mix(k, ink, (1. - smoothstep(w, w * 2., abs(shore - .022))) * .25);
-      float way = 2.1 * sin(s * .043), d = abs(fract(s / 5.2) - .5) * 5.2; if (kind < .5) k = mix(k, vec3(.34, .035, .02), on_(abs(l - way) - .2, .06 + el) * mix(.5, on_(d - 1.35, .1 + es), near_) * .85);
-      gap = 41.; many = 4.; first = 4.; side = 3.9; wide = 5.4; tint = vec3(.52, .38, .18);
+      float shore = texture2D(noise, vec2(s * .0034 + 2., l * .006), 1.5).b - .5, w = fwidth(shore) + .0012; k = mix(k, vec3(.2, .27, .26), smoothstep(-w, w, shore) * .42); k = mix(k, ink, (1. - smoothstep(w, w * 2., abs(shore))) * .4);
+      float way = 2.1 * sin(s * .043), d = abs(fract(s / 5.2) - .5) * 5.2; if (kind < .5) k = mix(k, vec3(.34, .035, .02), on_(abs(l - way) - .27, .06 + el) * mix(.5, on_(d - 1.35, .1 + es), near_) * .95);
+      gap = 41.; many = 4.; first = 4.; side = 4.4; wide = 5.; tint = vec3(.52, .38, .18);
     } else if (s < ${f(PART.comic)}) {
       // Coloured paper with folds that run along the road, each sheet a little over the one before it.
       float S = 64., at = (s - ${f(PART.pleats)}) / S, id = mod(floor(at), 4.); begin = fract(at) * S; k = id < 1. ? vec3(.225, .105, .28) : id < 2. ? vec3(.4, .15, .14) : id < 3. ? vec3(.12, .16, .37) : vec3(.42, .235, .105);
@@ -109,18 +114,19 @@ const SURFACE = (length: number) => `
     } else if (s < ${f(PART.squares)}) {
       // A comic: large pictures with a white gutter between them, printed in dots.
       float S = 48.4, at = (s - ${f(PART.comic)}) / S, id = mod(floor(at), 3.), u = fract(at) * S; vec3 a = id < 1. ? vec3(.135, .27, .53) : id < 2. ? vec3(.45, .165, .17) : vec3(.27, .15, .4), b = id < 1. ? vec3(.3, .47, .62) : id < 2. ? vec3(.55, .32, .21) : vec3(.47, .27, .47);
-      vec2 d = vec2(vRoad.x / 1.9, l / 1.05); d = vec2(d.x + d.y, d.y - d.x) * .7071; float tone = clamp(.5 - .42 * cos(u / S * 6.283) - .1 * room / half_, .06, .62), r = sqrt(tone / 3.1416), dots = mix(tone, on_(length(fract(d) - .5) - r, .05 + e * .5), 1. - smoothstep(.14, .5, e)); k = mix(a, b, dots) * (.92 + .16 * fine.r); line = vec3(.88, .85, .76); old = mix(old, 1., .3);
+      vec2 d = vec2(vRoad.x / 1.5, l / .8); d = vec2(d.x + d.y, d.y - d.x) * .7071; float tone = clamp(.5 - .42 * cos(u / S * 6.283) - .1 * room / half_, .06, .62), r = sqrt(tone / 3.1416), dots = mix(tone, on_(length(fract(d) - .5) - r, .05 + e * .5), 1. - smoothstep(.14, .5, e)); k = mix(a, mix(a, b, .7), dots) * (.92 + .16 * fine.r); line = vec3(.88, .85, .76); old = mix(old, 1., .3);
       float cut = min(u, S - u); k = mix(k, vec3(.02, .025, .07), on_(cut - .95, .06 + es)); k = mix(k, vec3(.6, .56, .47), on_(cut - .5, .06 + es)); gap = S; first = 12.; many = 3.; wide = 8.6; side = 1.7; tint = id < 1. ? vec3(.62, .3, .27) : id < 2. ? vec3(.55, .5, .4) : vec3(.3, .4, .62); ink_ = .9; fill_ = .85; ink = vec3(.02, .025, .07); begin = floor(at) < 1. ? u : 9.;
     } else {
       // Squared paper with drawings in pencil.
-      begin = s - ${f(PART.squares)}; k = mix(vec3(.385, .39, .375), vec3(.45, .445, .41), big.g) * (.95 + .1 * fine.r); old = mix(old, 1., .45); vec3 rule = vec3(.2, .33, .55); float along = on_(abs(fract(l / 1.15) - .5) * -1.15 + .54, .02 + el), over = on_(abs(fract(vRoad.x / 1.9) - .5) * -1.9 + .9, .03 + es);
-      k = mix(k, rule, along * .5 * (1. - smoothstep(.12, .5, el))); k = mix(k, rule, over * .42 * (1. - smoothstep(.1, .4, es))); k = mix(k, vec3(.5, .13, .13), on_(abs(l + half_ - 1.75) - .06, .03 + el) * .6); ink = vec3(.075, .08, .13); gap = 38.; first = 8.; many = 4.; wide = 6.8;
+      begin = s - ${f(PART.squares)}; k = mix(vec3(.25, .29, .325), vec3(.32, .35, .36), big.g) * (.95 + .1 * fine.r); old = mix(old, 1., .45); vec3 rule = vec3(.09, .19, .42); float along = on_(abs(fract(l / 1.15) - .5) * -1.15 + .54, .02 + el), over = on_(abs(fract(vRoad.x / 1.9) - .5) * -1.9 + .9, .03 + es);
+      k = mix(k, rule, along * .6 * (1. - smoothstep(.12, .5, el))); k = mix(k, rule, over * .5 * (1. - smoothstep(.1, .4, es))); k = mix(k, vec3(.5, .13, .13), on_(abs(l + half_ - 1.75) - .06, .03 + el) * .6); ink = vec3(.075, .08, .13); gap = 38.; first = 8.; many = 4.; wide = 6.8;
       float n_ = mod(floor(s / gap), 4.); tint = n_ < 1. ? vec3(.5, .22, .2) : n_ < 2. ? vec3(.48, .3, .12) : n_ < 3. ? vec3(.5, .37, .1) : vec3(.2, .3, .52); fill_ = .55 * (.35 + .65 * smoothstep(.35, .5, nz(vec2(s * .1 + l * .55, l * .1 - s * .02)).g));
     }
     k *= old;
     if (kind < .5 && gap < 900.) { float at = (first == 12. ? s - ${f(PART.comic)} : s) / gap, id = floor(at); vec2 o = vec2(l - (mod(id, 2.) < .5 ? side : -side), (fract(at) - .5) * gap / 2.1) / wide; vec2 pic = draw_(first + mod(id, many), o, vec2(px.y, px.x / 2.1) / wide, vec2(py.y, py.x / 2.1) / wide); k = mix(k, tint, pic.g * fill_); k = mix(k, ink, pic.r * ink_); }
     // Where a sheet begins: its white edge, and its shadow on the sheet before.
     if (begin < 900.) { k = mix(k, vec3(.62, .58, .48), on_(begin - .32, .05 + es)); }
+    k = mix(k, vec3(.05, .06, .16), max(0., ${folds.map((at) => `on_(abs(s - ${f(at)}) - .8, .08 + es)`).join(" + ")}) * .8);
     if (verge) k *= .78;
     if (kind < .5) {
       // Lines, by position and not by how light they are.
@@ -157,12 +163,12 @@ function* roll(y: Yard): Steps {
     k *= 1. - .42 * smoothstep(1.5, 0., t); k = mix(k, vec3(.9, .9, .86), on_(7.4 - t - .28, .05 + e * .5)); vec4 n = texture2D(noise, vec2(s * .05, m * .05)); k *= .88 + .24 * n.r;
     // Fine printed lines in every other strip.
     float r = abs(fract(t / 1.2) - .5) * 1.2; k = mix(k, k * 1.35, on_(r - .09, .03 + e) * (1. - smoothstep(.15, .5, e)) * step(1.6, t) * step(t, 6.6) * mod(id, 2.));
-    float foam = left - 2.9 + claw; k = mix(k, vec3(.92, .92, .89), on_(foam - 2. - .7 * sin(s * 1.7), .06 + e)); k = mix(k, vec3(.3, .5, .75), on_(abs(foam - 1.1) - .07, .03 + e) * .7); vec2 drop = vec2(s / 2.4, (foam - 3.4) / 2.); vec2 g = fract(drop) - .5; k = mix(k, vec3(.92, .92, .89), on_((length(g) - .2) * 2., .05 + e) * step(2.6, foam) * step(foam, 6.4));
+    float foam = left - 2.9 + claw; k = mix(k, vec3(.92, .92, .89), on_(foam - 2. - .7 * sin(s * 1.7), .06 + e)); k = mix(k, vec3(.3, .5, .75), on_(abs(foam - 1.1) - .07, .03 + e) * .7);
     diffuseColor.rgb = k; glow_ = k * vec3(.2, .24, .3);` });
   const mesh = new THREE.Mesh(b.shape(y.light), water); mesh.receiveShadow = false; mesh.castShadow = false; mesh.matrixAutoUpdate = false; y.extra.push(mesh);
 }
 /** Nothing else may stand where the wave rises: true for places in its way. */
-export const inWave = (x: number, z: number): boolean => !software && x > 292 && x < 316 && z > -106 && z < 46;
+export const inWave = (x: number, z: number): boolean => !software && x > 292 && x < 316 && z > -106 && z < 74;
 /** The wave, and its place on the page. Before the trees and the flowers, which keep away from it. */
 export function* paperWave(y: Yard): Steps {
   if (software) return; yield* roll(y);
