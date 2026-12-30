@@ -12,6 +12,7 @@ import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import type { Sides } from "./road.ts";
 import { sock, tube } from "./shapes.ts";
+import { bubble, finish, finished, froth, glaze, mood, shine } from "./suds.ts";
 
 // A bathroom in the evening: a full bath as large as a lake with the road on its rim, a duck that looks at you, a tap that never stops dripping, and a
 // soap bar and two sponges for whoever wants to go straight across. x goes to the wall with the toilet, z to the wall with the mirror.
@@ -62,7 +63,7 @@ function tileMaterial(): THREE.Material {
   if (tiles) return tiles;
   const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d")!; g.fillStyle = "#a9c4c6"; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 4; i++) { const x = (i & 1) * 128 + 3, y = (i >> 1) * 128 + 3, tone = ["#ffffff", "#f1f6f6", "#f5f9f9", "#eaf1f1"][i], l = g.createLinearGradient(x, y, x + 122, y + 122); l.addColorStop(0, "#ffffff"); l.addColorStop(0.35, tone); l.addColorStop(1, "#dde8e9"); g.fillStyle = l; g.fillRect(x, y, 122, 122); g.fillStyle = "rgba(255,255,255,.75)"; g.fillRect(x + 5, y + 5, 112, 4); g.fillRect(x + 5, y + 5, 4, 112); }
-  const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.wrapS = m.wrapT = THREE.RepeatWrapping; m.anisotropy = 8; return (tiles = lamplit(solid({ vertexColors: true, map: m, roughness: 0.42 })));
+  const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.wrapS = m.wrapT = THREE.RepeatWrapping; m.anisotropy = 8; return (tiles = glaze(lamplit(solid({ vertexColors: true, map: m, roughness: 0.42 }))));
 }
 /** A room full of tiles: the floor as a chessboard, the walls with a band around them. */
 function* tiled(light: Light): Steps<THREE.Mesh[]> {
@@ -83,7 +84,7 @@ function* tiled(light: Light): Steps<THREE.Mesh[]> {
 
 /** The bath below the road: white on the inside, round on the outside, on feet of gold. */
 function* tub(y: Yard, ring: readonly [number, number][], foot: number): Steps {
-  const { kit: k, main: p, t } = y, { rim, slide, towel } = partsOf(t), L = (s: number) => -y.wall(s, -1) - 0.34, R = (s: number) => y.wall(s, 1) + 0.34, shell: Paint[] = [{ color: "#ffffff" }, { color: "#f2fbff" }, { color: "#dcf0f6" }, { color: "#c3e2ea" }];
+  const { main: p, t } = y, k = finished(y, "china"), gold = finished(y, "chrome"), terry = finished(y, "terry"), { rim, slide, towel } = partsOf(t), L = (s: number) => -y.wall(s, -1) - 0.34, R = (s: number) => y.wall(s, 1) + 0.34, shell: Paint[] = [{ color: "#ffffff" }, { color: "#f2fbff" }, { color: "#dcf0f6" }, { color: "#c3e2ea" }];
   // Inside: down into the water, with the ring that every bath has.
   sweep(k, p, rim, slide, 8, (s) => [[L(s), 0], [L(s) - 0.5, -0.9], [L(s) - 1.1, -FULL + 0.7], [L(s) - 1.4, -FULL + 0.1], [L(s) - 2.4, -FULL - 3]], (_, j) => (j === 2 ? { color: "#8fd6cf" } : { color: "#ffffff", foot: 0.9 }), false); yield;
   // Outside: a round belly down to the floor.
@@ -92,9 +93,9 @@ function* tub(y: Yard, ring: readonly [number, number][], foot: number): Steps {
   const end = [...ring.slice(foot), ring[0]], n = end.length - 1, out = (i: number, far: number): [number, number] => { const a = end[Math.max(0, i - 1)], b = end[Math.min(n, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [end[i][0] - (dz / l) * far, end[i][1] + (dx / l) * far]; }, wide = (i: number) => 0.6 + 9.4 * Math.sin((Math.min(1, (i / n) * 1.15) * Math.PI) / 2) ** 1.5;
   for (let i = 0; i < n; i++) { const [ox, oz] = end[i]; k.put(ox, 0, oz); const P = (j: number, far: number, h: number): V3 => { const [a, b] = out(j, far); return [a - ox, h, b - oz]; }, line = (j: number): V3[] => { const w = wide(j); return [P(j, -2, WATER - 3), P(j, -1, WATER + 0.6), P(j, 0, RIM - 0.25), P(j, w * 0.5, RIM + 0.25), P(j, w, RIM - 0.25), P(j, w + 1.4, RIM * 0.8), P(j, w + 0.6, RIM * 0.4), P(j, w - 7, FLOOR)]; }, a = line(i), b = line(i + 1); for (let j = 0; j < 7; j++) k.quad(a[j + 1], a[j], b[j], b[j + 1], shell[j < 5 ? 0 : j - 3]); }
   yield;
-  for (const [s, side] of [[t.where(4), 1], [t.where(5), 1], [t.where(6.4), 1], [t.where(3.5), 1]] as const) { const q = y.at(s, side * (y.wall(s, side) - 1)); k.put(q.x, FLOOR, q.z, q.turn); k.round(0, 0, 0, [[4.4, 0], [5, 1.6], [3.4, 3.4], [2.2, 5.6], [3.6, 8.4]], 12, { color: "#ffc93d", foot: 0.7 }); for (const e of [-1, 0, 1]) k.ball(e * 2.6, 1, 4, 1.7, { color: "#ffc93d" }, 0.8, 1); }
+  for (const [s, side] of [[t.where(4), 1], [t.where(5), 1], [t.where(6.4), 1], [t.where(3.5), 1]] as const) { const q = y.at(s, side * (y.wall(s, side) - 1)); gold.put(q.x, FLOOR, q.z, q.turn); gold.round(0, 0, 0, [[4.4, 0], [5, 1.6], [3.4, 3.4], [2.2, 5.6], [3.6, 8.4]], 12, { color: "#ffc93d", foot: 0.7 }); for (const e of [-1, 0, 1]) gold.ball(e * 2.6, 1, 4, 1.7, { color: "#ffc93d" }, 0.8, 1); }
   // The towel that you climb hangs over the side, with stripes and a fringe.
-  const cloth = (side: number, from: number, to: number) => sweep(k, p, from, to, 3.4, (s) => { const w = side * ((side < 0 ? -L(s) : R(s)) + 0.1), h = Math.max(0.5, heightAt(p, s, 0) - FLOOR), wave = Math.sin(s * 0.55) * Math.min(1.1, h * 0.16); return [[w - side * 0.5, 1.22], [w + side * 0.7, 1.1], [w + side * (1.5 + wave), -h * 0.5], [w + side * (2 + wave * 1.5), -h + 0.05]]; }, (i) => ({ color: i % 6 < 3 ? CORAL : i % 6 === 4 ? DUCK : "#fff1e2", foot: 0.85 }), side > 0);
+  const cloth = (side: number, from: number, to: number) => sweep(terry, p, from, to, 3.4, (s) => { const w = side * ((side < 0 ? -L(s) : R(s)) + 0.1), h = Math.max(0.5, heightAt(p, s, 0) - FLOOR), wave = Math.sin(s * 0.55) * Math.min(1.1, h * 0.16); return [[w - side * 0.5, 1.22], [w + side * 0.7, 1.1], [w + side * (1.5 + wave), -h * 0.5], [w + side * (2 + wave * 1.5), -h + 0.05]]; }, (i) => ({ color: i % 6 < 3 ? CORAL : i % 6 === 4 ? DUCK : "#fff1e2", foot: 0.85 }), side > 0);
   cloth(-1, towel, rim - 14); cloth(1, towel, t.where(3) + 4);
 }
 
@@ -109,19 +110,19 @@ function duck(y: Yard, x: number, z: number): void {
   m.ball(X + 11.6, H - 1.2, 0, 4.4, beak, 0.36, 2); m.ball(X + 11, H - 3.2, 0, 3.6, { color: "#e06a10" }, 0.36, 1);
   // Somebody gave it a bath cap.
   m.round(X - 0.6, H + 4.4, 0, [[10.9, 0], [11.1, 1.2], [9.4, 4.6], [5.4, 7.6], [0, 8.8]], 18, (_, i) => ({ color: i % 3 ? "#ff8fc0" : "#ffffff", glow: 0.12 })); for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283; m.ball(X - 0.6 + Math.cos(a) * 11.1, H + 4.5, Math.sin(a) * 11.1, 1.35, { color: "#ffd3e6" }, 0.8, 0); }
-  const obj = m.whole(), eye = new THREE.Vector3(1e3, 0, 0); let turn = 0; obj.position.set(x, WATER, z); y.extra.push(obj); obj.onBeforeRender = (_r, _s, camera) => { eye.setFromMatrixPosition(camera.matrixWorld); };
+  const obj = shine(m.whole(), "china"), eye = new THREE.Vector3(1e3, 0, 0); let turn = 0; obj.position.set(x, WATER, z); y.extra.push(obj); obj.onBeforeRender = (_r, _s, camera) => { eye.setFromMatrixPosition(camera.matrixWorld); };
   y.moving.push((time, dt) => { const to = -Math.atan2(eye.z - z, eye.x - x), off = Math.atan2(Math.sin(to - turn), Math.cos(to - turn)); turn += off * (1 - Math.exp(-dt * 1.1)); obj.rotation.set(0.025 * Math.sin(time * 0.8), turn, 0.03 * Math.sin(time * 0.63)); obj.position.y = WATER + 0.35 * Math.sin(time * 0.7); });
 }
 /** Small ducks that came to watch. They bob, and all look at the big one. */
 function ducklings(y: Yard, at: readonly [number, number][], big: readonly [number, number]): void {
   const m = new Kit(y.light, true); m.put(0, 0, 0); m.round(0, -0.8, 0, [[1.3, 0], [2.5, 0.9], [2.4, 2], [0, 3]], 10, { color: "#ffffff" }); m.beam([-1.6, 1.2, 0], [-3.4, 2.5, 0], 1.3, { color: "#ffffff" }); m.ball(1.2, 3.3, 0, 1.6, { color: "#ffffff" }, 1, 1, 0.8); m.beam([2.4, 3.1, 0], [3.6, 3, 0], 1, { color: "#ff9a2f" }, 0.45); for (const e of [-1, 1]) m.ball(2.3, 3.8, e * 0.8, 0.34, { color: "#15163a" }, 1.2, 0);
-  const one = m.whole(false), all = new THREE.InstancedMesh(one.geometry, one.material as THREE.Material, at.length), o = new THREE.Object3D(), c = new THREE.Color(); at.forEach((_, i) => all.setColorAt(i, c.set([DUCK, "#ff9fc6", "#8fe3c4", DUCK, "#9fd0ff"][i % 5]))); all.frustumCulled = false; y.extra.push(all);
+  const one = shine(m.whole(false), "china"), all = new THREE.InstancedMesh(one.geometry, one.material as THREE.Material, at.length), o = new THREE.Object3D(), c = new THREE.Color(); at.forEach((_, i) => all.setColorAt(i, c.set([DUCK, "#ff9fc6", "#8fe3c4", DUCK, "#9fd0ff"][i % 5]))); all.frustumCulled = false; y.extra.push(all);
   y.moving.push((time) => { at.forEach(([x, z], i) => { o.position.set(x, WATER + 0.3 * Math.sin(time * 1.3 + i * 2), z); o.rotation.set(0.1 * Math.sin(time * 1.1 + i), -Math.atan2(big[1] - z, big[0] - x) + 0.3 * Math.sin(time * 0.4 + i * 3), 0.08 * Math.sin(time * 1.7 + i)); o.scale.setScalar(1 + (i % 3) * 0.28); o.updateMatrix(); all.setMatrixAt(i, o.matrix); }); all.instanceMatrix.needsUpdate = true; });
 }
 
 /** Foam: a heap of white balls that floats. */
 function foam(y: Yard, x: number, z: number, r: number, many: number, high = 1): void {
-  const { kit: k, rnd } = y; k.put(x, WATER, z, rnd() * 6.3); for (let i = 0; i < many; i++) { const a = i * 2.4, d = r * Math.sqrt(i / many), size = (0.36 + rnd() * 0.24) * r * (1.15 - (0.55 * d) / r); k.ball(Math.cos(a) * d, size * 0.25 * high, Math.sin(a) * d, size, { color: i % 4 ? FOAM : "#e2f4ff", glow: 0.06 }, 0.85 * high, i % 3 ? 0 : 1, 0.8); }
+  const { kit: k, rnd } = y; k.put(x, WATER, z, rnd() * 6.3); for (let i = 0; i < many; i++) { const a = i * 2.4, d = r * Math.sqrt(i / many), size = (0.36 + rnd() * 0.24) * r * (1.15 - (0.55 * d) / r); if (software) k.ball(Math.cos(a) * d, size * 0.25 * high, Math.sin(a) * d, size, { color: i % 4 ? FOAM : "#e2f4ff", glow: 0.06 }, 0.85 * high, i % 3 ? 0 : 1, 0.8); else { const [bx, by, bz] = k.world(Math.cos(a) * d, size * 0.25 * high, Math.sin(a) * d); bubble(y, bx, by, bz, size * 0.96, 0.85 * high); } }
 }
 /** A sheep of foam. Nobody knows who made them, but there are more of them every evening. */
 function sheep(y: Yard, x: number, z: number, turn: number): void {
@@ -131,15 +132,15 @@ function sheep(y: Yard, x: number, z: number, turn: number): void {
 
 /** The tap: pipes from the floor, two handles, and a long neck over the road with a drop that never quite falls. */
 function tap(y: Yard, s: number): void {
-  const { kit: k } = y, c = S(), w = y.wall(s, 1), q = y.at(s, w + 17), far = w * 2 + 17 + 11, top = RIM + 27, dark: Paint = { color: "#8fb0c4" }; k.put(q.x, FLOOR, q.z, q.turn);
+  const k = finished(y, "chrome"), signs_ = y.kit, c = S(), w = y.wall(s, 1), q = y.at(s, w + 17), far = w * 2 + 17 + 11, top = RIM + 27, dark: Paint = { color: "#8fb0c4" }; k.put(q.x, FLOOR, q.z, q.turn);
   // z is away from the bath here.
   k.round(0, 0, 0, [[8, 0], [8, 2], [4.6, 3.4], [4.2, RIM + 4], [6.4, RIM + 5], [6.4, RIM + 12], [4, RIM + 14]], 14, (j) => (j === 1 || j === 4 ? dark : CHROME));
   const N = 14, neck = Array.from({ length: N + 1 }, (_, i): V3 => { const u = i / N, a = Math.PI * Math.min(1, u * 1.12); return [0, RIM + 13 + (top - RIM - 13) * Math.sin(Math.min(Math.PI * 0.93, a)) ** 0.7, -far * (1 - Math.cos(a)) * 0.5]; }); tube(k, neck, (u) => 3.7 - u * 0.9, 12, (_, j) => (j > 4 && j < 8 ? { color: "#ffffff", glow: 0.12 } : j < 2 ? dark : CHROME));
   const [mx, my, mz] = neck[N]; k.round(mx, my - 2.2, mz, [[3.6, 0], [3.8, 0.4], [3.8, 2.4], [3, 3]], 14, { color: "#e6f3fa" });
   for (const e of [-1, 1]) { const x = e * 13.5, col = e < 0 ? "#e0304f" : "#2f7de0"; k.beam([0, RIM + 8.5, 0], [x, RIM + 8.5, 0], 3.4, CHROME); k.round(x, RIM + 6, 0, [[3, 0], [3.4, 2], [3.4, 6], [2, 7.4]], 12, CHROME); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.5; k.beam([x, RIM + 14, 0], [x + Math.cos(a) * 5.6, RIM + 14.6, Math.sin(a) * 5.6], 2, CHROME); k.ball(x + Math.cos(a) * 5.8, RIM + 14.6, Math.sin(a) * 5.8, 1.5, { color: "#ffffff" }, 1, 1); } k.ball(x, RIM + 15, 0, 2.4, { color: col, glow: 0.5 }, 0.6, 1); }
   // Both of them are red, and nobody has ever dared to complain.
-  for (const e of [-1, 1]) { const [x, h, z] = k.world(e * 13.5, RIM - 0.6, -4.2); k.put(x, h, z, q.turn + Math.PI); k.box(0, -0.3, -0.2, 14.6, 4.3, 0.4, { color: "#ffffff" }); k.board(0, 0, 0.05, 14, 3.7, e < 0 ? c.hotter : c.hot, 0.6); k.put(q.x, FLOOR, q.z, q.turn); }
-  const [dx, dy, dz] = k.world(mx, my - 2.4, mz), m = new Kit(y.light, true); m.put(0, 0, 0); m.round(0, -4.6, 0, [[0, 0], [1.5, 0.5], [2.1, 1.7], [1.5, 3.1], [0.5, 4.2], [0.2, 4.7]], 12, { color: "#9be8ff", glow: 0.7 }); const drop = m.whole(false); drop.position.set(dx, dy, dz); y.extra.push(drop);
+  for (const e of [-1, 1]) { const [x, h, z] = k.world(e * 13.5, RIM - 0.6, -4.2); signs_.put(x, h, z, q.turn + Math.PI); signs_.box(0, -0.3, -0.2, 14.6, 4.3, 0.4, { color: "#ffffff" }); signs_.board(0, 0, 0.05, 14, 3.7, e < 0 ? c.hotter : c.hot, 0.6); }
+  const [dx, dy, dz] = k.world(mx, my - 2.4, mz), m = new Kit(y.light, true); m.put(0, 0, 0); m.round(0, -4.6, 0, [[0, 0], [1.5, 0.5], [2.1, 1.7], [1.5, 3.1], [0.5, 4.2], [0.2, 4.7]], 12, { color: "#9be8ff", glow: 0.7 }); const drop = shine(m.whole(false), "china"); drop.position.set(dx, dy, dz); y.extra.push(drop);
   y.moving.push((time) => { const u = (time % 6.5) / 6.5, grow = u < 0.8 ? 0.35 + 0.75 * (u / 0.8) ** 1.4 : 1.1 - 0.75 * ((u - 0.8) / 0.2) ** 0.5, shake = u > 0.6 && u < 0.8 ? Math.sin(time * 22) * 0.05 : 0; drop.scale.set(grow * (1 - shake), grow * (1.05 + shake * 2 + Math.max(0, u - 0.5) * (u < 0.8 ? 0.9 : 0)), grow * (1 - shake)); });
   y.light.add(dx, dy - 5, dz, "#c8f4ff", 1.2, 24);
 }
@@ -169,26 +170,26 @@ function bottle(k: Kit, x: number, y: number, z: number, turn: number, r: number
 function* bottles(y: Yard): Steps {
   const { kit: k, t, rnd } = y, c = S(), from = t.where(5.75), to = t.where(8.2), names = [c.shampoo, c.bubbles, c.maybe, c.tears], cols = [["#ff7f6b", "#ffffff"], ["#7a5cff", DUCK], ["#2ec4c6", "#ffffff"], ["#ffd60a", CORAL], ["#ff8fc0", "#ffffff"], ["#6fdc8c", NAVY]];
   sweep(k, y.main, from, to, 7, (s) => { const w = y.wall(s, 1) + 0.4; return [[w, -0.5], [w + 15, -0.5], [w + 15, -1.7], [w, -1.7]]; }, (_, j) => ({ color: j === 0 ? "#e0ad6c" : "#b87f45" }), true); for (const s of [from, to]) { const w = y.wall(s, 1) + 0.4, q = y.at(s, w); k.put(q.x, q.y, q.z, q.turn); k.box(0, -1.7, 7.5, 0.3, 1.2, 15, { color: "#b87f45" }); }
-  yield; for (let s = from + 6, i = 0; s < to - 4; s += 13.5, i++) { yield; const r = 3.4 + rnd() * 1.5, h = 13 + rnd() * 9, q = y.at(s, y.wall(s, 1) + 6.2 + rnd() * 2), [a, b] = cols[i % 6]; bottle(k, q.x, RIM - 0.5, q.z, q.turn, r, h, a, b, names[i % 4], i % 3 === 1); if (i % 2) for (let n = 0; n < 5; n++) { const g = y.at(s + 6 + rnd() * 3, y.wall(s, 1) + 2.4 + rnd() * 3.5); y.people.add(g.x, RIM - 0.5, g.z, 1 + rnd() * 0.15, { close: n < 2 }); } }
+  yield; for (let s = from + 6, i = 0; s < to - 4; s += 13.5, i++) { yield; const r = 3.4 + rnd() * 1.5, h = 13 + rnd() * 9, q = y.at(s, y.wall(s, 1) + 6.2 + rnd() * 2), [a, b] = cols[i % 6]; bottle(finished(y, "china"), q.x, RIM - 0.5, q.z, q.turn, r, h, a, b, names[i % 4], i % 3 === 1); if (i % 2) for (let n = 0; n < 5; n++) { const g = y.at(s + 6 + rnd() * 3, y.wall(s, 1) + 2.4 + rnd() * 3.5); y.people.add(g.x, RIM - 0.5, g.z, 1 + rnd() * 0.15, { close: n < 2 }); } }
   // Three towers in the water, on the inside of the bends.
-  for (const [at, lat, r, h, i] of [[6.15, 9.4, 4.2, 25, 1], [7, 10, 4.8, 30, 0], [7.9, 9.6, 4.2, 24, 3]] as const) { const s = t.where(at), q = y.at(s, -y.wall(s, -1) - lat); bottle(k, q.x, WATER - 4, q.z, q.turn, r, h, cols[i][0], cols[i][1], names[i], i === 1); foam(y, q.x, q.z, r * 1.9, 14); y.light.add(q.x, RIM + 7, q.z + 8, WARM, 1.2, 22); }
+  for (const [at, lat, r, h, i] of [[6.15, 9.4, 4.2, 25, 1], [7, 10, 4.8, 30, 0], [7.9, 9.6, 4.2, 24, 3]] as const) { const s = t.where(at), q = y.at(s, -y.wall(s, -1) - lat); bottle(finished(y, "china"), q.x, WATER - 4, q.z, q.turn, r, h, cols[i][0], cols[i][1], names[i], i === 1); foam(y, q.x, q.z, r * 1.9, 14); y.light.add(q.x, RIM + 7, q.z + 8, WARM, 1.2, 22); }
 }
 /** Tooth brushes in a glass, with faces. They have the best seats. */
 function brushes(y: Yard, x: number, h: number, z: number, turn: number, size = 1): void {
-  const k = y.kit; k.put(x, h, z, turn, size); k.round(0, 0, 0, [[6, 0], [7.4, 13], [7, 13], [5.6, 1]], 14, (j, i) => ({ color: i % 2 ? "#bff0f4" : "#e8fbff", glow: 0.12, foot: 0.85 }));
+  const k = finished(y, "china"); k.put(x, h, z, turn, size); k.round(0, 0, 0, [[6, 0], [7.4, 13], [7, 13], [5.6, 1]], 14, (j, i) => ({ color: i % 2 ? "#bff0f4" : "#e8fbff", glow: 0.12, foot: 0.85 }));
   [["#ff7f6b", -0.32, -0.1], ["#ffd60a", 0.02, 0.3], ["#7a5cff", 0.34, -0.16], ["#6fdc8c", -0.08, -0.36]].forEach(([color, a, b], i) => { const q: Paint = { color: color as string }, A = a as number, B = b as number, H = 27 + (i % 2) * 3, P = (u: number, out = 0): V3 => [A * u * 0.62 + 0, u, B * u * 0.62 + out]; k.beam(P(1), P(H), 2, q, 1.4); k.beam(P(H), P(H + 7), 3.2, q, 1.8); for (let n = 0; n < 4; n++) k.beam(P(H + 0.8 + n * 1.7, 0.6), P(H + 0.8 + n * 1.7, 3.2), 1.3, { color: n & 1 ? "#ffffff" : "#bfe6ff" }); for (const e of [-1, 1]) { const [px, py, pz] = P(H - 2.6, 1); k.ball(px + e * 0.8, py, pz, 0.8, { color: "#ffffff", glow: 0.4 }, 1.2, 1, 1); k.ball(px + e * 0.8, py, pz + 0.65, 0.36, { color: "#15163a" }, 1.2, 0); } });
 }
 /** The toilet, with its lid up, and the brush next to it. */
 function toilet(y: Yard, x: number, z: number): void {
-  const k = y.kit, w: Paint = { color: "#ffffff" }, s: Paint = { color: "#e8f5fa" }; k.put(x, FLOOR, z);
+  const k = finished(y, "china"), w: Paint = { color: "#ffffff" }, s: Paint = { color: "#e8f5fa" }; k.put(x, FLOOR, z);
   k.round(0, 0, 0, [[17, 0], [16, 4], [12, 14], [15, 24], [24, 32], [26, 38]], 22, (j) => (j & 1 ? s : w)); k.round(0, 38, 0, [[26.5, 0], [27, 1.8], [18, 2.2], [15, -6], [0, -14]], 22, (j) => ({ color: j < 2 ? CORAL : "#d5ecf2" }));
-  k.box(38, 30, 0, 20, 44, 48, w); k.box(38, 74, 0, 23, 4, 52, s); k.round(38, 78, 0, [[5, 0], [5, 1.4], [0, 1.6]], 14, CHROME); k.box(30, 0, 0, 18, 30, 18, s);
+  k.soft = 0.35; k.box(38, 30, 0, 20, 44, 48, w); k.box(38, 74, 0, 23, 4, 52, s); k.soft = 0; k.round(38, 78, 0, [[5, 0], [5, 1.4], [0, 1.6]], 14, CHROME); k.box(30, 0, 0, 18, 30, 18, s);
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI, b = ((i + 1) / 12) * Math.PI, A: V3 = [26.5, 42 + Math.sin(a) * 40, Math.cos(a) * 23], B: V3 = [26.5, 42 + Math.sin(b) * 40, Math.cos(b) * 23]; k.tri([26.5, 42, 0], B, A, { color: "#ff9a88" }); k.tri([25, 42, 0], [25, A[1], A[2]], [25, B[1], B[2]], { color: CORAL }); }
   k.put(x - 48, FLOOR, z - 25); k.round(0, 0, 0, [[7.5, 0], [8, 1], [6.4, 13], [5.4, 13]], 14, (j) => (j === 1 ? { color: "#fff1e2" } : { color: NAVY })); k.pole(0, 8, 0, 1.1, 44, { color: "#fff1e2" }, 8); k.ball(0, 53, 0, 2.2, { color: CORAL }, 1, 1); for (let i = 0; i < 16; i++) { const a = i * 2.4; k.beam([0, 14 + (i % 4), 0], [Math.cos(a) * 5.6, 15.5 + (i % 4) * 1.4, Math.sin(a) * 5.6], 0.7, { color: "#dff4f8" }); }
 }
 /** A basin on the wall over the start, a cupboard with a mirror, and the one warm lamp of this evening. */
 function sink(y: Yard, x: number): void {
-  const k = y.kit, c = S(), Z = ROOM.z1, w: Paint = { color: "#ffffff" }; k.put(x, FLOOR, Z);
+  const k = finished(y, "china"), c = S(), Z = ROOM.z1, w: Paint = { color: "#ffffff" }; k.put(x, FLOOR, Z);
   k.round(0, 0, -34, [[14, 0], [13, 4], [9, 12], [8, 44], [16, 54]], 16, w); k.round(0, 52, -42, [[14, 0], [34, 7], [45, 17], [47, 20], [42, 20.6], [30, 12]], 26, (j) => (j < 3 ? { color: j & 1 ? "#f2fbff" : "#e2f3f8" } : w)); k.box(0, 60, -4, 66, 13, 12, w);
   k.pole(0, 72, -10, 2.4, 13, CHROME, 10); k.beam([0, 84, -10], [0, 82, -34], 3.6, CHROME); k.pole(0, 77, -34, 1.7, 5, CHROME, 8); for (const e of [-1, 1]) k.round(e * 11, 73, -10, [[2.4, 0], [3.2, 4], [0, 5]], 10, CHROME);
   // The mirror is steamed up, and somebody has drawn on it.
@@ -208,10 +209,10 @@ function windowWithCat(y: Yard, x: number): void {
 
 /** The washing machine at the end of the room. It is still going, and one of the cars is in it. */
 function washer(y: Yard, z: number): void {
-  const k = y.kit, X = ROOM.x0 + 21, c = S(), w: Paint = { color: "#ffffff" }; k.put(X, FLOOR, z, -Math.PI / 2); k.box(0, 0, 0, 62, 5, 40, { color: NAVY }); k.box(0, 5, 0, 66, 72, 42, w); k.box(0, 77, 0, 69, 3, 44, { color: "#dfe9f6" });
+  const k = finished(y, "china"), chrome = finished(y, "chrome"), X = ROOM.x0 + 21, c = S(), w: Paint = { color: "#ffffff" }; k.put(X, FLOOR, z, -Math.PI / 2); k.box(0, 0, 0, 62, 5, 40, { color: NAVY }); k.soft = 0.35; k.box(0, 5, 0, 66, 72, 42, w); k.soft = 0; k.box(0, 77, 0, 69, 3, 44, { color: "#dfe9f6" }); chrome.put(X, FLOOR, z, -Math.PI / 2);
   k.box(0, 64, 21, 62, 10, 0.6, { color: "#dfe9f6" }); k.board(-13, 65.5, 21.6, 28, 7, c.scale, 0.9); for (const [x, color] of [[10, "#8dffb8"], [16, DUCK], [22, CORAL]] as const) k.ball(x, 69, 21.6, 1.7, { color, glow: 2 }, 1, 1);
   // The door: a ring of chrome around a window with light behind it.
-  const N = 28, H = 35, at = (i: number, r: number, d: number): V3 => { const a = (i / N) * 6.2832; return [Math.cos(a) * r, H + Math.sin(a) * r, d]; }; for (let i = 0; i < N; i++) { k.quad(at(i + 1, 19, 21.2), at(i, 19, 21.2), at(i, 24.5, 21.2), at(i + 1, 24.5, 21.2), CHROME); k.quad(at(i, 24.5, 21.1), at(i, 24.5, 23), at(i + 1, 24.5, 23), at(i + 1, 24.5, 21.1), CHROME); k.quad(at(i + 1, 19, 23.4), at(i, 19, 23.4), at(i, 24.5, 23), at(i + 1, 24.5, 23), { color: i & 1 ? "#e8f4ff" : "#d3e4f4" }); k.tri([0, H, 21.3], at(i, 19, 21.3), at(i + 1, 19, 21.3), { color: "#2f8fd0", glow: 0.7 }); }
+  const N = 28, H = 35, at = (i: number, r: number, d: number): V3 => { const a = (i / N) * 6.2832; return [Math.cos(a) * r, H + Math.sin(a) * r, d]; }; for (let i = 0; i < N; i++) { chrome.quad(at(i + 1, 19, 21.2), at(i, 19, 21.2), at(i, 24.5, 21.2), at(i + 1, 24.5, 21.2), CHROME); chrome.quad(at(i, 24.5, 21.1), at(i, 24.5, 23), at(i + 1, 24.5, 23), at(i + 1, 24.5, 21.1), CHROME); k.quad(at(i + 1, 19, 23.4), at(i, 19, 23.4), at(i, 24.5, 23), at(i + 1, 24.5, 23), { color: i & 1 ? "#e8f4ff" : "#d3e4f4" }); k.tri([0, H, 21.3], at(i, 19, 21.3), at(i + 1, 19, 21.3), { color: "#2f8fd0", glow: 0.7 }); }
   const [wx, wy, wz] = k.world(0, H, 21.8), m = new Kit(y.light, true); m.put(0, 0, 0); [[CORAL, 9, 5.6], [DUCK, 11, 4.6], ["#8fe3c4", 10, 5], ["#ff8fc0", 12, 4.4], ["#ffffff", 5, 5]].forEach(([color, d, r], i) => { const a = i * 1.257; m.ball(1.2, Math.sin(a) * (d as number), Math.cos(a) * (d as number), r as number, { color: color as string, glow: 0.35 }, 0.8, 1); });
   // A small car, upside down half of the time.
   m.box(3.4, -8.2, 2, 1.6, 2.6, 9, { color: "#e0304f", glow: 0.5 }); m.box(3.6, -5.8, 2.6, 1.6, 2, 3.4, { color: NAVY, glow: 0.3 }); for (const e of [-3, 3]) m.ball(4.6, -8.4, 2 + e, 1.5, { color: "#15163a" }, 1, 1);
@@ -222,7 +223,7 @@ function washer(y: Yard, z: number): void {
 function submarine(y: Yard, x: number, z: number): void {
   const m = new Kit(y.light, true), a: Paint = { color: CORAL, glow: 0.08 }; m.put(0, 0, 0); for (let i = 0; i < 5; i++) m.ball(-7 + i * 3.5, 0, 0, [3, 4.1, 4.6, 4.3, 3.3][i], a, 0.92, 1, 0.75); m.round(0, 3, 0, [[2.8, 0], [2.4, 4.4], [0, 4.6]], 12, { color: DUCK }); m.pole(0.6, 7, 0, 0.45, 5.4, { color: "#ffffff" }, 7); m.beam([0.6, 12.2, 0], [2.8, 12.2, 0], 1.1, { color: "#ffffff" }); m.ball(2.9, 12.2, 0, 0.75, { color: "#8ff0ff", glow: 1.8 }, 1, 1);
   for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { m.ball(-3.6 + i * 3.8, 0.8, e * 4.1, 1.05, { color: "#fff1b0", glow: 1.4 }, 1, 1); } m.beam([-10, 0, -3], [-10, 0, 3], 0.7, { color: DUCK }, 1.4); m.beam([-10, -3, 0], [-10, 3, 0], 0.7, { color: DUCK });
-  const obj = m.whole(false); y.extra.push(obj); y.moving.push((time) => { const u = (time % 17) / 17, up = u < 0.12 ? u / 0.12 : u < 0.55 ? 1 : u < 0.68 ? 1 - (u - 0.55) / 0.13 : 0, a2 = time * 0.12; obj.position.set(x + Math.cos(a2) * 13, WATER - 14 + 14.4 * up * up * (3 - 2 * up), z + Math.sin(a2) * 9); obj.rotation.y = -a2 - 1.57 + (up === 1 ? Math.sin(time * 0.9) * 0.5 : 0); });
+  const obj = shine(m.whole(false), "china"); y.extra.push(obj); y.moving.push((time) => { const u = (time % 17) / 17, up = u < 0.12 ? u / 0.12 : u < 0.55 ? 1 : u < 0.68 ? 1 - (u - 0.55) / 0.13 : 0, a2 = time * 0.12; obj.position.set(x + Math.cos(a2) * 13, WATER - 14 + 14.4 * up * up * (3 - 2 * up), z + Math.sin(a2) * 9); obj.rotation.y = -a2 - 1.57 + (up === 1 ? Math.sin(time * 0.9) * 0.5 : 0); });
 }
 
 /** Bubbles that rise from the water: rings that only the shader moves. And steam, which stays over the middle of the bath, where nobody drives. */
@@ -278,13 +279,14 @@ function* build(y: Yard, ring: readonly [number, number][], foot: number, depth:
   // The slide: a yellow gutter with high sides, and people who wait for a turn.
   yield; for (const e of [-1, 1]) for (const inside of [true, false]) sweep(k, main, slide + 6, end + 26, 4, (s) => { const w = e * (y.wall(s, e) + 0.4), h = 1.3 * Math.min(1, (s - slide) / 18, (end + 30 - s) / 18); return [[w - e * 0.1, 0.5], [w + e * 0.9, 1 + h], [w + e * 2.1, 1.1 + h], [w + e * 2.3, -1.7]]; }, (i, j) => ({ color: j === 1 ? "#fff6b0" : (i >> 1) & 1 ? DUCK : "#ffc400", glow: 0.1 }), inside); sweep(k, main, slide + 6, end + 26, 6, (s) => [[-y.wall(s, -1) - 2.7, -1.7], [y.wall(s, 1) + 2.7, -1.7]], () => ({ color: "#e0a800" }), true);
   // A shelf on the wall with the rest of the family, a row of brushes, towels on hooks, and a curtain at the end of the bath.
-  yield; { const X = -152, H = 58; k.put(X, H, ROOM.z0 + 9); k.box(0, -2.4, 0, 170, 2.4, 18, { color: "#e0ad6c" }, { under: true }); for (const e of [-1, 1]) k.beam([e * 70, -2, 6], [e * 70, -16, -8], 2.4, { color: "#b87f45" }); [["#ff7f6b", 8, 30, 0], ["#6fdc8c", 7, 38, 2], ["#7a5cff", 9, 28, 1], ["#ffd60a", 7, 34, 3]].forEach(([color, r, h, i], n) => bottle(k, X - 62 + n * 25, H, ROOM.z0 + 10, 0, r as number, h as number, color as string, "#ffffff", [c.shampoo, c.bubbles, c.maybe, c.tears][i as number], n % 2 === 1)); brushes(y, X + 58, H, ROOM.z0 + 10, 0); }
+  yield; { const X = -152, H = 58; k.put(X, H, ROOM.z0 + 9); k.box(0, -2.4, 0, 170, 2.4, 18, { color: "#e0ad6c" }, { under: true }); for (const e of [-1, 1]) k.beam([e * 70, -2, 6], [e * 70, -16, -8], 2.4, { color: "#b87f45" }); [["#ff7f6b", 8, 30, 0], ["#6fdc8c", 7, 38, 2], ["#7a5cff", 9, 28, 1], ["#ffd60a", 7, 34, 3]].forEach(([color, r, h, i], n) => bottle(finished(y, "china"), X - 62 + n * 25, H, ROOM.z0 + 10, 0, r as number, h as number, color as string, "#ffffff", [c.shampoo, c.bubbles, c.maybe, c.tears][i as number], n % 2 === 1)); brushes(y, X + 58, H, ROOM.z0 + 10, 0); }
   brushes(y, 168, FLOOR, 58, Math.PI, 1.15); brushes(y, -190, FLOOR, 66, Math.PI - 0.5, 0.9); yield;
-  for (const [z, color] of [[-330, CORAL], [-262, DUCK], [-300, "#ffffff"]] as const) { const X = ROOM.x1; k.put(X, FLOOR, z, Math.PI / 2); k.ball(0, 122, 4, 3.4, CHROME, 1, 1); for (let i = 0; i < 6; i++) for (const s of [0, 1, 2, 3]) { const f = (n: number) => 3 + Math.sin(n * 1.9 + z) * 2, w = (h: number) => 4 + (1 - h) * 9, a = i / 6 - 0.5, b = (i + 1) / 6 - 0.5, h0 = s / 4, h1 = (s + 1) / 4, V = (u: number, h: number, n: number): V3 => [u * w(h) * 2.6, 44 + h * 78, 1.4 + f(n) * (1 - h * 0.6)]; k.quad(V(a, h0, i), V(b, h0, i + 1), V(b, h1, i + 1), V(a, h1, i), { color: s === 1 ? "#fff1e2" : color, foot: 0.86 }); } }
-  { const X = 262, H = 168, N = 26, col = [CORAL, "#fff6e8", DUCK, "#fff6e8"]; k.put(X, 0, ROOM.z0 + 4); k.beam([-6, H, 0], [150, H, 0], 2, CHROME); for (let i = 0; i < N; i++) { const V = (n: number, h: number): V3 => [n * 5, h, 9 + Math.sin(n * 1.7) * 4.4 * (1.2 - h / 260)]; for (const [h0, h1] of [[20, 90], [90, H]]) k.quad(V(i, h0), V(i + 1, h0), V(i + 1, h1), V(i, h1), { color: col[(i >> 1) % 4], foot: 0.84 }); if (i % 2) k.round(i * 5, H - 1, 9, [[1.6, 0], [1.6, 2]], 8, CHROME); } }
+  for (const [z, color] of [[-330, CORAL], [-262, DUCK], [-300, "#ffffff"]] as const) { const X = ROOM.x1, k = finished(y, "terry"), peg = finished(y, "chrome"); k.put(X, FLOOR, z, Math.PI / 2); peg.put(X, FLOOR, z, Math.PI / 2); peg.ball(0, 122, 4, 3.4, CHROME, 1, 1); for (let i = 0; i < 6; i++) for (const s of [0, 1, 2, 3]) { const f = (n: number) => 3 + Math.sin(n * 1.9 + z) * 2, w = (h: number) => 4 + (1 - h) * 9, a = i / 6 - 0.5, b = (i + 1) / 6 - 0.5, h0 = s / 4, h1 = (s + 1) / 4, V = (u: number, h: number, n: number): V3 => [u * w(h) * 2.6, 44 + h * 78, 1.4 + f(n) * (1 - h * 0.6)]; k.quad(V(a, h0, i), V(b, h0, i + 1), V(b, h1, i + 1), V(a, h1, i), { color: s === 1 ? "#fff1e2" : color, foot: 0.86 }); } }
+  { const X = 262, H = 168, N = 26, col = [CORAL, "#fff6e8", DUCK, "#fff6e8"]; k.put(X, 0, ROOM.z0 + 4); finished(y, "chrome").put(X, 0, ROOM.z0 + 4); finished(y, "chrome").beam([-6, H, 0], [150, H, 0], 2, CHROME); for (let i = 0; i < N; i++) { const V = (n: number, h: number): V3 => [n * 5, h, 9 + Math.sin(n * 1.7) * 4.4 * (1.2 - h / 260)]; for (const [h0, h1] of [[20, 90], [90, H]]) k.quad(V(i, h0), V(i + 1, h0), V(i + 1, h1), V(i, h1), { color: col[(i >> 1) % 4], foot: 0.84 }); if (i % 2) k.round(i * 5, H - 1, 9, [[1.6, 0], [1.6, 2]], 8, CHROME); } }
+  yield; mood(y, FLOOR, depth); froth(y); yield* finish(y);
   yield; y.extra.push(...yield* tiled(y.light));
   // Finer than the bath is long, because the edge of the water has to lie behind its side.
-  yield; y.extra.push(water(-104, -286, 236, -128, WATER, { ...LOOKS.indoor, ...LOOK }, (x, z) => (depth(x, z) + 2.4) * 0.22, { shallow: "#6fe6e0", deep: "#22b4c4", foam: "#ffffff", depth: 5, waves: 0.9, parts: software ? 30 : 56, flow: [0.12, 0.05], lamps: [{ x: 60, y: 150, z: 105, color: "#ffcf8a" }, { x: 90, y: 100, z: -420, color: "#a8b8ff" }] })); yield; air(y, depth);
+  yield; y.extra.push(water(-104, -286, 236, -128, WATER, { ...LOOKS.indoor, ...LOOK }, (x, z) => (depth(x, z) + 2.4) * 0.22, { shallow: "#a4f6e8", deep: "#0d6c9c", foam: "#ffffff", depth: 3.4, waves: 0.9, parts: software ? 30 : 56, flow: [0.12, 0.05], lamps: [{ x: 60, y: 150, z: 105, color: "#ffcf8a" }, { x: 90, y: 100, z: -420, color: "#a8b8ff" }] })); yield; air(y, depth);
 }
 /** One warm lamp over the mirror, and the blue of the evening everywhere it does not reach. */
 const LOOK = { key: "#ffcf98", power: 2.25, from: [-0.12, 0.8, 0.62] as [number, number, number], sky: "#a9b6ff", ground: "#5a6cb0", fill: 1.15, shine: 0.5, edge: "#ffd29a", edgePower: 1, top: "#ffd9a8", mid: "#6fb4d8", horizon: "#9fd0e0", low: "#4a7fa8", haze: "#8fb8d4", hazeFrom: 200, hazeTo: 1700 };
