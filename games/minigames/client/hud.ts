@@ -21,7 +21,7 @@ const WORDS: Record<MiniId, [goal: string, tip: string, film: Demo]> = {
   chairs: ["Finish your laps first!", "Follow your arrow. Spray, then release to refill.", "race"],
   chute: ["Open late, land on the target!", "Open your chute when your ring turns red.", "chute"],
   blanket: ["Keep the blanket on you!", "Pull when the ring meets your star.", "pull"],
-  cheers: ["Have a full glass at the toast!", "Run into rivals at taps. Uncover to toast.", "fill"],
+  cheers: ["Fill up. Score in the centre!", "Bump rivals off gold taps. Follow the green arrow.", "fill"],
   tiles: ["Friends see your trap. You don't!", "A face is missing on a tile? Don't step there.", "floor"],
   behind: ["Bring gold to the chest!", "Walk over a coin. Look back for the ghost.", "look"],
   midnight: ["Point the rockets at them!", "Hold next to a rocket to turn it away.", "aim"],
@@ -102,6 +102,7 @@ export class Hud {
       { label: labels[0], key: "Space", how: how[0], ready: ready[0], down: down("a") },
       { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
+    if (game === "cheers" && !haunting) { actions[0].sign = "cheers"; actions[1].sign = "cover"; }
     const clock = this.clock.remaining(state, content) ?? null;
     this.kit.update({
       phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
@@ -112,7 +113,7 @@ export class Hud {
     view.free = this.kit.free; view.covered = this.kit.covers; view.safe = this.kit.safe;
     this.kit.root.classList.toggle("steering", steering);
     this.kit.root.classList.toggle("aimed", this.cursor.aimed);
-    if (touch) { const [a, b] = document.querySelectorAll<HTMLElement>("#touch .act"); if (labels[0]) this.kit.dress(a, labels[0]); if (labels[1]) this.kit.dress(b, labels[1]); }
+    if (touch) { const [a, b] = document.querySelectorAll<HTMLElement>("#touch .act"); if (labels[0]) this.kit.dress(a, labels[0], actions[0].sign); if (labels[1]) this.kit.dress(b, labels[1], actions[1].sign); }
 
     this.texts = this.texts.filter((x) => {
       x.t += dt;

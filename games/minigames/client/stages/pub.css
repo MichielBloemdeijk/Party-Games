@@ -17,6 +17,23 @@
 /* Sideways on a phone the scores of three people come up to the middle. */
 @media (orientation: landscape) and (max-height: 519px) { .pub-board { left: calc(50% - 78 * var(--u, 1px)); } }
 @media (prefers-reduced-motion: reduce) { .pub-board.hot .time { animation: none; } }
+/* Cheers distinguishes tap changes from the final seconds of double scoring. */
+.pub-board.cheers .time { grid-template-rows: auto auto; align-content: center; padding: 0 calc(10 * var(--u)); }
+.pub-board.cheers .time small { font-size: calc(13 * var(--u)); font-weight: 900; line-height: 1; white-space: nowrap; }
+.pub-board.cheers .time b { font-size: calc(24 * var(--u)); }
+.pub-board.cheers strong { font-size: min(5vw, calc(21 * var(--u))); text-transform: none; font-variant-numeric: tabular-nums; }
+.pub-board.cheers.good .say { --back: #70ffbd; }
+@media (orientation: landscape) and (max-height: 519px) {
+  .pub-board.cheers > * { height: calc(46 * var(--u)); padding-inline: calc(10 * var(--u)); }
+  .pub-board.cheers strong { font-size: calc(18 * var(--u)); }
+}
+/* Keep the middle of even the short practice window clear for the scoring mat. */
+@media (max-height: 519px), (max-width: 360px) {
+  body:has(.pub-board.cheers) #touch .act.one { width: 76px; height: 76px; right: var(--right); bottom: var(--bottom); }
+  body:has(.pub-board.cheers) #touch .act.two { width: 70px; height: 70px; right: calc(var(--right) + 77px); bottom: calc(var(--bottom) + 35px); }
+  body:has(.pub-board.cheers) #touch .act.one > .gh-sign { font-size: 30px; }
+  body:has(.pub-board.cheers) #touch .act.two > .gh-sign { font-size: 25px; }
+}
 /* Texts above heads: one for each player, and the name only when something happens. */
 .pub-shouts { position: absolute; inset: 0; }
 .pub-shout { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font-family: var(--title); font-weight: 900; line-height: .95; white-space: nowrap; color: #fff; text-shadow: none; -webkit-text-stroke: .2em #0b1030; paint-order: stroke fill; will-change: transform; z-index: 3; }
