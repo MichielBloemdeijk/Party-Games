@@ -8,6 +8,7 @@ import { TOWER } from "../../tracks/funfair.ts";
 import { Kit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
+import { pierRoad } from "./pierroad.ts";
 import { Bulbs, bigTop, glints, hide, planks, pools, puffs } from "./glitter.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
@@ -78,6 +79,7 @@ function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps {
   const line = skyline("city", look, { near: 760, far: 980, high: 60, foot: -10, layers: 2, color: "#27307c", seed: 4 }); y.extra.push(line);
   yield; fireworks(y);
   if (!software) {
+    y.extra.push(pierRoad(y));
     // Under the ship, the octopus, the tower of seats and the boats.
     for (const [x, z, col, w, l] of [[300, -52, "#ffc070", 4, 46], [288, -60, "#ffe0a0", 2.4, 34], [312, -44, "#ff6a80", 2.4, 30]] as const) shine.glints.push([x, z, col, w, l]);
     y.extra.push(shine.bulbs.mesh(), pools(shine.pools), glints(shine.glints, SEA), puffs(shine.smoke));
@@ -279,6 +281,6 @@ function fireworks(y: Yard): void {
 
 export const funfair: Site = {
   look: () => ({ mood: "night", light: { below: "none", look: LOOK }, air: 0.42, wet: 0.35, gate: { glow: 0.75, color: "#2a3058", lamp: "#fff0d0" }, sea: { high: -5 }, fence: "#c8a8ff", tyres: ["#ffd23d", "#ff4fa0"],
-  road: { style: 2, road: software ? "#a5865a" : "#836656", kerb: ["#ff3f7f", "#fff3dc"], line: "#fff3c8", ground: { tarmac: "#8a6a42", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1, color: "#3a56c8", cap: "#ffe6b0", strip: "#ffc24a", back: "#2c3f98", boards: 0.5 }, deck: { color: "#7a5230", leg: "#f0e6ff", every: 20 }, sign: paper().cells.turn } }),
+  road: { style: software ? 2 : 0, road: software ? "#a5865a" : "#836656", kerb: ["#ff3f7f", "#fff3dc"], line: "#fff3c8", ground: { tarmac: "#8a6a42", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1, color: "#3a56c8", cap: "#ffe6b0", strip: "#ffc24a", back: "#2c3f98", boards: 0.5 }, deck: { color: "#7a5230", leg: "#f0e6ff", every: 20 }, sign: paper().cells.turn } }),
   plan: (t) => { const pier = pierOf({ main: t.paths[0], t }); return { ground: ground(pier), build: (y) => build(y, pier) }; },
 };
