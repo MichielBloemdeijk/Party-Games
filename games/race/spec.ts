@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { anyway, bool, fair, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, fair, fine, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import { TRACKS } from "./tracks/index.ts";
 
 /** Most races of a Grand Prix. */
@@ -21,7 +21,7 @@ export const SPEC = {
     finishTime: num(22, 3, 60, "Seconds that the others have left when the first one is there. It stops as soon as all people are in"),
     lastLook: num(2.6, 0, 10, "Seconds that you see the last one come in, before the points"),
     tableTime: num(6, 2, 20, "Seconds to look at the points between two races"),
-    introTime: num(4, 0, 12, "Seconds to look at the next track before the lights"),
+    introTime: fine(4, 0, 12, "Seconds to look at the next track before the lights"),
     catchUp: num(0.07, 0, 0.3, "How much faster the last one may be than the first one. 0 = no help"),
     catchGap: num(120, 20, 1000, "How many metres behind the first one you get all of that help"),
     fewDraft: num(1.9, 1, 4, "With two or three cars the slipstream reaches this many times as far"),
@@ -39,7 +39,7 @@ export const SPEC = {
     lastHelp: num(1.5, 0, 6, "In the last lap whoever is behind gets this many times as much help"),
     lastDraft: num(1.4, 1, 4, "How far a slipstream reaches in the last lap, times the normal distance"),
     loneFrom: num(55, 10, 500, "Whoever is this many metres behind the next car is alone"),
-    loneTime: num(4, 1, 60, "After so many seconds alone, three golden batteries drop on the road in front of you"),
+    loneTime: fine(4, 1, 60, "After so many seconds alone, three golden batteries drop on the road in front of you"),
     loneBack: num(8, 1, 60, "And again after this many seconds, when you are still alone"),
     gold: num(12, 0, 100, "Battery in a golden one"), goldKick: num(0.4, 0, 4, "And seconds of a push"),
     loneHelp: num(0.4, 0, 3, "Help for whoever is alone, on top of the help by place: this much at twice that distance"),
@@ -57,13 +57,13 @@ export const SPEC = {
     turnMost: num(2.5, 0.5, 6, "Fastest turn at low speed, in radians per second"),
     steerIn: num(5.2, 1, 30, "How fast the wheel turns when you press a key"),
     steerOut: num(8.5, 1, 30, "How fast it goes back"),
-    help: num(1, 0, 2, "How much the steering help does, for whoever has it on"),
+    help: fine(1, 0, 2, "How much the steering help does, for whoever has it on"),
     calm: num(16, 4, 60, "With the help on and nobody steering: how hard the car goes round a corner by itself. Lower = slower"),
     calmHands: num(38, 4, 90, "The same for whoever does steer, but does not drift or boost"),
     calmBrake: num(34, 0, 90, "And how quickly it slows down for that"),
     helpFrom: num(0.14, 0.02, 1.5, "With the help on: from this angle to the road, in radians, a key that turns you further away does less"),
     helpMost: num(0.34, 0.05, 2, "And from this angle on it brings you back a little"),
-    slope: num(5, 0, 30, "How much faster you go down and slower you go up a hill"),
+    slope: fine(5, 0, 30, "How much faster you go down and slower you go up a hill"),
     gravity: num(27, 5, 60),
     airSteer: num(0.45, 0, 1, "Steering in the air"),
 
@@ -78,7 +78,7 @@ export const SPEC = {
     stage2: num(1.1, 0.1, 8, "For orange sparks"),
     exitTime: num(0.5, 0.05, 3, "Seconds after a drift in which the car comes straight, and in which a boost gives a push for free"),
     exitGrip: num(2.2, 1, 6, "How many times as well the tyres hold at the beginning of that"),
-    exitTurn: num(5, 0, 20, "With the help on: how fast the nose turns to where the road goes then"),
+    exitTurn: fine(5, 0, 20, "With the help on: how fast the nose turns to where the road goes then"),
     snap1: num(0.3, 0, 3, "Seconds of a push for whoever boosts right after blue sparks"), snap2: num(0.55, 0, 3), snap3: num(0.9, 0, 3),
     stage3: num(1.45, 0.1, 10, "For pink sparks"),
 
@@ -93,16 +93,16 @@ export const SPEC = {
     both: num(0.5, 0, 1, "Boost and that push at the same time: this much of the smaller one comes on top"),
     padKick: num(0.9, 0, 4, "Seconds of that from a strip on the road"),
     surgeTime: num(12, 1, 60, "Seconds that Surge lasts"),
-    surgeBoost: num(6, 0, 40, "Extra speed of a boost during Surge"),
+    surgeBoost: fine(6, 0, 40, "Extra speed of a boost during Surge"),
     surgeCharge: num(15, 0, 100, "Battery you get with it"),
     surgeUse: num(0.6, 0, 2, "What a boost costs during Surge, times the normal cost"),
 
     charge1: num(7, 0, 100, "Battery you get for blue sparks"),
     charge2: num(14, 0, 100), charge3: num(22, 0, 100),
     chargeBrake: num(0.6, 0, 10, "Battery for braking, per 100 of speed squared"),
-    chargeDraft: num(4, 0, 100, "Battery per second right behind somebody"),
+    chargeDraft: fine(4, 0, 100, "Battery per second right behind somebody"),
     spill: num(0.025, 0, 0.1, "Battery that does not fit becomes push: seconds for each percent"),
-    drain: num(1, 0, 10, "Battery that driving costs per second"),
+    drain: fine(1, 0, 10, "Battery that driving costs per second"),
     emptyTop: num(0.94, 0.3, 1, "Top speed with an empty battery"),
     startCharge: num(45, 0, 100, "Battery at the start"),
 
@@ -110,7 +110,7 @@ export const SPEC = {
     draftUse: num(0.5, 0, 2, "What a boost costs right behind somebody, times the normal cost"),
     draftLong: num(24, 3, 80, "How far behind a car that still works"),
     draftWide: num(2.6, 0.5, 8, "And how far to the side"),
-    wing: num(4, 0, 40, "Extra speed with the wing open"),
+    wing: fine(4, 0, 40, "Extra speed with the wing open"),
     wingGap: num(1, 0.1, 5, "The wing opens when you are at most this many seconds behind somebody"),
 
     towSpeed: num(85, 20, 150, "How fast a Tow Drone flies"),
@@ -136,7 +136,7 @@ export const SPEC = {
     safeTime: num(2.2, 0, 10, "Seconds that nothing can hit you after that"),
     backTime: num(0.6, 0, 5, "Seconds until you are back after a fall"),
     fallMore: num(30, 0, 100, "How much more it is pulled down then"),
-    fallDrag: num(5, 0, 20, "How fast a car that falls stops flying on, per second"),
+    fallDrag: fine(5, 0, 20, "How fast a car that falls stops flying on, per second"),
     backSpeed: num(24, 0, 60, "Speed you get back with"),
     ghostTime: num(1.6, 0, 10, "Seconds that others drive through you then"),
   },
@@ -175,8 +175,8 @@ export const SPEC = {
     driftHop: num(0.24, 0, 1, "How high it hops when a drift begins, in metres"),
     drift: num(0.3, 0, 1, "How much it follows the nose of the car in a drift. 0 shows the most of its side"),
     corner: num(0.3, 0, 1, "How much it looks into the next corner"),
-    shake: num(1, 0, 4, "How much it shakes. 0 is not at all"),
-    particles: num(1, 0, 3),
+    shake: fine(1, 0, 4, "How much it shakes. 0 is not at all"),
+    particles: fine(1, 0, 3),
     volume: num(0.5, 0, 1),
   },
   bots: {
