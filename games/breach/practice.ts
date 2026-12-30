@@ -4,7 +4,7 @@ import { CELL, built } from "./cave.ts";
 import { addTo, offer, pay, pileOf } from "./forge.ts";
 import { IDLE, type BreachState, type CellsMessage, type Fx, type Player } from "./schema.ts";
 import { BreachSim } from "./sim.ts";
-import { MATERIALS, type Content } from "./spec.ts";
+import { MATERIALS, isBuild, type Content, type Kind } from "./spec.ts";
 
 // Practice before a match: you stand at home, with timber in front of you, the forge next to you, and somebody of another clan right behind the rock.
 // Dig, make the sword that you can pay with that timber, and fight. After that they come for you, and their core is waiting a bit further.
@@ -28,16 +28,13 @@ export type Step = "dig" | "forge" | "fight" | "core";
 export interface Next { what: Step; x: number; y: number; near: boolean }
 
 export class PracticeSim extends BreachSim {
-  /** You did it all once, so from now on they come for you. */
-  private awake = false;
   private me = ""; private foe = "";
-  /** You made something, and you beat somebody. */
-  private made = false; private beat = false;
+  private made = false;
   private since = 0; private next = 0; private done = 0;
 
   begin(me: string): void {
     this.me = me; this.foe = [...this.state.players.keys()].find((id) => id !== me)!;
-    this.made = this.beat = this.awake = false; this.since = this.done = 0; this.next = LOOK;
+    this.made = false; this.since = this.done = 0; this.next = LOOK;
     this.startMatch();
     const p = this.you, sword = offer(this.content, this.state, p, "sword");
     // The timber in front of you is what is missing.
@@ -48,11 +45,12 @@ export class PracticeSim extends BreachSim {
   }
   get you(): Player { return this.state.players.get(this.me)!; }
   get them(): Player { return this.state.players.get(this.foe)!; }
-  /** What you do counts from the first try to the last. */
-  learn(fx: readonly Fx[]): boolean {
-    for (const f of fx) if (f.k === "bought" && f.id === this.me) this.made = true; else if (f.k === "ko" && f.by === this.me && f.id === this.foe) this.beat = true;
-    if (this.made && this.beat) this.awake = true;
-    return this.awake;
+  /** The lesson remembers the first success. The guide needs this attempt's progress. */
+  get awake(): boolean { return this.made && this.you.kos > 0; }
+  override buy(id: string, p: Player, kind: Kind, tx = 0, ty = 0): boolean {
+    const bought = super.buy(id, p, kind, tx, ty);
+    if (bought && id === this.me && !isBuild(kind)) this.made = true;
+    return bought;
   }
   /** Never over by itself, because it only begins again after you saw how it ended. */
   protected override forced(): string { return ""; }
@@ -135,6 +133,6 @@ export function lessonOf(live: BreachState, content: Content, me: string, show: 
       return sim;
     },
     over: (sim) => sim.over,
-    got: (sim, fx) => sim.learn(fx),
+    got: (sim) => sim.awake,
   }, show);
 }

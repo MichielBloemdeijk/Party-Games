@@ -1,0 +1,31 @@
+/* Your badge shows your current colour. Gold is reserved for a throw you can make right now. */
+#gh[data-magnet="red"] { --pole: #d91e44; }
+#gh[data-magnet="blue"] { --pole: #1364db; }
+#gh[data-magnet] .gh-tag.mine b:not(:empty) {
+  color: #fff; background: var(--pole); font-size: max(15px, calc(20 * var(--u)));
+  box-shadow: inset 0 -.13em 0 #0b103031, 0 .1em 0 #0b103070;
+}
+#gh[data-magnet] .gh-tag.mine::after { border-top-color: #fff; animation: none; }
+#gh[data-magnet]:not(.magnet-target) .gh-act .round,
+body:has(#gh[data-magnet]:not(.magnet-target)) #touch .act.one {
+  color: var(--ink); background: conic-gradient(#f3f6ff var(--ready, 100%), #97a5c7 0);
+}
+#gh.magnet-target .gh-act .round,
+body:has(#gh.magnet-target) #touch .act.one {
+  box-shadow: inset 0 -7px 0 #c6771f, inset 0 4px 0 #fff6bc, 0 0 0 3px #fff3ae, 0 4px 0 3px #0b103080;
+}
+#gh[data-magnet]:not(.magnet-target) .gh-line { color: #fff; }
+#gh[data-magnet]:not(.magnet-target) .gh-line::before { background: #1c2760; box-shadow: inset 0 -.18em 0 #101844; }
+#gh[data-magnet] .gh-line.new, #gh[data-magnet] .gh-act.swap .round { animation: none; }
+#gh[data-magnet] .gh-act.known { translate: none; }
+#gh[data-magnet] .gh-act.known .hint { opacity: 1; transform: none; }
+#gh[data-magnet] .gh-act.known .round { scale: 1; }
+body:has(#gh[data-magnet]) #touch .act.one.wait span { text-shadow: none; }
+/* Keep the action hint below the last-floor sign, where the clock used to be. */
+#gh.m1-end[data-magnet] .gh-line:not([hidden]) { display: block !important; }
+#gh[data-magnet].magnet-warning .gh-line { color: #fff; }
+#gh[data-magnet].magnet-warning .gh-line::before { background: #d32b3c; box-shadow: inset 0 -.18em 0 #9c1733; }
+/* On a low screen the line below the clock would sit over YOU at the far end of the field. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #gh[data-magnet][data-phase="playing"] .gh-line { top: auto; bottom: var(--safe-b); }
+}

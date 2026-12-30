@@ -39,7 +39,7 @@ const COMBO = ["", "Splat!", "Double!", "Triple!", "Quad!", "Paint party!"];
 /** What the card before the start says. # is the number that a mode asks for. */
 const GOAL: Record<string, [string, string]> = {
   ladder: ["Go through all the guns!", "Every splat gives you the next gun. Whoever dashes into you sets you back one."],
-  lastball: ["One ball, three lives!", "Every splat gives you one more ball. Without one you can still dash into people."],
+  lastball: ["One ball, three lives!", "Each splat earns a ball. If you miss, dash into a rival to get one back."],
   infected: ["Don't get infected!", "Whoever is caught joins the other side. Can anybody stay clean until the end?"],
   zones: ["First to # points, as a team!", "Stand on a checkpoint to paint it. Every one you have gives points."],
   hill: ["First to # points, as a team!", "Stand on the hot spot, alone or together. It moves."],
@@ -49,7 +49,7 @@ const GOAL: Record<string, [string, string]> = {
 };
 /** The one thing you have to know, in at most eight words. The little film of films.ts shows the same. */
 const TIP: Record<string, string> = {
-  ladder: "Every splat gives you the next gun.", lastball: "Hit somebody, and you get a new ball.", sticks: "Your can takes all of somebody's points.",
+  ladder: "Every splat gives you the next gun.", lastball: "Missed? Dash into someone for another ball.", sticks: "Your can takes all of somebody's points.",
   infected: "Run! Shoot them before they touch you.", zones: "Stand on a checkpoint until it is yours.", hill: "Stand on the star. It moves.",
   flags: "Grab their flag and run home with it.", tags: "Pick up the blot that they leave.", battle: "Stand on a checkpoint until it is yours.",
 };
@@ -449,7 +449,8 @@ export class PaintHud {
     // Whoever steers something has their hands full.
     const rides = live && !!self?.ride, flies = live && self?.ride === RIDE.heli, free = live && !rides;
     const trick = self ? abilityOf(self.ability) : undefined, potato = live ? [...state.things.values()].find((t) => t.kind === "potato" && t.on === me) : undefined;
-    const task = potato ? `Hot potato! Run into somebody: ${Math.max(1, Math.ceil(potato.left))}` : live && self!.barrel > 0 ? "You are a barrel. Stand still" : "";
+    const empty = live && mode?.goal === "lastball" && !self.a.ammo && !refills(content, self);
+    const task = potato ? `Hot potato! Run into somebody: ${Math.max(1, Math.ceil(potato.left))}` : live && self!.barrel > 0 ? "You are a barrel. Stand still" : empty ? "Dash into a rival to get a ball." : "";
     this.smother(live ? self!.blind : 0);
     // The card has room for four. The rest is below its own button as soon as it starts.
     const cans = mode?.goal === "sticks", rest = practising(), aims = (w?.zoom ?? 1) > 1 && !cans;

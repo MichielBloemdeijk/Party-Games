@@ -1,6 +1,7 @@
 import { AROUND, SIZE } from "./map.ts";
 import { BUILD, MAX_SHIP, beats, budget, defence, friends, linked, powerCache, reach, reasons, shielded, shipDef, systemYield, total, type Why, type World } from "./rules.ts";
 import type { Hop } from "./drafts.ts";
+import { DOUBT } from "./suns.ts";
 
 /** What your plan will do, as far as you can know it while everybody else still plans in secret. */
 
@@ -13,7 +14,7 @@ export interface Forecast {
   danger: number[];
   /** Your own systems that burn at the end of this round. */
   burning: number[];
-  /** Your own systems that burn in a later round, and the ones that a shield or your Capital saves from any fire. */
+  /** Systems at risk later or under a flickering sun, and the ones that a shield or Capital saves. */
   later: number[]; safe: number[];
   /** Systems now, and after this round when nobody gets in your way. */
   now: number; then: number;
@@ -40,10 +41,13 @@ const rival = (w: World, against: Threats, me: number, i: number, strength: numb
   against.some((m, o) => m && !friends(w, me, o) && (m.get(i) ?? 0) >= strength);
 
 export interface Option { at: number; kind: "join" | "earn" | "race" | "blaze" | "strike"; n?: number }
+/** A shield saves neighbors, never the bursting star. Its own countdown can outlast an overlapping blast. */
+const burnsIn = (w: World, i: number, protectedHere: boolean) => (protectedHere ? w.suns?.[i] : w.fire?.get(i)) ?? 0;
 /** The choice before you move. Project only the open lanes, never another player's secret orders. */
 export function options(w: World, from: number, against: Threats): Option[] {
   const b = w.board, me = b.owner[from], power = powerCache(w), out: Option[] = [];
   for (const at of reach(w, from, power).keys()) {
+    if (w.suns?.[at] === 1) { out.push({ at, kind: "blaze" }); continue; }
     if (b.owner[at] === me) {
       if (b.ship[at]) out.push({ at, kind: "join", n: b.ship[from] + b.ship[at] });
       continue;
@@ -67,15 +71,15 @@ export function forecast(start: World, plan: World, me: number, moves: readonly 
   for (let i = 0; i < SIZE; i++) {
     if (a.owner[i] === me) now++;
     if (b.owner[i] !== me) continue;
-    const burns = plan.fire?.get(i) === 1 && !(b.build[i] & BUILD.CORE) && !shielded(plan, i, power(me));
-    if (!burns) then++; else burning.push(i);
-    if (!burns && plan.fire?.has(i)) (b.build[i] & BUILD.CORE || shielded(plan, i, power(me)) ? safe : later).push(i);
+    const fire = plan.fire?.has(i), left = fire ? burnsIn(plan, i, !!(b.build[i] & BUILD.CORE) || shielded(plan, i, power(me))) : 0;
+    if (left === 1) burning.push(i);
+    else { then++; if (fire) (left ? later : safe).push(i); }
     if (a.owner[i] === me) { if (against.some((m, o) => m && o !== me && !friends(start, me, o) && m.has(i) && beats(m.get(i)!, defence(plan, i, power(me))))) danger.push(i); continue; }
     const from = moves.findLast((m) => m.to === i)?.from ?? AROUND[i].find((j) => j >= 0 && b.owner[j] === me) ?? i, holder = a.owner[i], s = b.ship[i] + strong;
     // Whoever lives here can still bring a fleet of their own.
     const help = holder ? linked(a, i).some((j) => a.owner[j] === holder && a.ship[j] + 1 >= s) || !beats(s, defence(start, i, before(holder)) + 1) : false;
     const wall = holder ? reasons(start, i, before(holder)) : [], mine: Why = [["fleet", b.ship[i]], ...(strong ? [["card", 1]] : [])] as Why; if (holder && b.ship[i] >= MAX_SHIP && total(mine) <= total(wall)) mine.push(["max", total(wall) + 1 - total(mine)]);
-    claims.push({ at: i, from, mine, wall, strength: b.ship[i], attack: holder > 0, luck: burns ? "burn" : rival(start, against, me, i, s) || help ? "risk" : "go" });
+    claims.push({ at: i, from, mine, wall, strength: b.ship[i], attack: holder > 0, luck: left === 1 ? "burn" : left === DOUBT || rival(start, against, me, i, s) || help ? "risk" : "go" });
   }
   return { claims, danger, burning, later, safe, now, then, income: budget(plan, me, power(me)).net };
 }

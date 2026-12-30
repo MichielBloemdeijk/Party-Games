@@ -54,7 +54,7 @@ function run(def: GameDef<any, any>, set: Setup, ticks: number, act: (sim: Game<
       sim.apply(id, { ...def.idle, ...held.get(id) }, 1 / TICK_RATE);
     }
     sim.tick(1 / TICK_RATE);
-    if (tick % TICK_RATE === 0) { const { content: _, joinUrl: _j, practice: _p, rehearse: _r, ...state } = (sim.state as any).toJSON(); states.push([tick, round(state)]); }
+    if (tick % TICK_RATE === 0) { const { content: _, joinUrl: _j, practice: _p, rehearse: _r, random: _a, plan: _l, turn: _t, ...state } = (sim.state as any).toJSON(); states.push([tick, round(state)]); }
   }
   return { effects, states };
 }

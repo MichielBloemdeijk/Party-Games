@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { solid } from "../../../../core/client/device.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { lamplit, rgb, type Kit, type Paint, type V3 } from "./kit.ts";
+import { RND } from "./glsl.ts";
 
 // What makes a funfair at night: bulbs that run, coloured light on the wood and in the sea, smoke, tents with folds, worn planks and the wet skin of a whale.
 // None of it is for Low: whoever uses it checks `software` first.
@@ -93,7 +94,7 @@ export function bigTop(k: Kit, x: number, y: number, z: number, r: number, a: st
 
 /** Planks of an old pier: each its own tone, seams and nails, worn pale where many walked, and wet here and there so that the sky shines in it. */
 export function planks(): THREE.Material {
-  return (wood ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.85 }), { key: "funfairpier", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt; uniform sampler2D noise; float wetR; float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+  return (wood ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.85 }), { key: "funfairpier", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt; uniform sampler2D noise; float wetR; " + RND,
     vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
     color: `vec2 q = vAt.xz; vec4 n = texture2D(noise, q * .019), m = texture2D(noise, vec2(q.x * .9, q.y * .09)), g = texture2D(noise, q * .11); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.12, .9, e);
       float b = q.x / .7, id = floor(b), f = fract(b), along = q.y / 5.2 + rnd(vec2(id, 1.)), row = floor(along), l = fract(along), tone = rnd(vec2(id, row));

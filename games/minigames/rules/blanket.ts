@@ -175,6 +175,20 @@ export class Blanket extends Mini {
     }
   }
 
+  /** A loose end slides back towards the next person if they keep pulling.
+   * With three in bed, the middle one has two loose ends to tuck in. */
+  private tuck(dt: number, inside: string, ...ends: string[]): void {
+    const B = this.B, tap = this.taps.get(inside);
+    if (!tap || (this.slack.get(inside) ?? 0) >= B.slack) return;
+    const near = this.covers.get(inside)!;
+    if (near.v >= 1) return;
+    const share = Math.min((1 - near.v) / ends.length, B.edgeSlip * dt, B.pull * tap.good * dt);
+    for (const id of ends) {
+      const end = this.covers.get(id)!, take = Math.min(end.v, share);
+      end.v -= take; near.v += take;
+    }
+  }
+
   step(dt: number): void {
     const S = this.sim, B = this.B, s = this.s, now = s.timer;
     this.places(Math.min(1, dt * 6));
@@ -206,6 +220,11 @@ export class Blanket extends Mini {
       const heave = this.fresh.has(id) ? B.heave * this.taps.get(id)!.good * (1 + B.row * this.taps.get(id)!.row) : 0;
       const take = Math.min(of(j).v, 1 - of(i).v, (B.pull * (0.5 + 0.5 * p.vz) * dt + heave) * greed * (q.tag === YELP ? 1.6 : 1));
       of(i).v += take; of(j).v -= take;
+    }
+    if (n === 3) this.tuck(dt, ids[1], ids[0], ids[2]);
+    else if (n > 3) {
+      this.tuck(dt, ids[1], ids[0]);
+      this.tuck(dt, ids[n - 2], ids[n - 1]);
     }
     this.fresh.clear();
     // The blanket stays too small, also when somebody leaves.

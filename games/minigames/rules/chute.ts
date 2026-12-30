@@ -80,6 +80,8 @@ export class Chute extends Mini {
   private hops = new Map<string, { x: number; y: number; tx: number; ty: number; t: number }>();
   /** Who already shouted while they were held. */
   private shouted = new Set<string>();
+  /** One bounce each, so steering back onto the balloon cannot hold up the jump. */
+  private bounced = new Set<string>();
   private flock: { t: Thing; dx: number; dy: number }[] = [];
   private flight = { x: 0, y: 0, a: 0, at: 0 };
 
@@ -92,7 +94,7 @@ export class Chute extends Mini {
     const S = this.sim, C = this.C, all = S.all(), order = shuffled(all.keys(), this.rng), r = this.s.r, kind = kindOf(this.jump), last = this.last();
     // Not always from the same height, so that counting does not help.
     const high = Math.round(C.high * (this.jump === this.low ? C.low : this.jump ? 0.86 + this.rng() * 0.26 : 1));
-    this.opened.clear(); this.held.clear(); this.riders.clear(); this.hops.clear(); this.shouted.clear(); this.ended = 0; this.s.clock = 0;
+    this.opened.clear(); this.held.clear(); this.riders.clear(); this.hops.clear(); this.shouted.clear(); this.bounced.clear(); this.ended = 0; this.s.clock = 0;
     all.forEach(([, p], i) => { const at = this.spot(order[i], all.length); Object.assign(p, { x: at.x, y: at.y, z: high, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, tag: WAITING, hold: "", pace: 1, dashCd: 1, aim: Math.PI / 2 }); });
     for (const k of ["ring", "goose", "balloon"]) for (const [, t] of [...this.kind(k)]) S.remove(t);
     this.flock = [];
@@ -223,7 +225,10 @@ export class Chute extends Mini {
       if (t.kind !== "goose" && t.kind !== "balloon") continue;
       const dx = p.x - t.x, dy = p.y - t.y, dz = p.z - t.z, d2 = dx * dx + dy * dy;
       if (t.kind === "goose") { if (p.stun <= 0 && Math.abs(dz) < 1.1 && d2 < 1.3) { p.stun = C.dizzy; p.vx += Math.cos(t.a) * 7; p.vy += Math.sin(t.a) * 7; const by = this.holder(id); if (by) this.free(by[0], by[1]); S.do("goose", id, p.x, p.y, t.a, p.z); } }
-      else if (p.vz > 0 && dz > 0 && d2 + dz * dz < (t.r + 0.5) ** 2) { const d = Math.sqrt(d2) || 1; p.vz = -C.bounce; p.vx += (dx / d) * 6; p.vy += (dy / d) * 6; S.do("boing", id, p.x, p.y, 0, p.z); }
+      else if (p.vz > 0 && dz > 0 && d2 + dz * dz < (t.r + 0.5) ** 2 && !this.bounced.has(id)) {
+        this.bounced.add(id);
+        const d = Math.sqrt(d2) || 1; p.vz = -C.bounce; p.vx += (dx / d) * 6; p.vy += (dy / d) * 6; S.do("boing", id, p.x, p.y, 0, p.z);
+      }
     }
   }
   /** Late is good, and so is on the target. */

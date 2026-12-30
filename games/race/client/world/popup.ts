@@ -197,7 +197,7 @@ function castle(y: Yard, c: ReturnType<typeof S>, now: () => number): void {
 function dragon(y: Yard, now: () => number): void {
   const s = 1352, off = -(y.wall(s, -1) + 24), red: Paint = { color: RED }, dark: Paint = { color: "#c62f1d" };
   const wing: P2[] = [[0, 0], [7, 3], [12, 0.5], [15, 5], [21, 3], [22, 9], [28, 10], [25, 17], [15, 24], [4, 17]];
-  const back = hinge(y, s + 4, off, 0.6, (k) => { for (const e of [-1, 1]) { const o = e > 0 ? wing : mirror(wing); card(k, o.map(([x, h]): P2 => [x + e * 3, h + 9]), { color: YELLOW }, { rim: 0.5, thick: 0.4 }); for (const [x, h] of [[12, 0.5], [21, 3], [28, 10]]) k.beam([e * 4, 25, 0.45], [e * (x + 3), h + 9, 0.45], 0.6, { color: "#e09a10" }); } }, "dragon");
+  const back = hinge(y, s + 4, off - 5.5, 0.6, (k) => { for (const e of [-1, 1]) { const o = e > 0 ? wing : mirror(wing); card(k, o.map(([x, h]): P2 => [x + e * 3, h + 9]), { color: YELLOW }, { rim: 0.5, thick: 0.4 }); for (const [x, h] of [[12, 0.5], [21, 3], [28, 10]]) k.beam([e * 4, 25, 0.45], [e * (x + 3), h + 9, 0.45], 0.6, { color: "#e09a10" }); } }, "dragon");
   const body = hinge(y, s, off, 0.3, (k) => {
     card(k, [[-10, 0], [10, 0], [12, 4], [10.5, 10], [7, 16], [3, 20], [-3, 20], [-7, 16], [-10.5, 10], [-12, 4]], red, { rim: 0.5, thick: 0.6 }); for (let i = 0; i < 5; i++) { const w = 5.6 - Math.abs(i - 1.4) * 0.9; card(k, [[-w, 1.4 + i * 3.4], [w, 1.4 + i * 3.4], [w * 0.92, 4.2 + i * 3.4], [-w * 0.92, 4.2 + i * 3.4]], { color: i % 2 ? YELLOW : BUTTER }, { thick: 0.3, at: [0, 0, 0.6] }); }
     // Feet, and a tail that ends in a point.
@@ -244,7 +244,7 @@ function* forest(y: Yard, high: (x: number, z: number) => number, clear: (x: num
     const [a, b] = inks[Math.floor(rnd() * 6)]; if (inWave(q.x, q.z)) { rnd(); rnd(); y.taken.push({ x: q.x, z: q.z, r: tall * 1.25 }); continue; } k.put(q.x, h - 0.1, q.z, q.turn + Math.PI / 2 + (rnd() - 0.5) * 1.1, tall); folded(k, [FIR, ROUND, FIR, TALL][Math.floor(rnd() * 4)], { color: a }, { color: b }); y.taken.push({ x: q.x, z: q.z, r: tall * 1.25 });
   }
   // Wolves behind the trees, and one cat that wants to be a wolf.
-  yield; for (const [s, side, off] of [[655, -1, 5], [752, -1, 6], [856, -1, 6], [930, -1, 7], [1012, 1, 4], [1048, -1, 6], [1120, -1, 7]] as const) { const q = y.at(s, side * (y.wall(s, side) + off)); if (y.free(q.x, q.z) < 2) continue; k.put(q.x, high(q.x, q.z), q.z, q.turn + Math.PI / 2, 2.1); const cat = s === 1048; card(k, side > 0 ? mirror(cat ? CAT : WOLF) : cat ? CAT : WOLF, { color: cat ? RED : INK }, { rim: 0.16, thick: 0.2 }); const e = side > 0 ? -1 : 1; if (cat) for (const x of [-0.42, 0.42]) k.ball(x, 2.75, 0.15, 0.19, { color: YELLOW, glow: 1.5 }, 1, 0); else k.ball(3.6 * e, 3.05, 0.14, 0.17, { color: YELLOW, glow: 2 }, 1, 0); }
+  yield; for (const [s, side, off] of [[655, -1, 5], [752, -1, 8.6], [856, -1, 8.6], [930, -1, 9.2], [1012, 1, 5], [1048, -1, 6], [1120, -1, 9.2]] as const) { const q = y.at(s, side * (y.wall(s, side) + off)); if (y.free(q.x, q.z) < 2) continue; k.put(q.x, high(q.x, q.z), q.z, q.turn + Math.PI / 2, 2.1); const cat = s === 1048; card(k, side > 0 ? mirror(cat ? CAT : WOLF) : cat ? CAT : WOLF, { color: cat ? RED : INK }, { rim: 0.16, thick: 0.2 }); const e = side > 0 ? -1 : 1; if (cat) for (const x of [-0.42, 0.42]) k.ball(x, 2.75, 0.15, 0.19, { color: YELLOW, glow: 1.5 }, 1, 0); else k.ball(3.6 * e, 3.05, 0.14, 0.17, { color: YELLOW, glow: 2 }, 1, 0); }
   // The largest tree of the book does not look like one at all.
   yield; k.put(10, PAGE, 14, -0.7); card(k, [[-3, 0], [3, 0], [2.2, 13], [9, 17], [16, 15], [19, 23], [13, 31], [15, 39], [5, 43], [-3, 40], [-11, 43], [-17, 35], [-14, 27], [-19, 20], [-10, 15], [-2.2, 14]], { color: BLUE }, { rim: 0.7, thick: 0.8 }); card(k, [[-3, 0], [3, 0], [2.2, 14], [-2.2, 14]], { color: YELLOW }, { thick: 1.2 }); for (const [x, h, r] of [[-9, 24, 2.4], [2, 33, 2.8], [10, 24, 2.2], [-6, 36, 1.8], [2, 21, 1.8]]) k.round(x, h - r, 0.4, [[0, 0], [r, r], [0, r * 2]], 8, { color: RED }); k.box(0, 0, 6, 17, 5, 0.5, { color: INK }); k.board(0, 0.5, 6.3, 16, 4, c.tree, 0.2);
   y.sign(700, -1, c.tree, { w: 8, h: 2, up: 1.6, off: 1.4, glow: 0.25, pole: INK, turn: 0.4 });
@@ -332,13 +332,27 @@ function* desk(y: Yard, c: ReturnType<typeof S>): Steps {
   y.extra.push(...k.meshes(false));
 }
 
+/** What the first page plays: notes and drums that stand up out of the paper beside the first straight, all of them well away from the road. */
+function orchestra(y: Yard, high: (x: number, z: number) => number, clear: (x: number, z: number, r: number) => boolean): void {
+  const { kit: k } = y, tilted = (x: number, h: number, r: number): P2[] => arc(0, 0, r, 0, 360, 16, 0.72).slice(0, 16).map(([a, b]) => [x + a * 0.94 - b * 0.34, h + b * 0.94 + a * 0.34]), bar = (x: number, h: number, w: number, tall: number, lean = 0): P2[] => [[x, h], [x + w, h + lean], [x + w, h + tall + lean], [x, h + tall]];
+  const note = (color: string, two: boolean, size: number) => {
+    const o = { rim: 0.28 * size, thick: 0.9 }, q: Paint = { color }, S = (p: P2[]): P2[] => p.map(([a, b]) => [a * size, b * size]);
+    for (const x of two ? [0, 4.6] : [0]) { card(k, S(tilted(x, 1.7, 1.75)), q, o); card(k, S(bar(x + 1.05, 1.9, 0.62, 7 + x * 0.16)), q, { ...o, at: [0, 0, 0.12] }); }
+    if (two) for (const h of [7.6, 5.9]) card(k, S(bar(1.05, h, 5.2, 1.15, 0.8)), q, { ...o, at: [0, 0, 0.24] }); else card(k, S([[1.6, 8.9], [1.6, 7.1], [3.6, 5.9], [4.3, 4.2], [4.9, 5.8], [3.9, 7.5]]), q, { ...o, at: [0, 0, 0.24] });
+  };
+  const drum = (a: string, b: string) => { const R = 3.6, N = 20; k.round(0, 0, 0, [[R, 0], [R, 4.6]], N, { color: a, foot: 0.8 }); for (const h of [0, 4.2]) k.round(0, h, 0, [[R + 0.25, 0], [R + 0.25, 0.7]], N, { color: b }); k.round(0, 4.85, 0, [[R, 0], [0, 0.05]], N, { color: WHITE }); for (let i = 0; i < 10; i++) { const p = (g: number, h: number): V3 => [Math.cos(g * 0.6283) * (R + 0.12), h, Math.sin(g * 0.6283) * (R + 0.12)]; k.beam(p(i, 0.7), p(i + 0.5, 4.2), 0.24, { color: WHITE }); k.beam(p(i + 0.5, 4.2), p(i + 1, 0.7), 0.24, { color: WHITE }); } for (const e of [-1, 1]) { k.beam([e * 0.4, 5.1, 0.6], [e * 3, 8.4, -0.8], 0.3, { color: BUTTER }); k.ball(e * 0.4, 5.25, 0.6, 0.5, { color: BUTTER }, 1, 1); } };
+  const PLAY: [number, number, number, () => void][] = [[74, 1, 8, () => note(RED, true, 1)], [92, 1, 15, () => note(BLUE, false, 1.35)], [108, 1, 7.5, () => drum(BLUE, YELLOW)], [124, 1, 13, () => note(YELLOW, true, 1.2)], [142, 1, 7.5, () => note(NAVY, false, 1)], [160, 1, 13, () => drum(RED, BUTTER)], [178, 1, 8, () => note(ROSE, true, 1)], [198, 1, 12, () => note(RED, false, 1.3)], [184, -1, 9, () => note(BLUE, true, 1.1)], [204, -1, 9, () => drum(YELLOW, RED)]];
+  for (const [s, side, off, make] of PLAY) { const q = y.at(s, side * (y.wall(s, side) + off)); if (y.free(q.x, q.z) < 5 || !clear(q.x, q.z, 3)) continue; k.put(q.x, high(q.x, q.z), q.z, q.turn + Math.PI / 2 + side * 0.4); make(); y.taken.push({ x: q.x, z: q.z, r: 5 }); }
+}
+
 function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, main } = y, c = S(), all = paper().cells, clear = (x: number, z: number, r: number) => y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + r);
   print(y.kit, y, "card");
   yield* page(y, high); yield; curl(y); yield* desk(y, c);
   yield; y.stand(-50, 1, 60, { rows: 7, roof: RED, board: all.start, color: NAVY, seats: [RED, YELLOW, BLUE] }); yield; y.stand(26, 1, 36, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, WHITE, RED] }); yield; y.stand(1430, 1, 24, { rows: 5, roof: BLUE, color: NAVY, seats: [RED, YELLOW, WHITE] }); yield; y.stand(1770, 1, 36, { rows: 6, roof: RED, color: NAVY, seats: [YELLOW, BLUE, WHITE] }); yield; y.stand(2110, -1, 48, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, RED, WHITE] });
   // The title, one word after the other along the start.
-  yield; for (const [text, s, off, ink] of [["ONCE", 34, 14, RED], ["UPON", 78, 14, BLUE], ["A", 122, 16, YELLOW], ["TIME", 146, 14, RED]] as const) { const q = y.at(s, -(y.wall(s, -1) + off + text.length * 7.6)); k.put(q.x, PAGE, q.z, q.turn + Math.PI / 2 - 0.45); word(k, text, 13.5, [ink]); y.taken.push({ x: q.x + 10, z: q.z + 12, r: 24 }); }
+  yield; for (const [text, s, off, ink] of [["ONCE", 34, 15, RED], ["UPON", 78, 17, BLUE], ["A", 122, 16, YELLOW], ["TIME", 146, 14, RED]] as const) { const q = y.at(s, -(y.wall(s, -1) + off + text.length * 7.6)); k.put(q.x, PAGE, q.z, q.turn + Math.PI / 2 - 0.45); word(k, text, 13.5, [ink]); y.taken.push({ x: q.x + 10, z: q.z + 12, r: 24 }); }
+  if (!software) { yield; orchestra(y, high, clear); }
   yield* sea(y, c); yield* paperWave(y); pencil(y, PAGE); pagesOfRoad(y); yield; const now = turning(y); castle(y, c, now); yield; dragon(y, now); yield* lastPage(y, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
   birds(y, [[-40, 26, -40], [150, 30, 20], [-240, 34, -60], [60, 38, 130]]);
 

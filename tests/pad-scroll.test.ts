@@ -68,16 +68,17 @@ test.skipIf(!browser)("a new window scrolls by itself, and its buttons are found
 test.skipIf(!browser).each([[780, 390], [1280, 720]])("the achievements, the settings and the console with only a controller, %i by %i", { timeout: 120_000 }, async (width, height) => {
   const { page, errors } = await visit(await device(width, height), `${site.url}/splat`);
   const choose = async (css: string) => { await page.locator(css).evaluate((e: HTMLElement) => { document.body.classList.add("steered"); e.focus({ preventScroll: true }); }); await press(page, A); };
-  await press(page, DOWN); await page.locator("#menu [data-kind=achievements]").waitFor();
-  await choose("#menu [data-kind=achievements]"); await expect.poll(() => chosen(page)).toBe("Close");
+  await press(page, DOWN); await page.locator("#menu .cup").waitFor();
+  await choose("#menu .cup"); await page.locator("#boards").waitFor(); await press(page, 5); await page.locator("#list").waitFor();
   await push(page, 400, 0, 0, 0, 1); expect(await at(page, "#list .sheet")).toBeGreaterThan(50);
   await push(page, 1500, 0, 0, 0, -1); expect(await at(page, "#list .sheet")).toBe(0);
-  await push(page, 400, 0, 1, 0, 0); expect(await at(page, "#list .sheet")).toBeGreaterThan(50);
-  await press(page, B); await expect.poll(() => chosen(page)).toMatch(/^Achievements/);
+  // Past the tabs and the button that closes it.
+  await push(page, 1200, 0, 1, 0, 0); expect(await at(page, "#list .sheet")).toBeGreaterThan(50);
+  await press(page, B); await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("#menu"))).toBe(true);
   await choose("#menu .gear"); await page.waitForTimeout(400); await push(page, 500, 0, 0, 0, 1); expect(await at(page, "#menu .you")).toBeGreaterThan(50);
   await press(page, B); await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".gear"))).toBe(true);
   // The console had no way out for a controller.
-  await choose("#menu .cog"); await page.locator("#menu .host button", { hasText: "More settings" }).evaluate((e: HTMLElement) => e.focus()); await press(page, A);
+  await choose("#menu .cog"); await page.locator("#menu .host button", { hasText: "Advanced menu" }).evaluate((e: HTMLElement) => e.focus()); await press(page, A);
   await page.locator("#admin").waitFor(); await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("#admin"))).toBe(true);
   const tab = () => page.locator("#admin nav .on").textContent(), was = await tab(); await press(page, 5); expect(await tab()).not.toBe(was);
   await press(page, B); await page.locator("#admin").waitFor({ state: "hidden" }); await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("#menu"))).toBe(true);

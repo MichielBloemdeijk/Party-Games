@@ -1,6 +1,14 @@
 import { hint, padOn, walkHint } from "../../../core/client/pad.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
-import type { Content } from "../spec.ts";
+import type { Player } from "../schema.ts";
+import { BLOW_RANGE, type Content } from "../spec.ts";
+
+/** A regular hoot can sound again before the ship's horn can shake off a thief. */
+export function theftWarning(c: Content, self: Player, thief: Player | undefined, touch: boolean): string {
+  const ready = c.gear[self.gear]?.horn && !self.honkCd && !self.gearCd;
+  if (!ready || !thief || Math.hypot(self.x - thief.x, self.y - thief.y) > BLOW_RANGE) return "is stealing it! Boost!";
+  return touch ? "is stealing it! Hoot!" : `is stealing it! Hoot (${hint("E")})!`;
+}
 
 /** The text of the window that explains the game. */
 export function rulesOf(c: Content, touch: boolean): HelpPart[] {

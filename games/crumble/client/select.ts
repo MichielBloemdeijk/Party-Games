@@ -38,8 +38,6 @@ interface Card { id: string; root: HTMLButtonElement; pic: HTMLElement; body: Fi
  */
 export class Select {
   readonly root = el("div", { id: "select", className: "pane", hidden: true });
-  /** For the menu: who you are now, and the way to this screen. */
-  readonly button = el("button", { className: "fighter", type: "button" }, el("i", {}, sign("swap")), el("b"), el("span", {}, "Change fighter"));
   private title = el("h1");
   private next = "";
   private locked = false;
@@ -53,7 +51,6 @@ export class Select {
   constructor(pick: (id: string) => void) {
     this.pick = pick; const done = el("button", { className: "ok close", type: "button", onclick: () => { this.open = false; } }, "Ready!");
     this.root.append(el("div", { className: "rays" }), this.title, el("div", { className: "field" }, this.canvas, this.row), done); document.body.append(this.root);
-    this.button.addEventListener("click", () => { this.open = true; });
     addEventListener("keydown", (e) => { if (this.open && /^(Escape|Enter|Space|KeyC)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); const c = /^(Enter|Space)$/.test(e.code) && this.cards.find((v) => v.root === document.activeElement); if (c && c.id !== this.now) this.choose(c.id); else this.open = false; } }, true);
     this.camera.position.set(0, 1.3, 4.7); this.camera.lookAt(0, 0.98, 0);
   }
@@ -73,7 +70,6 @@ export class Select {
     if (!this.locked || !content.classes[this.next]) this.next = "";
     const selected = this.next || self.cls;
     setText(this.title, this.locked ? "Pick for next round" : "Choose your fighter");
-    setText(this.button.children[1], content.classes[selected]?.name ?? ""); this.button.hidden = all.length < 2;
     if (!this.open) return;
     this.root.style.setProperty("--left", `${Math.round(100 * Math.max(0, Math.min(1, this.left > 0 ? this.left / this.wait : 1)))}%`);
     if (!this.renderer) { this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !software, alpha: true }); this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.setPixelRatio(Math.min(2, devicePixelRatio) * (software ? 0.6 : 1)); this.renderer.setScissorTest(true); }

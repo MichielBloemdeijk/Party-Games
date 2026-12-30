@@ -14,7 +14,7 @@ The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drif
 - **Small batteries** lie in a snake on the straights. Every one is a sip, and it is back a second after somebody took it, so going out of your way for them is up to you.
 - **Golden batteries** fall out of the sky in front of whoever has nobody near for a few seconds. Every one is a big sip and a small push, until you are back among the others.
 - **Shoving**: boost into the side of somebody and they slide away, and part of their battery is yours. The same person can not be shoved again right away.
-- **The last lap**: boosting is cheap, the boxes are back sooner, the leader finds no Juice Can, and whoever is behind gets more help. A race of one lap does this in its last third.
+- **The last lap**: boosting is cheaper, the boxes refill faster and whoever is behind gets more help. In Quick Race and Grand Prix, the leader can no longer find a Juice Can. A race of one lap does this in its last third.
 - **The start**: five red lights, and then they go out. Boost at that moment for a perfect start. Too early and you stand still.
 - **Slipstream and wing**: right behind somebody you are faster. On some straights your wing opens when you are less than a second behind.
 - **Surge**: pink arrows next to the fast way round. Stay on them and you lose a moment, but your boost is stronger and cheaper for 12 seconds.
@@ -29,8 +29,8 @@ Whoever is behind gets the strong things more often. A hit costs about a second,
 | Item | What it does | What you do against it |
 |---|---|---|
 | Juice Can | A big gulp for your battery, and a push | |
-| Traffic Cone | Lies on the road behind you | Drive around it |
-| Toy Car | Chases whoever is in front of you | Boost away, it can not keep up. Or wait until it runs down, or drop a cone: that stops it |
+| Traffic Cone | Lies on the road behind you and stops one Toy Car on contact | Drive around it |
+| Toy Car | Chases whoever is in front of you | Drop a cone when the warning appears, use an Airbag or boost to buy time |
 | Airbag | Takes the next hit, for 9 seconds | Wait |
 | Tow Drone | Pulls you along the road until just behind the car in front, and the very last one gets carried one car further. Only for whoever is far behind, or all alone | |
 | Safety Car | Drops in front of the leader, who has to slow down, just like whoever is close behind | Waiting fills your battery, so boost when it leaves. There is never more than one |
@@ -46,7 +46,13 @@ A **Grand Prix** is four races on the four tracks of a cup, about nine minutes i
 | **Shrunk Cup** | Aisle Be Back, House Party, Bath Time, Nap Time | You are ten centimetres tall. Everywhere is one place where the road is too small for everybody |
 | **Make-Believe Cup** | Loop Island, Pop-Up, Pea Soup, Fake Moon | Nothing is what it seems. Drifts and stunts |
 
-In the other modes you choose a track. Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** keeps timing laps without a finish. When the first one is there, the others have 22 seconds left, and the last one over the line gets a moment too before the points. Whoever is still driving then also gets a place and a time.
+Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back.
+
+**No Items** is a Grand Prix without boxes. You can still collect batteries. **Quick Race** is one race on a track you choose. **Free Driving** keeps timing laps without a finish.
+
+**Double Trouble** is one race with faster box refills. You carry one stronger item at a time. One press launches two Toy Cars at the next two drivers. If only one driver is ahead, both toys chase them. Drop cones during the warning and they land in a line behind you, where each can stop one toy. Drop them at other times and they spread out to catch passing drivers.
+
+When the first one is there, the others have 22 seconds left, and the last one over the line gets a moment too before the points. Whoever is still driving then also gets a place and a time.
 
 The four cars differ a little, and the Car page in the menu shows how: the Badger is heavy and fast, the Wasp turns best, the Otter fills its battery fastest and the Comet is good at everything.
 

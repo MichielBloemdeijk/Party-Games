@@ -1,4 +1,4 @@
-import { num } from "../../core/shared/fields.ts";
+import { fine, num } from "../../core/shared/fields.ts";
 
 // Settings of the two games with your own ship. Distances are in metres, times in seconds.
 export const RACE_FIELDS = {
@@ -17,7 +17,7 @@ export const RACE_FIELDS = {
   boxes: num(4, 0.5, 60, "Seconds until a box is back"),
   auto: num(9, 1, 60, "What you picked up goes off by itself after this long, for people with one free hand"),
   wrapped: num(3.2, 0, 20, "Seconds with toilet paper over your screen"),
-  sheep: num(4, 0, 20, "Seconds with a sheep on your roof"),
+  sheep: fine(4, 0, 20, "Seconds with a sheep on your roof"),
   spin: num(1.1, 0, 5, "Seconds that you spin"),
   late: num(24, 1, 120, "Seconds for the others after the first one is there"),
 } as const;

@@ -38,7 +38,7 @@ interface PlayerMeta extends MatchMeta {
   /** What this person stuck last: ship and sticker. */
   stuck: [string, string][];
   /** Rooms of others they have seen in this match, and pads they jumped on. */
-  seen: Set<string>; pads: Set<number>;
+  seen: Set<string>; walked: boolean; pads: Set<number>;
   /** How many orders they may still give now. */
   orders: number;
   /** In the pilot's seat. */
@@ -84,6 +84,8 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
   private people = new Map<string, Person>();
   private uid = 1;
   private beat = 0;
+  /** Cap for this tour, including while waiting for a second ship. */
+  private tourLimit = 0;
   /** Has a ship already, but is not in the game yet. */
   private coming = "";
 
@@ -160,7 +162,16 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.startMatch();
   }
   private get hangout(): string { return Object.entries(this.content.modes).find(([, m]) => !m.derby)?.[0] ?? this.state.mode; }
-  protected override forced(): string | undefined { return this.derby.on ? this.derby.verdict() : undefined; }
+  // Give Match the reachable goal without changing the saved rules or the next round.
+  override get mode() {
+    const mode = super.mode;
+    const goal = this.state.tourGoal;
+    return mode.winBy === "kos" && goal && goal !== mode.koTarget ? { ...mode, koTarget: goal } : mode;
+  }
+  protected override forced(): string | undefined {
+    if (this.derby.on) return this.derby.verdict();
+    return this.mode.winBy === "kos" && !this.state.tourGoal ? "" : undefined;
+  }
   protected override result(): MatchResult { return this.derby.places(super.result()); }
 
   tvCue(): TVCue | undefined {
@@ -184,7 +195,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string, bot: boolean): PlayerMeta {
-    return { respawnIn: 0, nextClass: cls, brain: bot ? { ...newBrain(), visit: 20 + this.rng() * 60 } : null, stuck: [], seen: new Set(), pads: new Set(), orders: ORDERS, go: false, lean: 0, call: null, washed: 0 };
+    return { respawnIn: 0, nextClass: cls, brain: bot ? { ...newBrain(), visit: 20 + this.rng() * 60 } : null, stuck: [], seen: new Set(), walked: false, pads: new Set(), orders: ORDERS, go: false, lean: 0, call: null, washed: 0 };
   }
   person(id: string): Person {
     let p = this.people.get(id);
@@ -260,7 +271,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     const rooms = [...d.rooms.values()].map(([, q]) => q), cx = (rooms.reduce((n, q) => n + q.x, 0) / rooms.length) * C - x, cy = (rooms.reduce((n, q) => n + q.y, 0) / rooms.length) * C - y;
     Object.assign(p, { ship, on: 0, seat: 0, x: Math.fround(x + d.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: hall && x === hall[0] && y === hall[1] ? hall[2] : Math.atan2(cy, cx), pitch: 0, dance: false, tumble: false });
     const m = this.meta.get(id);
-    if (m) m.go = false, m.lean = 0;
+    if (m) m.go = false, m.lean = 0, m.walked = false;
   }
   /** The free place closest to a point, a step away from everybody. */
   private spot(p: Player, d: Deck, x: number, y: number, open = false): [number, number] {
@@ -275,7 +286,10 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
 
   loadLevel(): void {
     for (const [id, s] of this.state.ships) { this.park(s); this.holds.get(id)!.motion = STILL(); }
+    this.state.tourGoal = 0;
+    this.tourLimit = super.mode.koTarget;
     for (const m of this.meta.values()) m.seen.clear();
+    if (super.mode.winBy === "kos") this.setTourGoal();
     this.derby.begin();
   }
   /** Every ship has its own place, in rows. */
@@ -1030,7 +1044,23 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (p.dance && (Math.hypot(cmd.mx, cmd.my) > 0.3 || cmd.jump)) p.dance = false;
     const on = p.on, up = p.vz, world: MoveWorld = { rules: this.rules, frozen: this.frozen, deck: this.deck(p.ship), perks: p.perks, held: p.held !== "", home: homeAt(this.state, p.on) }, flew = p.tumble;
     if (p.held) this.glove.jump(id, cmd.jump);
+    // Only a doorway crossed by this walk counts. Boarding, a glove or a room moving under you cannot score.
+    const deck = this.state.tourGoal && this.state.phase === "playing" && !on && !p.seat && !p.held && !flew &&
+      p.ship !== id && this.state.players.get(p.ship)?.inGame ? world.deck : null;
+    // The last step can carry you through after you let go of the stick.
+    if (deck) m.walked ||= !!(cmd.mx || cmd.my);
+    else m.walked = false;
+    const from = deck && m.walked && roomAt(deck, p.x - deck.ox, p.y)?.[0];
     stepPlayer(p, cmd, world, dt);
+    if (deck && from) {
+      const room = roomAt(deck, p.x - deck.ox, p.y)?.[0];
+      if (room && room !== from && !m.seen.has(`${p.ship}:${room}`)) {
+        m.seen.add(`${p.ship}:${room}`);
+        if (!p.bot && m.seen.size < this.state.tourGoal && [...deck.rooms.values()].every(([key]) => m.seen.has(`${p.ship}:${key}`))) {
+          this.say(id, "All rooms here! Choose Visit for another ship.");
+        }
+      }
+    }
     if (flew && !p.tumble) this.glove.landed(p);
     const pads = PLACES[on - 1]?.pads;
     if (pads && up <= 0 && p.vz > 8 && !(p.perks & PERKS.springs)) {
@@ -1048,6 +1078,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
 
   tick(dt: number): void {
     this.time += dt;
+    if (super.mode.winBy === "kos" && this.state.phase === "playing") this.setTourGoal();
     this.stepPhase(dt);
     for (const [id, m] of this.meta) {
       m.orders = Math.min(ORDERS, m.orders + dt * ORDERS);
@@ -1063,7 +1094,10 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.homes.tick(dt);
     this.wait(dt);
     if ((this.creep += dt) > 0.8) { this.creep = 0; this.gnomes(); }
-    if (this.mode.winBy === "kos" && this.state.phase === "playing") this.tour();
+    if (this.state.tourGoal && this.state.phase === "playing") {
+      // Collect everybody's moves together so two players can finish in a draw.
+      for (const [id, p] of this.state.players) p.kos = this.meta.get(id)!.seen.size;
+    }
     const write = (this.beat = (this.beat + 1) % 3) === 0;
     for (const [id, s] of this.state.ships) {
       const h = this.holds.get(id)!, crew = [...this.state.players].filter(([, p]) => p.alive && p.ship === id && !p.on), pilot = crew.find(([, p]) => this.steers(p)), m = pilot && this.meta.get(pilot[0]);
@@ -1084,13 +1118,18 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
       if (write && (Math.abs(t.x - r.x) > 0.006 || Math.abs(t.y - r.y) > 0.006 || Math.abs(t.z - r.z) > 0.006)) { t.x = cm(r.x); t.y = cm(r.y); t.z = cm(r.z); }
     }
   }
-  /** A point for every room of somebody else that you see for the first time. */
-  private tour(): void {
-    for (const [id, p] of this.state.players) {
-      const d = p.alive && !p.on && p.ship !== id ? this.deck(p.ship) : null, room = d && roomAt(d, p.x - d.ox, p.y)?.[0], seen = this.meta.get(id)!.seen;
-      if (!room || seen.has(`${p.ship}:${room}`)) continue;
-      seen.add(`${p.ship}:${room}`);
-      p.kos++;
+  /** Everyone can walk into all but the arrival room on each other ship. The biggest ship's owner has the fewest to choose from. */
+  private setTourGoal(): void {
+    const s = this.state;
+    let total = 0, biggest = 0;
+    for (const [id, p] of s.players) {
+      if (!p.inGame) continue;
+      const rooms = Math.max(0, (s.ships.get(id)?.rooms.size ?? 0) - 1);
+      total += rooms;
+      biggest = Math.max(biggest, rooms);
     }
+    // A ship can leave or lose rooms. A new arrival never moves the finish further away.
+    if (total > biggest) this.tourLimit = Math.min(this.tourLimit, super.mode.koTarget, total - biggest);
+    s.tourGoal = total > biggest ? this.tourLimit : 0;
   }
 }

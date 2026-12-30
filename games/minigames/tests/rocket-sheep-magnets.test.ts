@@ -54,35 +54,29 @@ it("Armed Sheep keeps the opening shout ready while the flock eats", () => {
   expect(a.meter).toBe(0);
 });
 
-it("Magnets shows charge draining near the core and makes a pad usable right away", () => {
-  const { sim, people: [a], things, content, events } = round("magnets");
+it("Magnets keeps charge near the core and makes a lightning pad usable right away", () => {
+  const { sim, people: [a, b], things, content, events } = round("magnets");
   const M = content.magnets.main, pad = things("pad")[0];
   Object.assign(a, { x: M.coreSize + sim.radius, y: 0 });
   for (let i = 0; i < 10; i++) sim.tick(dt);
-  expect(a.barrierCd).toBeGreaterThan(0);
-  expect(a.barrierCd).toBeLessThan(1);
-  Object.assign(a, { x: pad.x, y: pad.y, meter: M.flipPause });
+  expect(a.barrierCd).toBe(1);
+  Object.assign(a, { x: pad.x, y: pad.y, meter: M.flipPause, barrierCd: 0 });
   sim.tick(dt);
   expect(a.barrierCd).toBeCloseTo(M.padMore); expect(a.meter).toBe(0);
-  sim.apply("a", { ...IDLE, a: true }, dt);
+  Object.assign(b, { x: pad.x + 1, y: pad.y, tag: 3 - a.tag });
+  sim.apply("a", { ...IDLE, a: true }, dt); sim.tick(dt);
   expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "flip", id: "a", a: M.padMore }));
-  expect(a.barrierCd).toBe(0);
+  expect(a.barrierCd).toBeLessThan(0.1);
 });
 
-it("Magnets telegraphs a beam change and rewards a clean dodge with a fresh flip", () => {
-  const { sim, s, people, content, things } = round("magnets"), M = content.magnets.main;
-  for (const p of people) p.shield = 99;
-  s.beat = M.rings - 1; s.clock = dt;
-  sim.tick(dt);
-  const beam = things("beam")[0], first = beam.n;
-  for (let i = 0; i < 600 && beam.r > M.beamWarn; i++) sim.tick(dt);
-  expect(beam.n).toBe(first);
-  expect(beam.r).toBeCloseTo(M.beamWarn, 1);
-  const p = people[0];
-  Object.assign(p, { x: Math.cos(beam.a) * 2.5, y: Math.sin(beam.a) * 2.5, tag: 3 - first, meter: M.flipPause, shield: 0 });
-  sim.tick(dt);
-  expect(p.meter).toBe(0);
-  expect(p.barrierCd).toBe(1);
-  for (let i = 0; i < Math.ceil(M.beamWarn / dt); i++) sim.tick(dt);
-  expect(beam.n).toBe(3 - first);
+it("Magnets ignores a shielded flip and keeps the charge for when the shield ends", () => {
+  const { sim, people: [a, b], events } = round("magnets");
+  const original = a.tag;
+  Object.assign(a, { x: 2, y: 0, shield: dt / 2 });
+  Object.assign(b, { x: 3.2, y: 0, tag: 3 - original });
+  sim.apply("a", { ...IDLE, a: true }, dt); sim.tick(dt);
+  expect(a.tag).toBe(original); expect(a.barrierCd).toBe(1);
+  sim.apply("a", IDLE, dt); sim.tick(dt);
+  sim.apply("a", { ...IDLE, a: true }, dt); sim.tick(dt);
+  expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "sling", id: "b" }));
 });

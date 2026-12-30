@@ -1,7 +1,7 @@
 import { go, type Brain } from "../bots.ts";
 import { walk, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, shuffled, type Moves } from "./mini.ts";
 
 // Until `final` people come back, and it is about points: 1 for luring somebody down, 2 for the giant sausage. After that the island falls apart, nobody comes back,
 // and everybody who still stands gets a point for each person who falls. state.beat = 1 from then on, state.clock = how big the island is right now.
@@ -161,17 +161,17 @@ export class Walkies extends Mini {
     const before = f.z; f.z = Math.max(0, f.z - (16 / W.feastFall) * dt);
     if (!f.n) { if (f.z <= 0 && before > 0) { f.n = 1; S.do("feastland", "", f.x, f.y); } return; }
     f.v -= dt;
-    let winner = "";
+    let winner = "", finishers = 0;
     for (const [id, dog] of this.dogs) {
       const p = this.s.players.get(id);
       const m = this.minds.get(id)!, seat = m.seat < 0 ? undefined : this.seatAt(f, m.seat, dog.v);
       if (!p?.alive || dog.n === GOOD || !seat || Math.hypot(dog.x - seat.x, dog.y - seat.y) > 0.3) continue;
       dog.n = EAT; dog.a = seat.a;
       const b = (this.bites.get(id) ?? 0) + dt / W.feastEat; this.bites.set(id, b);
-      if (b >= 1) winner ||= id;
+      // When several finish on this tick, give each the same chance.
+      if (b >= 1 && (++finishers === 1 || this.rng() < 1 / finishers)) winner = id;
     }
     if (winner) {
-      const p = this.s.players.get(winner)!;
       this.owe(winner, W.feastWorth, "Yum!"); S.do("feasteaten", winner, f.x, f.y);
     }
     if (winner || f.v <= 0) { S.remove(f); this.feast = null; this.nextFeast = now + W.feastEvery; }
@@ -182,13 +182,30 @@ export class Walkies extends Mini {
     const [u, v, look] = SEATS[seat], c = Math.cos(f.a), s = Math.sin(f.a), a = f.a + (look * Math.PI) / 2, far = SHAPES[breed % BREEDS].mouth;
     return { x: f.x + c * u - s * v - Math.cos(a) * far, y: f.y + s * u + c * v - Math.sin(a) * far, a };
   }
-  /** Every dog gets a place of its own, the nearest one that is free. */
-  private seat(id: string, dog: Thing, f: Thing): number {
-    const taken = new Set<number>(), m = this.minds.get(id)!; for (const [o, q] of this.minds) if (o !== id && this.s.players.get(o)?.alive && q.seat >= 0) taken.add(q.seat);
-    if (m.seat >= 0 && !taken.has(m.seat)) return m.seat;
-    let best = 1e9, seat = -1;
-    for (let i = 0; i < SEATS.length; i++) { if (taken.has(i)) continue; const q = this.seatAt(f, i, dog.v), l = Math.hypot(q.x - dog.x, q.y - dog.y) + (this.safe(q.x, q.y) < 0.3 ? 50 : 0); if (l < best) { best = l; seat = i; } }
-    return seat;
+  /** Dogs keep their places while chasing or eating. The closest dog gets first pick of each opening. */
+  private seatDogs(f: Thing, now: number): void {
+    const taken = new Set<number>(), waiting: { dog: Thing; mind: Mind }[] = [];
+    for (const [id, dog] of this.dogs) {
+      const p = this.s.players.get(id), mind = this.minds.get(id)!;
+      if (!p?.inGame || !p.alive || p.lives <= 0 || p.shield > 0 || mind.gone || mind.calm >= now) mind.seat = -1;
+      else if (mind.seat >= 0) taken.add(mind.seat);
+      else waiting.push({ dog, mind });
+    }
+    if (!waiting.length || taken.size === SEATS.length) return;
+    const pairs: { mind: Mind; seat: number; distance: number }[] = [];
+    // Break equal distances by chance, as the order in the room would always favor the same dogs.
+    for (const { dog, mind } of shuffled(waiting, this.rng)) {
+      for (let seat = 0; seat < SEATS.length; seat++) {
+        if (taken.has(seat)) continue;
+        const q = this.seatAt(f, seat, dog.v);
+        const distance = Math.hypot(q.x - dog.x, q.y - dog.y) + (this.safe(q.x, q.y) < 0.3 ? 50 : 0);
+        pairs.push({ mind, seat, distance });
+      }
+    }
+    for (const { mind, seat } of pairs.sort((a, b) => a.distance - b.distance)) {
+      if (mind.seat >= 0 || taken.has(seat)) continue;
+      mind.seat = seat; taken.add(seat);
+    }
   }
 
   /** Where a dog may stand: not in the air, not in the water. */
@@ -280,6 +297,7 @@ export class Walkies extends Mini {
     const { first } = this.ends(); let feast = "";
     if (this.feast && this.feast.z < 5) for (const [id] of this.kind("feast")) feast = id;
     const chosen = !feast && food.size ? this.scents(food, first, now) : null;
+    if (feast) this.seatDogs(this.feast!, now);
     for (const [id, dog] of this.dogs) {
       const p = s.players.get(id), m = this.minds.get(id)!;
       if (!p?.inGame || p.lives <= 0) { S.remove(dog); this.dogs.delete(id); continue; }
@@ -289,7 +307,8 @@ export class Walkies extends Mini {
       // One dog wants one sausage, and keeps wanting it. It knows the tricks of its own human. The big one is for everybody.
       const wantId = free ? feast || chosen?.get(id) || "" : "", want = feast && free ? this.feast! : food.get(wantId);
       if (want && dog.target !== wantId) { dog.r = now + W.warn; S.do("bark", id, dog.x, dog.y, 0, want === this.feast ? 1 : 0); }
-      dog.target = wantId; m.seat = want && want === this.feast ? this.seat(id, dog, want) : -1;
+      dog.target = wantId;
+      if (!feast) m.seat = -1;
       if (want?.owner) this.lured.set(id, { by: want.owner, at: now });
       // In the air: from one side to the other, whatever its human thinks about that.
       if (m.leap) {

@@ -3,11 +3,12 @@ import { solid } from "../../../../core/client/device.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { Bag, lamplit, type Light, type RGB, type V3 } from "./kit.ts";
+import { NZ } from "./glsl.ts";
 
 // What makes a volcano live: rock in layers with cooled flows and light from below, mountains with streams of lava, the inside of a lava tube.
 // None of it is for Low graphics: whoever calls this checks `software`.
 
-const NZ = "uniform sampler2D noise; uniform float time; vec4 nz(vec2 p) { return texture2D(noise, p); }";
+const NOISE = "uniform sampler2D noise; uniform float time; " + NZ;
 
 // ---------------------------------------------------------------- rock
 
@@ -16,7 +17,7 @@ const rocks = new Map<number, THREE.Material>();
 export function rock(lava: number): THREE.Material {
   let m = rocks.get(lava); if (m) return m;
   m = lamplit(patch(solid({ vertexColors: true, roughness: 0.9 }), {
-    key: `basalt${lava}`, uniforms: { noise: noiseUniform, time: clock, sea: { value: lava } }, head: `varying vec3 vAt, vUp; uniform float sea; float rockR; vec3 rockE; ${NZ}`,
+    key: `basalt${lava}`, uniforms: { noise: noiseUniform, time: clock, sea: { value: lava } }, head: `varying vec3 vAt, vUp; uniform float sea; float rockR; vec3 rockE; ${NOISE}`,
     vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;",
     color: `vec3 up = normalize(vUp); float fw = fwidth(vAt.x) + fwidth(vAt.y) + fwidth(vAt.z), fade = 1. - smoothstep(.3, 2.5, fw), steep = smoothstep(.93, .6, up.y);
       vec4 big = nz(vAt.xz * .011), mid = nz(vAt.xz * .047 + vAt.y * vec2(.031, .023)), fine = nz(vec2(vAt.x + vAt.y * .7, vAt.z - vAt.y * .4) * .23);
@@ -64,7 +65,7 @@ export function cliff(grid: readonly (readonly V3[])[], color: (i: number, j: nu
 
 let cone: THREE.Material | null = null;
 const coneMaterial = () => (cone ??= patch(solid({ roughness: 0.95, side: THREE.DoubleSide }), {
-  key: "cone", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec3 place;", head: `varying vec3 vPlace, vAt, vUp; vec3 coneE; ${NZ}`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vPlace = place;",
+  key: "cone", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec3 place;", head: `varying vec3 vPlace, vAt, vUp; vec3 coneE; ${NOISE}`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vPlace = place;",
   // place: how high from 0 to 1 (above 1 inside the crater), how far out on a spur, and the angle around.
   color: `vec3 up = normalize(vUp); float h = vPlace.x, spur = vPlace.y, turn = vPlace.z, inside = step(1.001, h);
     vec4 big = nz(vec2(turn * 3., h * .8)), streak = nz(vec2(turn * 22., h * .7)), fine = nz(vAt.xz * .017 + vAt.y * vec2(.013, .019));
@@ -113,7 +114,7 @@ export class Cones {
 let pipeWall: THREE.Material | null = null;
 /** The wall of a lava tube: benches where the river stood, a glow from the feet, and pools of light under the lamps (`lamp` + every 11 m, left and right in turn). */
 const tubeMaterial = () => (pipeWall ??= patch(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), {
-  key: "lavatube", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec3 wall;", head: `varying vec3 vAt, vUp; varying vec3 vWall; ${NZ}`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vWall = wall;",
+  key: "lavatube", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec3 wall;", head: `varying vec3 vAt, vUp; varying vec3 vWall; ${NOISE}`, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vWall = wall;",
   // wall: metres along the road, from one foot over the top to the other from 0 to 1, and the length of the tube.
   color: `float s = vWall.x, a = vWall.y, foot = min(a, 1. - a); vec3 eye = normalize(vAt - cameraPosition);
     float warp = (nz(vec2(s * .019, a * 1.3)).r - .5) * .09 + (nz(vec2(s * .08, a * 4.)).g - .5) * .022;

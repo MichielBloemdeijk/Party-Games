@@ -17,12 +17,14 @@ function game(key: string): string {
 }
 const many = (n: number, word: string, plural = word + "s") => `${n} ${n === 1 ? word : plural}`;
 let pane: NightPane | undefined;
+/** The window itself, for among the leaderboards. It is only made when somebody asks for it. */
+export const nightPane = (): Pane => (pane ??= new NightPane());
 
 /** On the first page and at the end of a long game. Only open a studio when someone asks for a picture. */
 export function nightButton(): HTMLButtonElement {
   const props = {
     className: "night-button", ariaLabel: title, tip: { name: title, text: "See tonight’s highlights and save a group photo." },
-    onclick: () => { menuSounds.press(); (pane ??= new NightPane()).toggle(true); },
+    onclick: () => { menuSounds.press(); nightPane().toggle(true); },
   };
   return el("button", props, icon(CAMERA), el("span", {}, title));
 }

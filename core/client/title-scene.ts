@@ -6,11 +6,9 @@ import { Dressing, type Coat, type Tab, type Touched } from "./dressing.ts";
 import { menuSounds, tune } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
 import { LANE, PartyPlanet, round, type Place } from "./party-planet.ts";
-import { MACHINE, SHOTS, furnish, parts, type Shown } from "./places.ts";
+import { SHOTS, furnish, parts } from "./places.ts";
 
 const HOME: Place[] = ["sign", "party", "war", "arcade", "ship", "mirror"];
-/** Next to the machine, where you choose a game. */
-const BESIDE: [x: number, y: number, z: number, face: number] = [-1.02, 0.26, 1.5, 0.3];
 /** Where you stand at every place, and which way you look: from the left (-1) to the right. */
 const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, -0.09, 1.7, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.12, 0.27, -2.2, 1.0], arcade: [-1.55, 0.26, 1.75, 0.35], ship: [-1.9, 0.26, 1.9, 0.3], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
 const wide = (s: Partial<SkinDef>) => ({ ...Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])), ...s }) as SkinDef;
@@ -26,7 +24,6 @@ interface Friend { a: Actor; seat: number; mood: Doing; wait: number; x: number;
 export class TitleScene {
   readonly world: PartyPlanet;
   private hero: Actor | null = null; private room: Dressing;
-  /** Close to the machines, to choose a game. */ private close = false; /** Somebody dragged the machines on, or touched one: this many from the one in front. */ onMachine: (steps: number, go: boolean) => void = () => {}; private shown: Shown | null = null;
   /** Somebody touched a pot of paint, or themselves in front of the mirror. */ onTouch: (t: Touched) => void = () => {};
   private friends: Friend[] = [];
   private last = 0; private look = { color: COLORS[0], skin: wide({}) };
@@ -42,9 +39,9 @@ export class TitleScene {
     const logo = parts.logo!;
     logo.onLand = (x, y, last) => { menuSounds.thump(this.thumps++ % 10, last); if (w.place !== "sign") return; w.puffs.add(x, y, 0.3, last ? 12 : 7, last ? 2.2 : 1.7, "#ffe9c4"); w.effects.shake(last ? 0.42 : 0.16); this.friends.forEach((f) => { if (Math.abs(f.a.obj.position.x - x) < 3) f.a.poke(6); }); };
     let from: number | null = null;
-    canvas.addEventListener("pointerdown", (e) => { from = e.clientX; this.dragged = 0; if (!this.close) this.tap(e.clientX, e.clientY); });
-    addEventListener("pointermove", (e) => { if (from === null) return; this.room.spin += (e.clientX - from) * 0.013; if (this.close) { parts.arcade!.drag((e.clientX - from) / innerWidth * 2.6); this.dragged += Math.abs(e.clientX - from); } from = e.clientX; });
-    for (const end of ["pointerup", "pointercancel"]) addEventListener(end, (e) => { if (from !== null && this.close) this.let(e as PointerEvent); from = null; });
+    canvas.addEventListener("pointerdown", (e) => { from = e.clientX; this.tap(e.clientX, e.clientY); });
+    addEventListener("pointermove", (e) => { if (from === null) return; this.room.spin += (e.clientX - from) * 0.013; from = e.clientX; });
+    for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { from = null; });
     addEventListener("resize", () => { this.aim(); w.cut(); });
   }
   private people(): void {
@@ -60,17 +57,6 @@ export class TitleScene {
     this.look = { color, skin }; this.world.paint.color.set(color);
     this.room.wear(color, skin, this.world.place === "mirror" && !this.world.moving);
   }
-  private dragged = 0;
-  /** After a swipe the nearest machine comes to the front. A tap brings the one you touched, or starts it. */
-  private let(e: PointerEvent): void {
-    if (this.dragged > 12) { this.onMachine(parts.arcade!.dragged(), false); return; }
-    this.ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), this.world.camera);
-    const steps = parts.arcade!.hit(this.ray.ray); if (steps !== null) this.onMachine(steps, !steps);
-  }
-  /** Comes close to the machines, or goes back. */
-  browse(on: boolean): void { this.close = on; if (!on) parts.arcade!.rest(); this.world.ease = 4; this.aim(); if (this.world.place === "arcade") this.stand(); }
-  /** Brings a game of this list to the front. */
-  pick(list: readonly Shown[], i: number, at = false): void { const other = list[i] !== this.shown; this.shown = list[i]; parts.arcade!.show(list, i, at); if (other && this.hero && this.close && !this.busy) { this.hero.poke(4); this.hero.do((["jump", "cheer", "wave", "spin"] as const)[i % 4]); } }
   /** What you are choosing in the dressing room. */
   choose(tab: Tab, coat: Coat): void { this.room.choose(tab, coat); this.world.ease = 5; this.aim(); }
   /** The name falls out of the sky. */
@@ -87,8 +73,8 @@ export class TitleScene {
     if (!way || jump) { this.stand(); if (!w.moving) { this.arrive?.(); this.arrive = null; } if (jump) w.cut(); return; }
     menuSounds.roll(); this.hero?.do(""); this.busy = 0.01; w.ease = 3.2;
   }
-  private stand(): void { if (!this.hero) return; const [x, y, z, face] = this.world.place === "sign" && tall() ? NEAR : this.close && this.world.place === "arcade" ? BESIDE : STAND[this.world.place]; this.hero.obj.position.set(x, y, z); this.hero.face = face; this.hero.goal = null; }
-  aim(): void { if (this.world.place === "sign") this.stand(); const tallNow = innerHeight > innerWidth; if (this.close && this.world.place === "arcade") { this.world.shot = tallNow ? MACHINE.tall : MACHINE.wide; return; }
+  private stand(): void { if (!this.hero) return; const [x, y, z, face] = this.world.place === "sign" && tall() ? NEAR : STAND[this.world.place]; this.hero.obj.position.set(x, y, z); this.hero.face = face; this.hero.goal = null; }
+  aim(): void { if (this.world.place === "sign") this.stand();
     this.world.shot = this.world.place === "mirror" ? this.room.shot() : innerHeight > innerWidth ? SHOTS[this.world.place].tall : SHOTS[this.world.place].wide; }
   private tap(x: number, y: number): void {
     this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.world.camera);

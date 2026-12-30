@@ -364,6 +364,28 @@ describe("the boxes", () => {
     const all = [...r.s.things.values()], [a, b] = all.filter((o) => o.kind === "cone"); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(4);
     expect(all.filter((o) => o.kind === "toy").map((o) => o.target).sort()).toEqual(["ann", "bob"]);
   });
+  test.each([0, 3])("double trouble: dropping cones during the warning catches both toys in a duel, offset %i", (lat) => {
+    for (const defend of [false, true]) {
+      const r = race(["ann", "bob"], { mode: "double" });
+      r.at("ann", 90, lat, 46); r.at("bob", 35, -lat, 46);
+      r.cmds.ann = r.cmds.bob = { help: true }; r.run(DT);
+      give(r, "bob", "toy"); r.run(0.35);
+      expect([...r.s.things.values()].filter((o) => o.kind === "toy").map((o) => o.target)).toEqual(["ann", "ann"]);
+      if (defend) give(r, "ann", "cone");
+      r.run(5);
+      expect(r.of("stopped").map((f) => f.id)).toEqual(defend ? ["ann", "ann"] : []);
+      expect(r.of("hit").filter((f) => f.id === "ann")).toHaveLength(defend ? 0 : 1);
+      expect([...r.s.things.values()].some((o) => o.kind === "toy" || o.kind === "cone")).toBe(false);
+    }
+  });
+  test("double trouble: dropping cones before the warning still leaves a gap", () => {
+    const r = race(["ann", "bob"], { mode: "double" });
+    r.at("ann", 150, 0, 46); r.at("bob", 35, 0, 46);
+    r.cmds.ann = r.cmds.bob = { help: true }; r.run(DT);
+    give(r, "bob", "toy"); give(r, "ann", "cone");
+    const [a, b] = [...r.s.things.values()].filter((o) => o.kind === "cone");
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(4);
+  });
   test("there is never a second Safety Car while people hold two", () => {
     const r = race(["ann", "bob", "cat"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 200, 3, 48); r.at("cat", 150, 0, 48); r.run(0.1);
     r.p("bob").item = r.p("cat").item = "safety"; r.p("bob").roll = r.p("cat").roll = 0; r.sim.items.use("bob", r.p("bob"));

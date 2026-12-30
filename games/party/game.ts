@@ -5,7 +5,7 @@ import { PartySim } from "./sim.ts";
 
 /** Rounds of all games in a row. The name of this folder is the name of its room and its page. */
 export default defineGame({
-  store, bots: 3,
+  store, evening: true, levelsAreRules: true, bots: 3,
   input: Input,
   sanitize: { aim: [-7, 7] },
   idle: {},

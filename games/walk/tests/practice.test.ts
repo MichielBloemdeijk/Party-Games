@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LOOK } from "../../../core/shared/practice.ts";
+import { practicePole } from "../client/cues.ts";
 import def from "../game.ts";
 import { defaultContent } from "../library.ts";
 import { buttonAt, polesOf, seatAt } from "../move.ts";
@@ -42,11 +43,25 @@ describe("practice of the night bus", () => {
     go(8, () => IDLE); expect(seen.some((f) => f.k === "seat" && f.id !== "ann")).toBe(true); expect(seen.some((f) => f.k === "swing")).toBe(true); expect(lesson.got).toBe(false);
     go(12, () => play(s)); expect(s.part).toBeGreaterThan(1);
   });
+  it("guides a rider to the rear pole without changing its number in the match", () => {
+    const match = live(); match.setBots(2); match.startMatch();
+    const lesson = lessonOf(match.state, content, "ann", () => {}), s = lesson.sim, p = me(s);
+    expect(s.state.poles).toBe(match.state.poles);
+    const [front, back] = polesOf(match.state.poles);
+    for (let t = 0; t < 14 && s.part === 1; t += DT) lesson.step(play(s), DT);
+    expect(s.part).toBe(2);
+    for (let t = 0; t < 6 && s.state.what === REST; t += DT) lesson.step({ ...IDLE, mx: -1, my: 0.3 }, DT);
+    expect(s.state.what).toBe(LIT);
+    expect(practicePole(s.state.poles, p)).toEqual(back);
+    for (let t = 0; t < 2 && !p.held; t += DT) lesson.step(learn(s), DT);
+    expect(p.held).toBe(2);
+    expect(match.ground("ann").poles).toEqual([front, back]);
+  });
   /** Does what the step asks: swing, hold the nearest pole, or keep a hand on STOP for a moment. */
   function learn(s: PracticeSim): Command {
     const p = me(s), t = s.state; if (s.part === 1) return play(s); if (p.up || p.seat || t.what === REST) return IDLE;
     if (p.held > HANDLE) return { ...IDLE, a: t.what === LIT && t.grown < 1 }; if (p.held) return { ...IDLE, a: true };
-    const [x, y] = s.part === 3 && t.what === LIT ? buttonAt(t.lit, t.long, t.wide, t.wheels.length) : polesOf(t.poles).sort((u, v) => Math.hypot(u[0] - p.x, u[1] - p.y) - Math.hypot(v[0] - p.x, v[1] - p.y))[0], d = Math.hypot(x - p.x, y - p.y);
+    const [x, y] = s.part === 3 && t.what === LIT ? buttonAt(t.lit, t.long, t.wide, t.wheels.length) : practicePole(t.poles, p)!, d = Math.hypot(x - p.x, y - p.y);
     return { ...IDLE, mx: (x - p.x) / d, my: (y - p.y) / d, a: d < 0.8 };
   }
   it.each(Object.keys(content.modes))("%s: first the wheel, then a pole, then STOP, and after that the others play too", (mode) => {

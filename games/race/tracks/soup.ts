@@ -42,6 +42,6 @@ export const soup: TrackDef = {
   boxes: [{ at: 0.45, count: 5 }, { at: 2.7, count: 5 }, { at: 6.45, count: 5 }, { at: 9.5, count: 5 }],
   surges: [{ at: 11.24, side: -1.25, long: 28 }],
   cuts: [
-    { from: 7.2, to: 9.62, name: "Taste Test", width: 7, ground: "tarmac", verge: { wide: 1.2, ground: "tarmac", open: true }, corners: [[-130, 176, 40], [-308, 183, 26]], heights: [[0.28, 13.6], [0.43, 13.6], [0.56, 10.6], [0.82, 6.5]], jump: { part: 0.43, long: 16, high: 1.8, hole: 16 } },
+    { from: 7.2, to: 9.62, name: "Taste Test", width: 7, ground: "tarmac", verge: { wide: 1.2, ground: "tarmac", open: true }, corners: [[-126, 168, 40], [-308, 183, 26]], heights: [[0.36, 15.6], [0.43, 14.8], [0.56, 10.6], [0.82, 6.5], [0.925, 4.5]], jump: { part: 0.43, long: 16, high: 1.8, hole: 16 } },
   ],
 };

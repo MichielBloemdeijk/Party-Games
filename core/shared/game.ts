@@ -14,6 +14,10 @@ export interface GameDef<C, F> {
   idle: object;
   /** How many bots the lobby starts with. */
   bots: number;
+  /** A match is a whole evening by itself, so nobody plans several of them. */
+  evening?: boolean;
+  /** The levels say something else than where it is played, so the game never chooses one by itself. */
+  levelsAreRules?: boolean;
   /** For games with a secret: nothing about achievements is shown, sent or stored before the round is over, because people look at each other's screens. */
   quiet?: boolean;
   /** Public effect kinds that make this channel worth a look for a few seconds. */

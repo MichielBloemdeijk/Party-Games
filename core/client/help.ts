@@ -29,7 +29,10 @@ export class Help extends Pane {
   private turn(n: number): void {
     this.page = Math.max(0, Math.min(this.pages.length - 1, n)); this.pages.forEach((p, i) => { p.hidden = i !== this.page; });
     this.box.querySelectorAll<HTMLElement>(".turn button").forEach((b, i) => { b.classList.toggle("on", i === this.page); });
-    const next = this.box.querySelector<HTMLButtonElement>(".next"); if (next) next.hidden = this.page === this.pages.length - 1;
+    const next = this.box.querySelector<HTMLButtonElement>(".next"); if (!next) return;
+    const had = document.activeElement === next; next.hidden = this.page === this.pages.length - 1;
+    // On the last card Next is gone, and with a controller the choice goes to the button that closes.
+    if (had && next.hidden && document.body.classList.contains("pad")) this.box.querySelector<HTMLElement>(".close")?.focus({ preventScroll: true });
   }
   /** A button that opens it, for the menu or the screen. */
   button(): HTMLButtonElement {

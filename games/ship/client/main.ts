@@ -6,6 +6,7 @@ import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { onOff, slide } from "../../../core/client/options.ts";
 import { mouseLent } from "../../../core/client/mouse.ts";
 import { buzz } from "../../../core/client/feel.ts";
 import { hint, padOn, walkHint as steps } from "../../../core/client/pad.ts";
@@ -168,13 +169,14 @@ const rules = (on: boolean, pad = !on && padOn()): HelpPart[] => [
     "Fly hard into a ship to knock a room off, then fly close to it to pull it in. Is it yours? Catch it first, or go aboard, stand in it and take it back. After half an hour it comes home by itself. Land, or keep building, and nobody can take anything.", "Pick a place from the seat, or fly there yourself. Step out and look around: every small planet hides something, and it is more fun together: the campfire, the car wash, the museum of everybody who wrote a law.", "After the crates, open <b>Rooms</b> and look under <b>Your finds</b>. Only your copy is gold."]],
 ];
 
-const speed = el("input", { type: "range", min: "0.2", max: "3", step: "0.05", value: String(look.sensitivity), ariaLabel: "Look speed" });
-speed.oninput = () => { look.sensitivity = Number(speed.value); save("sensitivity", speed.value); };
-const calm = el("input", { type: "checkbox", checked: saved("calm") === "1" });
-calm.onchange = () => save("calm", calm.checked ? "1" : "");
+let calm = saved("calm") === "1";
+const personal = [
+  slide("Look speed", [0.2, 3, 0.05], () => look.sensitivity, (v) => { look.sensitivity = v; save("sensitivity", String(v)); }),
+  onOff("Leave me and my ship alone", () => calm, (v) => { calm = v; save("calm", v ? "1" : ""); }),
+];
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: from ? `Back to ${GAMES[from].name}` : prizeVisit ? "Back to results" : "Back to the map", act: roundOver } } : {}), extra: [el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone")] });
+}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: from ? `Back to ${GAMES[from].name}` : prizeVisit ? "Back to results" : "Back to the map", act: roundOver } } : {}), personal });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active && !padOn() && !derby.on && !tools.free) controls.lock(); }
@@ -413,7 +415,7 @@ function frame(now: number): void {
     if (who && (who.seat || who.tumble || who.held)) prey = null;
   }
   // Nobody can grab you while you build.
-  if (beat % 30 === 0 && self.calm !== (calm.checked || tools.free)) order({ k: "calm", on: !self.calm });
+  if (beat % 30 === 0 && self.calm !== (calm || tools.free)) order({ k: "calm", on: !self.calm });
   if (self.call && now > rings) { rings = now + 1600; for (const [hz, at] of [[880, 0], [1100, 70], [880, 140], [1100, 210]]) setTimeout(() => note(hz, 0.09, "square"), at); }
   if (beat % 9 === 0) { const h = homeAt(state, self.on); sticker = tools.free || busy || (self.on && !h) ? "" : whoStuck(state, h ? asShip(state.homes.get(h.id)!) : ship, view); }
   touch.update(!busy && !covered() && !captain.open, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim || (view.flies && hud.aims > 0), throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
@@ -441,7 +443,8 @@ function frame(now: number): void {
   if (covered() && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   captain.update(now, dt, !busy && !consoleOpen() && !covered() && !tools.free);
-  teach.update(dt, !busy && !consoleOpen() && !covered() && !tools.free && !captain.open && !captain.leaves, touch.active, self, ship, at(me, self));
+  // Grand Tour needs Visit immediately. The sticker and flying lessons resume in Hang Out.
+  teach.update(dt, content?.modes[state.mode]?.winBy !== "kos" && !busy && !consoleOpen() && !covered() && !tools.free && !captain.open && !captain.leaves, touch.active, self, ship, at(me, self));
   hud.update(now, aim, prey, sticker, !covered() && !busy && !consoleOpen() && !captain.open && !captain.leaves, touch.active, controls.locked);
   pics.work();
 }

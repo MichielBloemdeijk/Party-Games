@@ -58,6 +58,20 @@ describe("practice of Breach", () => {
     // The match itself noticed nothing.
     expect(JSON.stringify(m.sim.state.toJSON())).toBe(before);
   });
+  it("guides you to the core again when you keep practising after success", () => {
+    const lesson = begin(live());
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const hints = new Set<string>();
+      for (let n = 0; n * DT < 25 && lesson.tries === attempt; n++) {
+        const step = lesson.sim.step;
+        if (step) hints.add(step.what);
+        lesson.step(follow(lesson.sim, n), DT);
+      }
+      expect([...hints]).toEqual(["dig", "forge", "fight", "core"]);
+      expect(lesson.tries).toBe(attempt + 1);
+      expect(lesson.got).toBe(true);
+    }
+  });
   it("asks for both: making something and winning a fight", () => {
     const lesson = begin(live()), { sim } = lesson;
     for (let i = 0; i < 60 * 12; i++) { const c = follow(sim, i); lesson.step(sim.step?.what === "forge" ? { ...follow(sim, i), act: 0, use: true, aim: sim.you.aim, mx: Math.cos(sim.you.aim) } : c, DT); }

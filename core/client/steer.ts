@@ -69,11 +69,12 @@ export function steer(s: Steering): void {
   const kept = new WeakMap<HTMLElement, { e: HTMLElement; name: string; n: number }>(), nameOf = (e: Element): string => e.ariaLabel || e.textContent || "";
   const buttons = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(OK)].filter(shown);
   const keep = (root: HTMLElement): void => { const e = document.activeElement as HTMLElement; if (e === root || !root.contains(e) || kept.get(root)?.e === e || !e.matches(OK)) return; kept.set(root, { e, name: nameOf(e), n: buttons(root).indexOf(e) }); };
-  const recall = (root: HTMLElement): HTMLElement | null => {
+  /** `back`: whoever comes back to a window also finds a button that says something else now, like the one that shows what was chosen. */
+  const recall = (root: HTMLElement, back = false): HTMLElement | null => {
     const was = kept.get(root); if (!was) return null;
     if (root.contains(was.e) && was.e.matches(OK) && shown(was.e)) return was.e;
     const all = buttons(root), at = all[was.n];
-    return at && nameOf(at) === was.name ? at : all.find((e) => nameOf(e) === was.name) ?? null;
+    return at && nameOf(at) === was.name ? at : all.find((e) => nameOf(e) === was.name) ?? (back && at?.className === was.e.className ? at : null);
   };
   /** The windows under this one, the last one on top. */
   let under: HTMLElement[] = [];
@@ -92,7 +93,7 @@ export function steer(s: Steering): void {
     const back = root !== place && under.includes(root);
     if (root !== came) { came = root; wait = now - (back ? Math.max(asked, closed) : asked) < 1500 ? now + 700 : 0; }
     if (root !== place) {
-      if (!root.contains(document.activeElement) && now < wait) { const f = (back ? recall(root) : null) ?? first(root); if (f && shown(f)) { document.body.classList.add("steered"); f.focus({ preventScroll: !back }); } }
+      if (!root.contains(document.activeElement) && now < wait) { const f = (back ? recall(root, true) : null) ?? first(root); if (f && shown(f)) { document.body.classList.add("steered"); f.focus({ preventScroll: !back }); } }
       if (root.contains(document.activeElement) || now >= wait) { under = back ? under.slice(0, under.indexOf(root)) : place ? [...under, place].filter((w) => buttons(w).length) : []; if (!back) kept.delete(root); keep(root); place = root; scroll.stop(); }
     } else if (root.contains(document.activeElement)) keep(root);
     // Some buttons let go of the focus, and some windows draw them again.
