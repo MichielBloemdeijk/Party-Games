@@ -11,6 +11,7 @@ import { PRACTICE, type Profile } from "../shared/match.ts";
 import { AFK, DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
+import { cleanPlan, nextOf, readPlan, type Planned } from "../shared/plan.ts";
 import { splitName } from "../shared/split.ts";
 import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
@@ -87,7 +88,7 @@ const nameOr = (n: unknown) => cleanName(n) || "Player";
 
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
-export interface MatchSettings { mode?: string; level?: string; /** How people are divided, see core/shared/split.ts. */ split?: number; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean; /** When to practise. */ practice?: string }
+export interface MatchSettings { mode?: string; level?: string; /** How people are divided, see core/shared/split.ts. */ split?: number; botCount?: number; /** The bot that has to go, when there are fewer. */ out?: string; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean; /** When to practise. */ practice?: string; /** The game chooses the place. */ random?: boolean; /** Several matches after each other, see core/shared/plan.ts. */ plan?: Planned[]; /** Which of those everybody sees now. */ turn?: number }
 interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean; /** The colour of the page that somebody visits from. */ tint?: number; /** How people were divided in the game that everybody came from. */ split?: number }
 /** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
@@ -109,6 +110,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     tally = new Tally(stats, def.store);
     /** The last match that somebody won. */
     decided = -1;
+    /** A match of a plan just ended, and the next one starts by itself. */
+    goingOn = false;
     /** What people earned in this round and saw already. */
     shown: Earned[] = [];
     /** The front door did not confirm these yet. */
@@ -147,6 +150,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.state.joinUrl = process.env.JOIN_URL ?? "";
       this.announce();
       this.rehearse();
+      if (!def.levelsAreRules && Object.keys(this.sim.content.levels as object).length > 1) this.state.random = process.env.SAME_PLACE ? "off" : "on";
+      if (!def.evening) this.state.plan = "[]";
       if (stats) {
         this.tally.onRival = (by, id, what) => {
           if (!def.quiet) outbox.send({ k: "rival", room: this.roomId, game, mode: this.state.mode, by, id, what });
@@ -160,6 +165,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       }
       this.sim.onResult = (result) => {
         this.decided = this.sim.matchId;
+        const plan = readPlan(this.state.plan);
+        if (plan[this.state.turn]) { plan[this.state.turn].won = this.state.winner.replace(/^Draw$| wins? .*/, "").slice(0, 40) || "Nobody"; this.state.plan = JSON.stringify(plan); this.goingOn = true; }
         outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
         this.watcher.result(result, this.sim);
       };
@@ -249,15 +256,57 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (["still", "wander", "fight"].includes(m.botMode!)) this.state.botMode = m.botMode!;
         if (isWhen(m.practice) && this.state.rehearse) { writeWhen(this.whenFile, m.practice); this.state.rehearse = m.practice; }
         if (typeof m.botLevel === "string") this.sim.setBotLevel?.(m.botLevel);
-        if (Number.isInteger(m.botCount)) this.sim.setBots(Math.max(0, Math.min(8, m.botCount!)));
+        if (Number.isInteger(m.botCount)) { this.sim.unwanted = typeof m.out === "string" ? m.out : ""; this.sim.setBots(Math.max(0, Math.min(8, m.botCount!))); this.sim.unwanted = ""; }
         if (typeof m.split === "number") this.sim.setSplit(m.split, typeof m.mode === "string" ? m.mode : undefined);
         if (typeof m.level === "string") this.sim.setLevel(m.level);
         if (typeof m.mode === "string") this.sim.setMode(m.mode);
+        if (this.state.random) { if (typeof m.random === "boolean") this.state.random = m.random ? "on" : "off"; else if (typeof m.level === "string") this.state.random = "off"; }
+        this.arrange(m);
+        if (m.lobby === true || m.restart === true || m.start === true) this.goingOn = false;
         if (m.lobby === true) this.sim.toLobby();
-        else if ((m.start === true || m.restart === true) && this.state.phase === "lobby" && !this.sim.suits) c.send("toast", `This can't be played with ${splitName(this.state.split)}`);
-        else if (m.restart === true || (m.start === true && this.state.phase === "lobby")) this.sim.startMatch();
+        else if (m.start === true && this.state.phase === "lobby") this.begin();
+        if (m.lobby === true || m.start === true) { /* that was it */ }
+        else if (m.restart === true && this.state.phase === "lobby" && !this.sim.suits) c.send("toast", `This can't be played with ${splitName(this.state.split)}`);
+        else if (m.restart === true) this.sim.startMatch();
         if (busy && (this.sim.matchId !== matchId || this.state.phase === "lobby")) outbox.send({ k: "stopped", game, mode, player: this.idOf(c) });
       });
+    }
+
+    /** Keeps the plan in step with what is chosen. Changing the mode changes the match that everybody sees now. */
+    arrange(m: MatchSettings) {
+      const s = this.state; if (!s.plan) return;
+      if (Array.isArray(m.plan)) { const plan = cleanPlan(m.plan, this.sim.content as never); s.plan = JSON.stringify(plan); s.turn = Math.min(s.turn, Math.max(0, plan.length - 1)); }
+      const plan = readPlan(s.plan); if (!plan.length) return;
+      if (s.phase === "lobby" && Number.isInteger(m.turn) && plan[m.turn!]) { s.turn = m.turn!; return this.show(plan[s.turn]); }
+      if (Array.isArray(m.plan)) { if (s.phase === "lobby") this.show(plan[s.turn]); return; }
+      const now = plan[s.turn]; now.mode = s.mode; now.split = s.split; now.level = s.random === "on" ? "" : s.level;
+      if (s.phase === "lobby" && (m.mode || m.level || m.random || typeof m.split === "number")) delete now.won;
+      s.plan = JSON.stringify(plan);
+    }
+    show(r: Planned) {
+      this.sim.setSplit(r.split, r.mode); this.sim.setMode(r.mode);
+      if (this.state.random) this.state.random = r.level ? "off" : "on"; if (r.level) this.sim.setLevel(r.level);
+    }
+    /** Starts the match that is chosen, or the next one of the plan. Only now the game chooses a place. */
+    begin() {
+      const s = this.state, plan = readPlan(s.plan);
+      if (plan.length) {
+        if (plan.every((r) => r.won)) { for (const r of plan) delete r.won; s.plan = JSON.stringify(plan); }
+        s.turn = nextOf(plan); this.show(plan[s.turn]);
+      }
+      if (s.random === "on") {
+        const all = this.sim.fitting, others = all.filter((l) => l !== s.level), from = others.length ? others : all;
+        if (from.length) this.sim.setLevel(from[Math.floor(Math.random() * from.length)]);
+      }
+      if (!this.sim.suits) return this.broadcast("toast", `This can't be played with ${splitName(s.split)}`);
+      this.sim.startMatch();
+      if (plan.length) this.broadcast("toast", `Match ${s.turn + 1} of ${plan.length}`);
+    }
+    /** A match of the plan is over, and everybody would go back to the lobby: here comes the next one. */
+    goOnWithPlan() {
+      const plan = readPlan(this.state.plan); this.goingOn = false;
+      if (!plan.length || !this.ids.size) return;
+      if (plan.every((r) => r.won)) { this.state.turn = 0; this.show(plan[0]); } else this.begin();
     }
 
     /** Every game on this server practises at the same moments. */
@@ -525,6 +574,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.empty = this.ids.size ? 0 : this.empty + dt;
       if (this.empty > 20 && !(this.sim.restore && (this.sim.stays?.() ?? true)) && this.state.phase !== "lobby") this.sim.toLobby();
       this.sim.tick(dt);
+      if (this.goingOn && this.state.phase === "lobby") this.goOnWithPlan();
       const unsaved = this.sim.unsaved?.();
       if (unsaved) this.writeMatch(unsaved);
       this.unsaved += dt;

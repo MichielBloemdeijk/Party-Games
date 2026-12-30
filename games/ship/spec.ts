@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { bool, color, fine, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import { DERBIES, RACE_FIELDS, SCRAP_FIELDS } from "./derbySpec.ts";
 
 // Distances are in metres. A room is 3 by 3. Times are in seconds.
@@ -7,7 +7,7 @@ export const SPEC = {
   world: {
     speed: num(3.3, 0.5, 12, "Walking speed"),
     accel: num(12, 1, 60, "How fast you reach it"),
-    airAccel: num(3, 0, 60, "The same while you are in the air"),
+    airAccel: fine(3, 0, 60, "The same while you are in the air"),
     gravity: num(13, 1, 60),
     jump: num(4.9, 1, 20),
     bounce: num(8.6, 1, 20, "Jumping on a trampoline"),
@@ -56,7 +56,7 @@ export const SPEC = {
     keep: num(1800, 10, 86400, "Seconds until a stolen room goes home by itself"),
     loose: num(25, 3, 300, "Seconds that a loose room floats around before it goes home"),
     hook: num(15, 5, 60, "How close you have to be to hook it"),
-    free: num(2, 0, 20, "Seconds before anybody can hook it, also after a rope snapped"),
+    free: fine(2, 0, 20, "Seconds before anybody can hook it, also after a rope snapped"),
     pull: num(2.5, 0.5, 20, "How fast the rope pulls it in, in metres per second"),
   },
   flight: {

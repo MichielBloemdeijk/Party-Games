@@ -33,7 +33,7 @@ const GOT: Record<MiniId, Did> = {
   // It was on your back, and now it is not. Or you flew into somebody with it.
   rocket: ({ me, p, was }, fx) => (was.tag === TAPED && p.tag === 0 && p.alive && doing(fx, "pass")) || fx.some((f) => f.k === "out" && f.by === me),
   bitterbal: ({ me }, fx) => doing(fx, "bite", me),
-  magnets: ({ me }, fx) => doing(fx, "flip", me) && fx.some((f) => f.k === "do" && f.what === "sling" && f.id !== me),
+  magnets: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "flip" && f.id === me && f.a > 0),
   sheep: ({ me }, fx) => fx.some((f) => f.k === "out" && f.by === me),
   airlock: ({ p, was }, fx) => doing(fx, "close") && p.alive && (p.tag === BAR || was.tag === BAR),
   // Spray to move forward, then let go while still steering along the track.
@@ -174,9 +174,9 @@ function setUp(sim: PartySim, me: string): void {
     }
     case "magnets": {
       // A clear line between two bumpers, with the other colour already in reach.
-      const x = r * 0.72, y = r * 0.28, gap = Math.min(r * 0.3, Math.max(2 * sim.radius, c.magnets.main.kickRange * 0.8));
-      put(p, x - gap, y, { x, y }); put(bot, x, y, p);
-      put(bots[1], -r * 0.6, -r * 0.5, mid); put(bots[2], -r * 0.65, r * 0.35, mid);
+      const x = r * 0.82, y = -r * 0.29, gap = Math.min(r * 0.3, Math.max(2 * sim.radius, c.magnets.main.kickRange * 0.8));
+      put(p, x - gap, y + gap * 0.3, { x, y }); put(bot, x, y, p);
+      put(bots[1], -r * 0.33, -r * 0.34, mid); put(bots[2], -r * 0.36, r * 0.27, mid);
       break;
     }
     case "sheep": {

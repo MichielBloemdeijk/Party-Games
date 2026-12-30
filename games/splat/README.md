@@ -26,7 +26,7 @@ WASD move, Space jump, Ctrl or C crouch (hold or press to switch, or only C: see
 | --- | --- |
 | Gun Game | Every splat gives you the next of twelve guns, from the Squirt pistol to the Big brush. Dash into somebody and they go back one |
 | Sticks and Cans | A bow that needs one hit, and a can of paint to throw. The can takes all points from whoever it hits |
-| One Ball Left | One ball, and one more for every splat. You have three lives. Without a ball you can still dash into people |
+| One Ball Left | You have three lives and start each with one ball. Each splat earns a ball. If you miss, dash into a rival to get one back. On a phone, Dash lights up when it is ready |
 | Infected | After eight seconds somebody turns, and gets a paint roller. Whoever they get joins them. Whoever is clean after 100 seconds wins. The places are by your own points |
 | Checkpoints | Three places to paint by standing on them. Each one gives your team a point every five seconds |
 | Hot Spot | One place that counts, and it moves every 40 seconds. Only a team that is there alone gets points |

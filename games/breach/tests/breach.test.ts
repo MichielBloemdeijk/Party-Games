@@ -303,6 +303,22 @@ test("the last stand puts out all cores, and every third that was left is one mo
   expect(sim.state.winner).toBe("Red team wins the round");
 });
 
+test.each([false, true])("a knockout just before the last stand keeps only the pending return and earned bonuses (broke a core: %s)", (broke) => {
+  for (const gap of [3.8, 4.2]) {
+    const { sim, bob, run, open } = match();
+    open();
+    (sim as any).hitCore(2, 999, 0, 0, "ann");
+    if (broke) (sim as any).hitCore(1, 999, 0, 0, "bob");
+    sim.state.timer = sim.mode.prepare + sim.mode.fight - gap;
+    sim.hurt("bob", 999, "ann");
+    run(gap + 0.1);
+    expect(sim.state.safe).toBeLessThan(1);
+    expect(bob.alive).toBe(gap > sim.rules.respawn);
+    run(0.5);
+    expect([bob.alive, bob.lives]).toEqual([true, broke ? sim.rules.coreLives : 0]);
+  }
+});
+
 test("another number of clans digs another mountain right away", () => {
   const { sim } = match();
   sim.toLobby();

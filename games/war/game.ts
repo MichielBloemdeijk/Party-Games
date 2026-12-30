@@ -5,7 +5,7 @@ import { WarSim } from "./sim.ts";
 
 /** The war between the games. The name of this folder is the name of its room and its page. */
 const war = defineGame({
-  store, bots: 3,
+  store, evening: true, levelsAreRules: true, bots: 3,
   tvEvents: ["fall", "wonder"] satisfies Fx["k"][],
   input: Input,
   sanitize: { aim: [-7, 7] },

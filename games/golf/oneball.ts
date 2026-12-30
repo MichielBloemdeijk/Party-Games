@@ -109,7 +109,7 @@ export class OneBall extends GolfSim {
 
   // ---------------------------------------------------------------- who belong together
 
-  override get teams(): number { return this.pairs ? Math.min(MAX_PLAYERS / 2, Math.max(LEAST, this.playing || this.chosen || Math.ceil((this.people + this.asked) / 2), Math.ceil(this.people / 2))) : super.teams; }
+  override get teams(): number { return this.pairs ? Math.min(MAX_PLAYERS / 2, Math.max(LEAST, this.playing || this.chosen || Math.ceil((this.people + (this.asked ?? 0)) / 2), Math.ceil(this.people / 2))) : super.teams; }
   /** How many pairs the host asked for, or 0. */
   private get chosen(): number { const { split } = this.state; return split >= LEAST && allows(this.mode, split) ? split : 0; }
   override setSplit(split: number, mode?: string): void {
@@ -194,7 +194,8 @@ export class OneBall extends GolfSim {
       this.playing = 0;
       if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true;
       if (this.people) this.fill();
-      this.naps.clear();
+      // The first match starts before this class has its own things.
+      this.naps?.clear();
     }
     super.startMatch(again);
     if (this.pairs) this.playing = this.teams;
@@ -241,6 +242,8 @@ export class OneBall extends GolfSim {
   private asleep(id: string): boolean { return (this.naps.get(id) ?? 0) >= ASLEEP; }
   /** Nobody of this pair does anything. For practice. */
   protected holds(_id: string): boolean { return false; }
+  /** In practice, the partner can line up a shot but cannot take it for you. */
+  protected waitForBoth(_p: Player): boolean { return false; }
 
   protected override steer(dt: number): void {
     if (!this.pairs) return super.steer(dt);
@@ -259,14 +262,14 @@ export class OneBall extends GolfSim {
   private turn(p: Player, two: [string, Player][], dt: number): Command {
     const s = this.state, plan = this.plans.get(p.team) ?? fresh(), mode = this.mode; this.plans.set(p.team, plan);
     if (!lies(p, this.rules)) { p.until = 0; plan.begun = plan.hurried = false; return IDLE; }
-    if (!plan.begun) { plan.begun = true; p.until = s.clock + mode.turnTime + (p.shots ? 0 : FIRST); if (!plan.aimed) plan.aim = ahead(this.hole, p); }
+    if (!plan.begun) { plan.begun = true; p.until = this.waitForBoth(p) ? 0 : s.clock + mode.turnTime + (p.shots ? 0 : FIRST); if (!plan.aimed) plan.aim = ahead(this.hole, p); }
     const aims = two.find(([, q]) => q.part === PART.aim), pulls = two.find(([, q]) => q.part === PART.power);
     const auto = (one?: [string, Player]) => !!one && (one[1].bot || this.manners.has(one[0]) || this.asleep(one[0])), alone = two.every(([o, q]) => q.bot && !this.manners.has(o)), kind = (id: string): Manner => this.manners.get(id) ?? (alone ? { ...this.bot, think: this.bot.think * SLOW, least: this.bot.least * SLOW } : this.bot);
     const mind = (id: string) => { let m = this.mates.get(id); if (!m) this.mates.set(id, m = new Mate(this.rng(), () => this.rng())); return m; };
     if (aims && auto(aims)) mind(aims[0]).aim(this, p, aims[1], plan, kind(aims[0]), !!pulls && !auto(pulls), dt);
     if (pulls && auto(pulls)) mind(pulls[0]).power(this, p, pulls[1], plan, kind(pulls[0]), !aims || aims[1].set, dt);
     if (aims) aims[1].aim = plan.aim; if (pulls) pulls[1].pull = plan.power ?? 0;
-    const done = [aims, pulls].filter((one) => one?.[1].set), late = s.clock >= p.until;
+    const done = [aims, pulls].filter((one) => one?.[1].set), late = p.until > 0 && s.clock >= p.until;
     if (done.length === 1 && !plan.hurried && !auto(done[0])) { plan.hurried = true; p.until = Math.min(p.until, s.clock + mode.turnHurry); }
     if (done.length < 2 && !late) return IDLE;
     for (const [one, did] of [[aims, plan.aimed], [pulls, plan.power !== null]] as const) if (one && !auto(one) && !did) { this.naps.set(one[0], (this.naps.get(one[0]) ?? 0) + 1); this.emit({ k: "slept", id: one[0] }); }

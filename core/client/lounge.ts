@@ -79,19 +79,19 @@ export class Lounge {
     if (this.dressing) { this.world.shot = this.room.shot(); return; }
     const s = SHOTS.lobby, n = this.all.size, tall = innerHeight > innerWidth; this.world.shot = tall ? s.tall : s.wide;
     // A few people are seen from close by, and a crowd from higher up.
-    if (!tall && n <= 5) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
+    if (!tall && n <= 5 && !this.teams) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
     // Leave room above the back row for the roster and below the front row for the controls.
-    if (n > (tall ? 4 : 6)) {
+    if (n > (tall ? 4 : this.teams ? 2 : 6)) {
       if (tall) {
         // Three pairs stand abreast. Keep the outside players in view on a narrow phone.
         const distance = this.teams > 3 ? Math.max(20, 11.5 * innerHeight / innerWidth) : 20;
-        this.world.shot = { from: [0, 7.5 + (distance - 20) * 0.3, distance], to: [0, this.teams > 2 ? 2 : 1.4, -0.4], fov: 39 };
-      } else if (innerHeight <= 520) this.world.shot = { from: [0, 4.7, 14.3], to: [0, 1.8, -0.9], fov: 34 };
-      else if (!this.teams) {
-        // A roster on the left and a game ticket on the right share this width with the front row.
-        const floor = innerWidth >= 900 ? innerWidth - 2 * (200 + 34) : innerWidth;
+        this.world.shot = { from: [0, 7.5 + (distance - 20) * 0.3, distance], to: [0, this.teams > 2 ? 2.7 : 2.2, -0.4], fov: 39 };
+      } else if (innerHeight <= 520) this.world.shot = this.teams ? { from: [0, 5.2, 14.8], to: [0, 1.15, -0.9], fov: 34 } : { from: [0, 4.7, 14.3], to: [0, 1.8, -0.9], fov: 34 };
+      else {
+        // The two cards share this width with the front row.
+        const floor = innerWidth >= 900 ? innerWidth - 2 * (236 + 24) : innerWidth;
         const distance = Math.max(13.4, 13.5 * innerHeight / floor);
-        this.world.shot = { from: [0, 5.4 + (distance - 13.4) * 0.3, distance], to: [0, 1.05, -0.9], fov: 34 };
+        this.world.shot = { from: [0, 5.4 + (distance - 13.4) * 0.3, distance], to: [0, this.teams ? 0.75 : 1.05, -0.9], fov: 34 };
       }
     }
   }

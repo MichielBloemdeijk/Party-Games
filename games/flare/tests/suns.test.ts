@@ -78,6 +78,53 @@ test("everything that will burn is on the map before it happens", () => {
   for (let i = 0; i < SIZE; i++) if (distance(i, MIDDLE) <= 1) expect(fire.get(i)).toBe(2); else expect(fire.has(i)).toBe(false);
 });
 
+test.each(["suns", "sides"])("%s forecasts a shield saving neighbors but losing the bursting star itself", (mode) => {
+  const sim = new FlareSim({ rng: rngFrom(8401) }), s = sim.state;
+  sim.setBots(0); sim.setMode(mode); sim.mode.countdown = 0;
+  for (let n = 0; n < 4; n++) sim.addPlayer(String(n), String(n));
+  sim.startMatch(); sim.tick(DT);
+  while (s.round < 6) sim.finish();
+  const at = s.suns.findIndex((left, i) => left === 1 && !!s.owners[i]);
+  expect(at).toBeGreaterThanOrEqual(0);
+  const me = s.owners[at], id = s.seats[me - 1], start = sim.world;
+  expect(sim.order(id, { k: "build", what: "shield", at })).toBe(true);
+  const f = forecast(start, sim.worldOf(sim.draftOf(id)!), me, [], threats(start));
+  expect(f.burning).toContain(at);
+  expect(f.safe).not.toContain(at);
+  expect(f.safe.length).toBeGreaterThan(0);
+  sim.finish();
+  expect(isOpen(sim.land[at])).toBe(false);
+  expect(f.safe.every((i) => s.owners[i] === me)).toBe(true);
+  expect(f.then).toBe(s.owners.filter((o) => o === me).length);
+});
+
+test("a shield cannot make a flight into a bursting sun safe", () => {
+  const { sim, s } = open(), target = AROUND[MIDDLE][0];
+  s.owners[MIDDLE] = 1; s.ships[MIDDLE] = 1; s.builds[MIDDLE] = BUILD.CORE | BUILD.SHIELD;
+  s.suns[target] = 1;
+  const w = { ...sim.world, fire: fireOf(s.suns, () => 1) };
+  expect(options(w, MIDDLE, [])).toContainEqual({ at: target, kind: "blaze" });
+  const plan = sim.world; plan.board.owner[target] = 1; plan.board.ship[target] = 1;
+  const f = forecast(w, { ...plan, fire: w.fire }, 1, [{ from: MIDDLE, to: target, n: 1 }], []);
+  expect(f.claims[0].luck).toBe("burn");
+  expect(f.then).toBe(1);
+  s.owners[target] = 1;
+  expect(options({ ...sim.world, fire: w.fire }, MIDDLE, [])).toContainEqual({ at: target, kind: "blaze" });
+});
+
+test("a later burst or a flicker remains a risk even when the shield saves a star from an earlier blast", () => {
+  const { sim, s } = open(), [target, other] = AROUND[MIDDLE];
+  s.owners[MIDDLE] = s.owners[target] = 1; s.builds[MIDDLE] = BUILD.CORE | BUILD.SHIELD;
+  s.suns[other] = 1;
+  for (const left of [2, DOUBT, 0]) {
+    s.suns[target] = left;
+    const w = { ...sim.world, fire: fireOf(s.suns, () => 1) }, f = forecast(w, w, 1, [], []);
+    expect(f.burning).toEqual([]);
+    expect(f.later.includes(target)).toBe(left > 0);
+    expect(f.safe.includes(target)).toBe(!left);
+  }
+});
+
 test("the forecast knows a sure move, a race, and a move into the fire", () => {
   const { sim, s } = open(), to = AROUND[MIDDLE][0], beyond = AROUND[to][0];
   s.owners[MIDDLE] = 1; s.ships[MIDDLE] = 1; s.builds[MIDDLE] = BUILD.CORE;

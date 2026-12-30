@@ -18,7 +18,7 @@ function shelf(): Keep | undefined {
 }
 
 export default defineGame({
-  store, bots: 2,
+  store, evening: true, levelsAreRules: true, bots: 2,
   tvEvents: ["bare", "flushed", "off"] satisfies Fx["k"][],
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6] },

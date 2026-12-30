@@ -35,6 +35,27 @@ function duel(mode = "conquest", cat = false) {
 }
 const move = (from: number, to: number): Order => ({ k: "move", from, to });
 
+test("in Burning Suns a bot buys single fleets, joins them and flies through a shield", () => {
+  const { sim, s, put, go } = duel("suns"), home = at(-5), target = at(-4);
+  put(2, at(5));
+  put(2, target, { build: BUILD.CORE | BUILD.SHIELD });
+  go();
+  const d = sim.draftOf("ann")!, rng = rngFrom(12);
+  d.energy = 100;
+  const choose = () => think(sim.worldOf(d), 1, d.energy, MINDS.quick, rng, -1);
+  for (const cost of [9, 10, 11]) {
+    const buy = choose(), before = d.energy;
+    expect(buy).toEqual({ k: "build", at: home, what: "ship1" });
+    expect(sim.order("ann", buy!)).toBe(true);
+    expect(before - d.energy).toBe(cost);
+  }
+  const attack = choose();
+  expect(attack).toEqual(move(home, target));
+  expect(sim.order("ann", attack!)).toBe(true);
+  sim.finish();
+  expect([s.owners[target], s.ships[target]]).toEqual([1, 3]);
+});
+
 test("every galaxy connects everybody by lanes, with the same home, for 1 to 20 empires", () => {
   for (const level of Object.values(defaultContent().levels)) for (let n = 1; n <= 20; n++) for (let seed = 1; seed < 4; seed++) {
     const { land, lanes, starts } = buildGalaxy(level, n, rngFrom(seed * 77 + n));

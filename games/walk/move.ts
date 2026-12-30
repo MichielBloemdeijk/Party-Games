@@ -21,7 +21,8 @@ export interface Ground extends Rules {
   taken: (pole: number) => boolean;
 }
 const parsed = new Map<string, Spot[]>();
-export function polesOf(text: string): Spot[] {
+/** A held pole is numbered by its position in this shared list. */
+export function polesOf(text: string): readonly Spot[] {
   let p = parsed.get(text);
   if (!p) { if (parsed.size > 60) parsed.clear(); parsed.set(text, (p = text ? text.split(",").map((s) => s.split(" ").map(Number) as [number, number]) : [])); }
   return p;
@@ -50,9 +51,14 @@ export function swingAt(G: Ground, t: number, x: number): number {
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
+/** A lit button takes priority over both a pole and a suitcase. */
+export function byButton(p: { x: number; y: number }, G: Ground): boolean {
+  return G.lit.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < G.W.reach + 0.1);
+}
+
 /** The nearest pole that is free, from 1. 0 is none, also next to a red button: there the same key presses STOP. */
 export function poleNear(p: { x: number; y: number }, G: Ground): number {
-  if (G.lit.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < G.W.reach + 0.1)) return 0;
+  if (byButton(p, G)) return 0;
   let best = 0, near = G.W.reach;
   G.poles.forEach(([x, y], i) => { const d = Math.hypot(p.x - x, p.y - y); if (d < near && !G.taken(i + 1)) { near = d; best = i + 1; } });
   return best;

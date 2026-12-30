@@ -8,7 +8,11 @@
  */
 export type Fair = (value: any, normal: any) => boolean;
 interface Rule { fair?: Fair }
-export interface NumField extends Rule { type: "num"; def: number; min: number; max: number; help: string }
+export interface NumField extends Rule {
+  type: "num"; def: number; min: number; max: number; help: string;
+  /** Something you measure and don't count, so the console offers 1.5 as well. Only needed when all its numbers happen to be whole. */ fine?: boolean;
+  /** The console offers only multiples of this. Without it, `steps.ts` chooses a few values that are far enough apart to notice. */ step?: number;
+}
 export interface BoolField extends Rule { type: "bool"; def: boolean; help: string }
 export interface TextField extends Rule { type: "text"; def: string; help: string; long?: boolean }
 export interface ColorField extends Rule { type: "color"; def: string; help: string }
@@ -17,6 +21,10 @@ export interface RefField extends Rule { type: "ref"; def: string; group: string
 export type Field = NumField | BoolField | TextField | ColorField | PickField | RefField;
 
 export const num = (def: number, min: number, max: number, help = ""): NumField => ({ type: "num", def, min, max, help });
+/** The same for something you measure, such as a speed or how many times as much, when its numbers are whole. */
+export const fine = (def: number, min: number, max: number, help = ""): NumField => ({ ...num(def, min, max, help), fine: true });
+/** The console offers only multiples of this. */
+export const every = (step: number, f: NumField): NumField => ({ ...f, step });
 export const bool = (def: boolean, help = ""): BoolField => ({ type: "bool", def, help });
 export const text = (def: string, help = "", long = false): TextField => ({ type: "text", def, help, long });
 export const color = (def: string, help = ""): ColorField => ({ type: "color", def, help });

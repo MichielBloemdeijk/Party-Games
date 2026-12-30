@@ -1,5 +1,5 @@
 import { junkOf } from "./course.ts";
-import { out, type Contact, type Derby, type Fly, type Rules, type ScrapRules } from "./derby.ts";
+import { ROOM_R, out, type Contact, type Derby, type Fly, type Rules, type ScrapRules } from "./derby.ts";
 import { Loose, type Pilot } from "./derbySchema.ts";
 
 /** What the scrapyard knows of somebody. */
@@ -26,9 +26,30 @@ export class Scrap implements Rules {
     const R = this.rules, k = Math.max(0, Math.min(1, (this.derby.time - R.shrinkFrom) / Math.max(1, R.shrinkTo - R.shrinkFrom))), from = R.yard + R.perShip * Math.max(2, this.derby.flies.size);
     return from + (Math.min(from, R.small) - from) * k;
   }
+  /** Keep the usual start if the whole ship can turn there and fly clear of the junk. */
+  private launch(id: string, p: Pilot, f: Fly): void {
+    const { state, flies } = this.derby, count = Math.max(2, state.players.size);
+    const start = ((state.pilots.size - 1) / count) * Math.PI * 2 + 0.3, avoid = [...this.rocksHere];
+    for (const [k, q] of state.pilots) if (k !== id) avoid.push({ x: q.x, y: q.y, r: flies.get(k)!.reach });
+    // Look to either side within this pilot's share of the starting circle, then further in.
+    // In a crowded custom yard keep the clearest spot even if the full run-up won't fit.
+    let best = -Infinity;
+    for (let r = state.yard * 0.76; r > 0; r -= ROOM_R) {
+      const steps = Math.ceil(Math.PI * r / count / ROOM_R);
+      for (let i = 0; i <= 2 * steps; i++) {
+        const offset = i % 2 ? -(i + 1) / 2 : i / 2, a = start + offset * Math.PI / (count * steps);
+        const x = Math.sin(a) * r, y = Math.cos(a) * r;
+        let gap = state.yard - r;
+        for (const o of avoid) gap = Math.min(gap, Math.hypot(x - o.x, y - o.y) - o.r);
+        if (gap <= best) continue;
+        best = gap;
+        Object.assign(p, { x, y, a: Math.atan2(-x, -y) });
+        if (gap >= f.reach + 3 * ROOM_R) return;
+      }
+    }
+  }
   join(id: string, p: Pilot, f: Fly, late: boolean): void {
-    const n = this.derby.state.pilots.size - 1, all = Math.max(2, this.derby.state.players.size), a = (n / all) * Math.PI * 2 + 0.3, r = this.derby.state.yard * 0.76;
-    Object.assign(p, { x: Math.sin(a) * r, y: Math.cos(a) * r, a: Math.atan2(-Math.sin(a), -Math.cos(a)) });
+    this.launch(id, p, f);
     this.bodies.set(id, { worn: 0, hp: (this.rules.whole * (0.6 + 0.07 * f.rooms.length)) / Math.max(1, f.rooms.length - 1), rest: 0, mean: 0, safe: 1 });
     // Leaving the round concedes the ship. Coming back cannot buy time or repairs.
     const exit = this.exits.get(id);

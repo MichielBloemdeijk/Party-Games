@@ -49,7 +49,7 @@ Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus clien
 | `hello` | Nothing. Asks for `you` | Everybody |
 | `profile` | Any of `name`, `cls`, `skin`, `color`, `team`, `ready` | Everybody |
 | `enter`, `leave` | Nothing. Join the match that is going on, or go back to the menu | Everybody |
-| `match` | Any of `mode`, `level`, `botCount`, `botMode`, `botLevel`, `openAdmin`, and `start`, `restart` or `lobby` set to true | Host |
+| `match` | Any of `mode`, `level`, `split`, `random`, `plan`, `turn`, `botCount`, `botMode`, `botLevel`, `openAdmin`, and `start`, `restart` or `lobby` set to true | Host |
 | `content` | One change of a setting: `{op: "set", group, id, key, value}`, or `clone`, `delete`, `reset`. See `ContentOp` in `core/shared/store.ts` | Host |
 | `lobby` | What somebody does while waiting: `x`, `z` (where to walk), `now` (be there at once), `act` (wave, dance and so on), and `go` (the host takes everybody to another game). The server passes it on to the others and keeps nothing | Everybody |
 | `claim` | Nothing. Take the host role back | Whoever is on the PC of the server. Nobody behind a [tunnel](how-it-works.md#playing-over-the-internet) |

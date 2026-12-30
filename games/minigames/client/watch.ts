@@ -80,6 +80,7 @@ await broadcast<PartyState, Content, Fx>("minigames", (canvas) => {
     caption(state, content) {
       if (state.phase !== "playing") return "";
       switch (content.modes[state.mode]?.game) {
+        case "magnets": return state.beat >= content.magnets.main.rings ? "Last floor" : "";
         case "chute": return `Jump ${state.beat + 1} of ${content.chute.main.jumps}`;
         case "cheers": return state.clock < 0 ? "Cheers!" : `Toast in ${Math.ceil(state.clock)}s`;
         case "lift": return view.stage instanceof LiftStage ? view.stage.caption : "";

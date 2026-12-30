@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { el } from "../../../../core/client/dom.ts";
+import type { Kit } from "../../../../core/client/menu.ts";
 import { snapshot, studio } from "../../../../core/client/portraits.ts";
 import type { CarDef, Content } from "../../spec.ts";
 import { portrait } from "../portrait.ts";
@@ -21,21 +22,9 @@ function picture(cls: string, color: number, skin: string, look: string): Promis
 }
 const BARS: [string, (c: CarDef) => number][] = [["Speed", (c) => (c.top - 1) * 7], ["Start", (c) => (c.accel - 1) * 2.6], ["Grip", (c) => (c.grip - 1) * 2.6], ["Charge", (c) => (c.charge - 1) * 2.6]];
 
-/** Dresses what the menu made. Call it every frame: it does nothing when there is nothing new. */
-export class Garage {
-  private readonly menu = document.getElementById("menu")!;
-  private img(cls: string, color: number, skin: string, look: string): HTMLImageElement {
-    const i = el("img", { className: "race-car", alt: "" }); void picture(cls, color, skin, look).then((url) => { if (url) i.src = url; }); return i;
-  }
-  update(content: Content, self: { cls: string; color: number; skin: string } | undefined): void {
-    if (!self || this.menu.hidden) return;
-    const look = JSON.stringify((content.skins as Record<string, unknown>)[self.skin] ?? 0), key = `${self.color} ${self.skin}${look.length} `, ids = Object.keys(content.classes);
-    if (this.menu.dataset.page === "settings") this.menu.querySelectorAll<HTMLElement>(".kinds .kind").forEach((b, i) => {
-      const id = ids[i], c = content.classes[id]; if (!c || b.dataset.car === key) return; b.dataset.car = key; b.querySelectorAll(".race-car, .race-bars").forEach((e) => e.remove());
-      b.prepend(this.img(id, self.color, self.skin, look)); b.append(el("div", { className: "race-bars" }, ...BARS.map(([name, f]) => { const bar = el("i"); bar.style.setProperty("--v", String(Math.max(0.12, Math.min(1, 0.55 + f(c))))); return el("span", {}, name, bar); })));
-    });
-    // The button that opens this page shows the car that you have.
-    const gear = this.menu.querySelector<HTMLElement>(".self.gear"), mine = key + self.cls;
-    if (gear && gear.dataset.car !== mine) { gear.dataset.car = mine; gear.querySelectorAll("svg, .race-car").forEach((e) => e.remove()); gear.prepend(this.img(self.cls, self.color, self.skin, look)); }
-  }
-}
+const img = (cls: string, color: number, skin: string, look: string): HTMLImageElement => { const i = el("img", { alt: "" }); void picture(cls, color, skin, look).then((url) => { if (url) i.src = url; }); return i; };
+/** What the menu shows of every car. */
+export const carKit = (content: () => Content): Kit => ({
+  picture: (id, self) => img(id, self.color, self.skin, JSON.stringify((content().skins as Record<string, unknown>)[self.skin] ?? 0)),
+  about: (id) => [el("div", { className: "race-bars" }, ...BARS.map(([name, f]) => { const bar = el("i"); bar.style.setProperty("--v", String(Math.max(0.12, Math.min(1, 0.55 + f(content().classes[id]))))); return el("span", {}, name, bar); }))],
+});

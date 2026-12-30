@@ -38,6 +38,7 @@ export const Player = schema({
   earned: t.uint16().default(0), // this shift
   place: t.uint8().default(0),
   tale: t.ref(Tale), // a player has no room for more than 64 fields, so new things that are only counted go in here
+  gearCd: t.float32().optional(), // seconds until a hoot can push trucks or spill soup again
 }, "TruckPlayer");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "dir", "v", "u", "yaw", "steer", "tail", "tw", "ox", "oy", "sway", "swayV", "tank", "burn", "stun", "slip", "draft", "tow", "gear", "alive"] as const;

@@ -2,7 +2,8 @@ import { hint } from "../../../../core/client/pad.ts";
 import { el, setText } from "../../../../core/client/dom.ts";
 import { colorOf, skinOf } from "../../../../core/client/character.ts";
 import { face } from "../../../../core/client/portraits.ts";
-import type { Content } from "../../spec.ts";
+import { toyDistance } from "../../items.ts";
+import { TOY_WARNING, type Content } from "../../spec.ts";
 import type { Player, RaceState } from "../../schema.ts";
 import type { Seen } from "../seen.ts";
 import { icon } from "./icons.ts";
@@ -11,8 +12,6 @@ import { icon } from "./icons.ts";
 
 /** Whoever is this close behind you shows their face at the edge, and it is clear below NEAR. */
 const FAR = 20, NEAR = 7;
-/** A Toy Car this many metres behind you is news. */
-const TOY = 90;
 
 export class Behind {
   readonly root = el("div", { className: "race-behind" });
@@ -35,14 +34,15 @@ export class Behind {
         const e = this.arrows[n], key = q.id + q.p.skin + q.p.color; if (this.faces[n] !== key) { this.faces[n] = key; e.replaceChildren(face(colorOf(q.p), skinOf(content, q.p))); } n++; const k = Math.min(1, (FAR - back) / (FAR - NEAR));
         e.style.setProperty("--c", colorOf(q.p)); e.style.opacity = (0.45 + 0.55 * k).toFixed(2); e.style.translate = `calc(-50% + ${(Math.max(-6, Math.min(6, side)) * 5).toFixed(1)}vmin) 0`; e.style.scale = (0.55 + 0.6 * k).toFixed(2);
       }
-      for (const t of s.things.values()) if (t.kind === "toy" && t.target === o.id) toy = Math.min(toy, Math.hypot(t.x - o.x, t.y - o.y));
+      toy = toyDistance(s, o.id, o);
     }
     this.arrows.forEach((e, i) => { if (e.hidden !== i >= n) e.hidden = i >= n; });
-    const come = toy < TOY && !!own; this.alarm.classList.toggle("on", come);
+    const come = toy < TOY_WARNING && !!own; this.alarm.classList.toggle("on", come);
     if (!come) return;
-    this.danger = 1 - toy / TOY;
-    this.alarm.style.setProperty("--beat", `${(0.16 + 0.5 * (toy / TOY)).toFixed(2)}s`);
+    this.danger = 1 - toy / TOY_WARNING;
+    this.alarm.style.setProperty("--beat", `${(0.16 + 0.5 * (toy / TOY_WARNING)).toFixed(2)}s`);
     setText(this.what, "Toy Car behind you!");
-    setText(this.how, own!.bag > 0 ? "Your Airbag takes it" : own!.item === "bag" ? "Use your Airbag!" : own!.item === "cone" ? "Drop your cone!" : own!.power > 25 ? (touch ? "Boost to lose it" : `${hint("Shift")}: boost to lose it`) : "Drift, and boost away!");
+    const drop = content.modes[s.mode]?.double ? "Drop both cones!" : "Drop your cone!";
+    setText(this.how, own!.bag > 0 ? "Airbag blocks one hit" : own!.item === "bag" ? "Use your Airbag!" : own!.item === "cone" ? drop : own!.power > 25 ? (touch ? "Boost to buy time" : `${hint("Shift")} to buy time`) : "Drift to recharge!");
   }
 }
