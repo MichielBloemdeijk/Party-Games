@@ -1,5 +1,6 @@
 import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
+import { cupOf } from "../cups.ts";
 import type { Fx, RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { raceLabel, raceRank, standings } from "./watch-board.ts";
@@ -50,10 +51,11 @@ await broadcast<RaceState, Content, Fx>("race", (canvas) => {
       if (state.stage === "table") return content.world.main.tableTime - state.clock;
     },
     caption(state, content) {
-      if (state.stage === "table") return "Grand Prix standings";
+      if (state.stage === "table") return `${(state.races > 1 && cupOf(state.track)?.name) || "Grand Prix"} standings`;
       if (state.stage === "flag") return "Chequered flag";
       if (state.stage === "race" && state.safety > 0) return "Safety car";
-      return content.levels[state.track]?.name ?? "";
+      const name = content.levels[state.track]?.name ?? "", cup = cupOf(state.track);
+      return state.races > 1 && cup && state.stage !== "race" ? `${cup.name}, race ${state.race + 1} of ${state.races}: ${name}` : name;
     },
     eligible(p, _id, state) {
       if (standings(state) || (state.stage === "flag" && state.clock < 2.7)) return p.place === 1;

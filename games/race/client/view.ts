@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { showLaws } from "../../../core/client/session.ts";
 import { Studio } from "../../../core/client/studio.ts";
+import { nextLevel } from "../cups.ts";
 import type { Fx, RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { trackOf, type Track } from "../track.ts";
@@ -39,13 +40,13 @@ export class View {
     const next = this.next?.id === id ? this.next.world : new World({ track: this.track, id, rules: content.drive.main }); if (this.next && this.next.world !== next) this.next.world.dispose(); this.next = null;
     next.build(); this.world = next; this.scene.add(next.obj); this.things = new Things(this.scene, this.track);
     this.studio.set(this.world.place.mood, { ...this.world.place.light, grade: { tilt: 0, ...this.world.place.light?.grade } });
-    this.chase.cut(); this.show.clear(id);
+    this.chase.cut(); this.show.clear(this.world.place.sea);
   }
 
   /** While you look at the points, the world of the next race is built a little in every frame, so that nothing stops when it starts. */
   private ahead(state: RaceState, content: Content): void {
     if (state.stage !== "table" || state.race + 1 >= state.races || state.phase !== "playing" || state.clock < 0.4) return;
-    const ids = Object.keys(content.levels), id = (content.levels[ids[(Math.max(0, ids.indexOf(state.track)) + 1) % ids.length]]?.track ?? "harbour") as TrackId;
+    const id = (content.levels[nextLevel(content.levels, state.track)]?.track ?? "harbour") as TrackId;
     if (this.key === id + JSON.stringify(TRACKS[id])) return;
     this.next ??= { id, ready: false, world: new World({ track: trackOf(TRACKS[id]), id, rules: content.drive.main }) };
     if (!this.next.ready && this.next.world.build(performance.now() + 6)) {
@@ -59,7 +60,7 @@ export class View {
   update(state: RaceState, content: Content, list: readonly Seen[], dt: number, tour: boolean): void {
     if (innerWidth !== this.w || innerHeight !== this.h) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.phone); }
     this.time += dt;
-    this.world?.update(state, dt); this.things?.update(state, dt, this.camera.position);
+    this.world?.update(state, dt, this.camera); this.things?.update(state, dt, this.camera.position);
     this.cars.update(list, state, content, dt, this.camera, this.track);
     const o = list.find((q) => q.id === this.target) ?? list[0];
     this.chase.beside = this.pictured || state.stage === "table" || state.phase === "results";

@@ -34,7 +34,7 @@ export interface TrackDef {
   /** The Surge lane: off the ideal line, and slower ground. Give it a place with enough verge, or a wide road. */
   surges: { at: At; side: number; long: number }[];
   /** Other ways. They leave the road at `from` and come back at `to`, through these corners. */
-  cuts?: { from: At; to: At; name: string; corners: [x: number, y: number, radius: number][]; width: number; verge: { wide: number; ground: Ground; open?: boolean }; ground?: Ground; heights?: [part: number, height: number][]; jump?: { part: number; long: number; high: number; hole?: number }; pads?: { part: number; side: number }[]; boxes?: { part: number; count: number }[] }[];
+  cuts?: { from: At; to: At; name: string; /** In which part of their laps bots go this way, 0..1. For a fork, where both ways are as good. Left out: now and then, and the better ones more. */ often?: number; corners: [x: number, y: number, radius: number][]; width: number; verge: { wide: number; ground: Ground; open?: boolean }; ground?: Ground; heights?: [part: number, height: number][]; jump?: { part: number; long: number; high: number; hole?: number }; pads?: { part: number; side: number }[]; boxes?: { part: number; count: number }[] }[];
 }
 
 /** Metres between two points of a path. */
@@ -65,7 +65,7 @@ export interface Box { path: number; s: number; x: number; y: number; z: number;
 /** A small battery on the road, `lat` metres right of the middle. */
 export interface Cell { s: number; lat: number; x: number; y: number; z: number; a: number }
 export interface Surge { s: number; long: number; lat: number }
-export interface Cut { from: number; to: number; name: string }
+export interface Cut { from: number; to: number; name: string; often?: number }
 export interface Track {
   def: TrackDef;
   /** Metres of one lap. */
@@ -190,7 +190,7 @@ function build(def: TrackDef): Track {
     if (c.verge.open) { q.leftOpen.fill(1); q.rightOpen.fill(1); }
     const za = main.z[at(from)], zb = main.z[at(to)];
     spread(q.z, [[0, za], [lead, za], ...(c.heights ?? []).map(([t, h]) => [t * q.length, h] as [number, number]), [q.length - lead, zb], [q.length, zb]], q.length, q.step, false);
-    paths.push(q); cuts.push({ from, to, name: c.name });
+    paths.push(q); cuts.push({ from, to, name: c.name, often: c.often });
     if (c.jump) leap(q, number, c.jump.part * q.length, c.jump);
     for (const p of c.pads ?? []) addPad(number, p.part * q.length, p.side);
     for (const p of c.boxes ?? []) addBoxes(number, p.part * q.length, p.count);
