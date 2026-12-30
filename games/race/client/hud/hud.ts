@@ -225,7 +225,7 @@ export class Hud {
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
     setText(this.lamps.children[1], `${o.touch ? "Tap Boost" : `Press ${hint("Shift")}`} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
-    if (intro) { const [a, b, c] = this.title.children; const cup = cupOf(s.track); setText(a, `${cup ? `${cup.name}, race` : "Race"} ${s.race + 1} of ${s.races}`); this.title.style.setProperty("--cup", cup?.color ?? "#ffd23d"); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
+    if (intro) { const [a, b, c] = this.title.children; const cup = cupOf(s.track); setText(a, s.races > 1 ? `${cup ? `${cup.name}, race` : "Race"} ${s.race + 1} of ${s.races}` : cup?.name ?? "Race"); this.title.style.setProperty("--cup", cup?.color ?? "#ffd23d"); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
   private view: View | null = null; private flies: { e: HTMLElement; x: number; y: number; t: number }[] = [];
