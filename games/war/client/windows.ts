@@ -7,7 +7,7 @@ import { outlook, takes, target } from "./destinations.ts";
 import { lawCards } from "../../../core/client/law-cards.ts";
 import { place } from "../../../core/client/story.ts";
 import type { Source } from "../campaign.ts";
-import { BRANCHES, EVENTS, GUESTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
+import { ABOUT_TECH, BRANCHES, EVENTS, GUESTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
 import { GOALS, LIMITS, MINUTES_PER_TURN, TITLES, TWISTS, planetName, type Goal, type Law, type Twist } from "../spec.ts";
 import { art, chips, dot, face, goods, halves, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
@@ -120,7 +120,7 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
     const now = site >= 0 ? war.planets[site].great : "";
     const pips = (n: number, color: string) => { const e = el("span", { className: "pips" }, ...Array.from({ length: parts }, (_, i) => el("i", { className: i < n ? "on" : "" }))); e.style.setProperty("--who", color); return e; };
     return [title(x, "Wonders", ["There is only one of each. Three parts, and every part costs ", ...KINDS.map((k) => amount(price, k)), `. A wonder gives ${war.rules.star.wonder} stars every chapter.`]),
-      body("wonders", ...WONDER_IDS.map((w: Wonder) => {
+      body("wonders", ...c.wonders().map((w: Wonder) => {
         const stands = c.standsAt(w), owner = stands >= 0 ? war.planets[stands].owner : -1, busy = war.planets.map((p, i) => [p, i] as const).filter(([p, i]) => p.great === w && p.wonder > 0 && !c.done(i)), ours = now === w && site >= 0, can = stands < 0 && at >= 0 && rich && (!now || ours);
         return el("button", { className: `wonder${stands >= 0 ? " taken" : ""}${ours ? " ours" : ""}${can ? "" : " poor"}`, disabled: stands >= 0, onclick: () => { if (!can) return tone("no", 0.4); x.send({ k: "raise", planet: at, what: w }); tone("build"); } }, art(w), el("b", {}, WONDERS[w].name), el("span", {}, WONDERS[w].about),
           stands >= 0 ? el("em", {}, face(war.sides[owner]?.leader ?? "", x.colors[owner] ?? "#7d8bc4"), `${x.name(owner)} on ${planetName(stands)}`) : el("em", {}, ...(busy.length ? busy.map(([p]) => pips(p.wonder, x.colors[p.owner] ?? "#7d8bc4")) : [el("small", {}, "Nobody has it")]), ...(can ? [el("strong", {}, ours ? "Next part" : "Start")] : [])));
@@ -134,8 +134,8 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
     return [title(x, own ? "Your empire" : `The empire of ${x.name(i)}`), body("empire", banner, el("div", { className: "columns" }, el("div", {}, top, ...(s.leader ? traits(s.leader) : []), ...(war.rules.economy ? [court] : [])),
       el("div", {}, el("div", { className: "score" }, icon("star"), el("b", {}, String(s.stars)), el("span", {}, `${place(x.order.indexOf(i) + 1)} place`), el("em", {}, `+${whole.reduce((a, n) => a + n, 0)}`, el("small", {}, "at the end of this chapter"))),
         el("div", { className: "sources" }, ...src.map(([k], at) => el("div", {}, icon(SOURCES[k][0]), el("span", {}, SOURCES[k][1]), el("b", {}, `+${whole[at]}`))), ...(src.length ? [] : [el("p", { className: "note" }, "No stars yet. Get a planet, a title or a wonder.")])),
-        el("h3", {}, "Titles"), el("div", { className: "titles" }, ...TITLE_IDS.map((t: Title) => { const o = war.titles[t], best = o >= 0 ? c.score(o, t) : 0; return el("div", { className: `honour-line${o === i ? " on" : ""}` }, honour(t), el("span", {}, el("b", {}, HONOURS[t].name), el("small", {}, HONOURS[t].about)), el("em", {}, ...(o < 0 ? ["free"] : [face(war.sides[o].leader, x.colors[o]), String(best)]), ...(o === i ? [] : [el("small", {}, `${own ? "you" : "they"} ${c.score(i, t)}`)]))); })),
-        el("h3", {}, "Technologies"), el("div", { className: "known" }, ...(s.ideas.length ? s.ideas.map((k) => node(k, "known")) : [el("small", { className: "note" }, "None yet")])),
+        el("h3", {}, "Titles"), el("div", { className: "titles" }, ...TITLE_IDS.filter((t) => war.rules.tech || !ABOUT_TECH.titles.includes(t)).map((t: Title) => { const o = war.titles[t], best = o >= 0 ? c.score(o, t) : 0; return el("div", { className: `honour-line${o === i ? " on" : ""}` }, honour(t), el("span", {}, el("b", {}, HONOURS[t].name), el("small", {}, HONOURS[t].about)), el("em", {}, ...(o < 0 ? ["free"] : [face(war.sides[o].leader, x.colors[o]), String(best)]), ...(o === i ? [] : [el("small", {}, `${own ? "you" : "they"} ${c.score(i, t)}`)]))); })),
+        ...(war.rules.tech ? [el("h3", {}, "Technologies"), el("div", { className: "known" }, ...(s.ideas.length ? s.ideas.map((k) => node(k, "known")) : [el("small", { className: "note" }, "None yet")]))] : []),
         ...(own || !x.choosing || seen.stage !== "choose" ? [] : [el("div", { className: "two-buttons" }, b([icon("deal"), "Make a deal"], () => { m.deal.to = i; x.open("trade"); }), b([icon("map"), "Show on the map"], () => { x.close(); x.does.focus(i); }))]))))];
   },
   trade(x, m) {

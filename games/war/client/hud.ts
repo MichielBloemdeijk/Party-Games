@@ -442,7 +442,7 @@ export class WarHud {
       const key = (id: PanelId, picture: Icon, text: string, extra: Node[] = [], className = "") => tip(b([el("i", { className: "disc" }, icon(picture)), el("span", {}, text), ...extra], () => { tone("card", 0.35); this.open(id); }, `dock-key ${id}${this.panel === id ? " on" : ""} ${className}`), text);
       if (!eco) return c.has("pacts") ? [key("trade", "deal", "Promises")] : [];
       const tech = key("ideas", "idea", "Technology", [], learn ? "hot" : ""); tech.style.setProperty("--done", String(ring));
-      return [key("fleets", "fleet", "Fleets", [amount(cost, "minerals")]), tech, key("wonders", "wonder", "Wonders", site >= 0 ? [el("small", {}, `${war.planets[site].wonder}/${war.rules.maxWonder}`)] : [], rich ? "hot" : ""), key("trade", "deal", "Deals"), key("empire", "crown", "Empire", [], court ? "hot" : "")];
+      return [key("fleets", "fleet", "Fleets", [amount(cost, "minerals")]), ...(war.rules.tech ? [tech] : []), key("wonders", "wonder", "Wonders", site >= 0 ? [el("small", {}, `${war.planets[site].wonder}/${war.rules.maxWonder}`)] : [], rich ? "hot" : ""), key("trade", "deal", "Deals"), key("empire", "crown", "Empire", [], court ? "hot" : "")];
     });
     const bare = busy ? c.owned(side).find((i) => !war.planets[i].building && S.goods.minerals >= c.buildCost(i, "mine")) : undefined;
     // Things you can also do. They are small, because nothing of it has to happen before you end your turn.

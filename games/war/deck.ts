@@ -126,6 +126,8 @@ export const EVENTS = {
 } as const satisfies Record<string, Event>;
 export type EventId = keyof typeof EVENTS;
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[];
+/** What makes no sense in a war without technology. */
+export const ABOUT_TECH: { leaders: Leader[]; events: EventId[]; wonders: Wonder[]; titles: Title[] } = { leaders: ["thunder", "nap", "oops"], events: ["teacher"], wonders: ["library"], titles: ["brain"] };
 
 // ---------------------------------------------------------------- the council
 
