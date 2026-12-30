@@ -49,9 +49,15 @@ test.skipIf(!browser)("bags and boxes open all at once in a lobby, your ship is 
   await opening.locator(".pick").first().tap({ timeout: 10_000 });
   await opening.getByText("A rare find!").waitFor({ timeout: 10_000 });
   await page.screenshot({ path: "test-results/loot-open.png" });
+  // A slow reply after closing must not bring back the same three prizes.
+  let resume!: () => void;
+  const gate = new Promise<void>((done) => { resume = done; });
+  await page.route("**/loot", async (route) => { await gate; await route.continue(); }, { times: 1 });
+  const refresh = page.waitForRequest("**/loot");
   await opening.getByRole("button", { name: "Done" }).tap();
   await page.locator(".over-lobby").waitFor({ state: "detached" });
-  expect(await sign.isVisible()).toBe(false);
+  await refresh;
+  try { expect(await sign.isVisible()).toBe(false); } finally { resume(); }
 
   const aboard = async () => { await page.getByRole("button", { name: "You", exact: true }).tap(); await page.locator("#menu .aboard").tap(); };
   await aboard();
