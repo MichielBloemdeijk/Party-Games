@@ -11,11 +11,11 @@ const BODY = ["#ff5f9e", "#ff6f59", "#b56cff", "#ff8f3d", "#6f7dff", "#f25fd0"],
 /** A dome on a foot with a crown of arms. */
 function anemone(k: Kit, rnd: () => number, x: number, y: number, z: number, r: number, i: number): void {
   const body: Paint = { color: BODY[i % 6], foot: 0.65, glow: 0.14 }, tip: Paint = { color: TIP[i % 6], glow: 0.45 };
-  k.round(x, y, z, [[r * 0.75, 0], [r * 0.55, r * 0.7], [r * 0.82, r * 1.25], [r * 0.5, r * 1.45], [0, r * 1.5]], 10, body);
-  for (let n = 0; n < 11; n++) {
-    const a = n * 2.4, out = n < 7 ? 1 : 0.45, c = Math.cos(a), s = Math.sin(a), h = y + r * 1.35, len = r * (0.8 + rnd() * 0.5);
+  k.round(x, y, z, [[r * 0.75, 0], [r * 0.55, r * 0.7], [r * 0.82, r * 1.25], [r * 0.5, r * 1.45], [0, r * 1.5]], 8, body);
+  for (let n = 0; n < 9; n++) {
+    const a = n * 2.4, out = n < 6 ? 1 : 0.45, c = Math.cos(a), s = Math.sin(a), h = y + r * 1.35, len = r * (0.8 + rnd() * 0.5);
     const b: V3 = [x + c * r * 0.6 * out, h, z + s * r * 0.6 * out], m: V3 = [b[0] + c * len * 0.6 * out, h + len * 0.65, b[2] + s * len * 0.6 * out], e: V3 = [m[0] + c * len * 0.5 * out - s * len * 0.2, m[1] + len * (0.25 + 0.3 * rnd()), m[2] + s * len * 0.5 * out + c * len * 0.2];
-    k.beam(b, m, r * 0.22, body); k.beam(m, e, r * 0.15, body); k.ball(...e, r * 0.17, tip, 1, 0);
+    k.beam(b, m, r * 0.22, body); k.beam(m, e, r * 0.15, body); k.ball(...e, r * 0.19, tip, 1, 0);
   }
 }
 /** Pipes with a lip, of different heights. */
@@ -64,7 +64,7 @@ export function* reefs(y: Yard, high: (x: number, z: number) => number, ok: (x: 
       const kinds = [anemone, sponge, antlers];
       kinds[n % 3](k, rnd, 0, base, 0, size, i);
       if ((n + side) % 2) fan(k, -size * 1.4, h + size * 0.7, -size * 0.3, size * 1.1, i, rnd() * 3); else kinds[(n + 1) % 3](k, rnd, -size * 1.5, h + size * 0.5, size * 0.4, size * 0.7, i + 3);
-      if (n % 2) anemone(k, rnd, size * 1.6, h + size * 0.55, size * 0.7, size * 0.6, i + 2);
+      if (!(n % 4)) anemone(k, rnd, size * 1.6, h + size * 0.55, size * 0.7, size * 0.6, i + 2);
       y.taken.push({ x: q.x, z: q.z, r: size * 2.2 });
     }
   }
