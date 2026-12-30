@@ -325,7 +325,7 @@ function pendants(y: Yard): void {
     const side = n % 2 ? 1 : -1, q = y.at(s, side * (y.wall(s, side) + 1.6)); if (y.blocks(q.x, q.z, q.y, main) || main.hole[Math.round(s / main.step) % main.n]) continue;
     const warm = q.x > 150 || q.z > -20, color = warm ? "#ffa640" : "#6cc0ff", high = 10.5; k.put(q.x, q.y, q.z, q.turn);
     k.beam([0, high + 1.4, 0], [0, CEILING - q.y, 0], 0.14, { color: "#3a4858" }); k.round(0, high, 0, [[3, 0], [2, 1.4], [0.4, 1.9]], 10, { color: warm ? "#e8603a" : "#2f86c0", glow: 0.2 }); k.ball(0, high - 0.05, 0, 1.6, { color: warm ? "#fff0c8" : "#e6f6ff", glow: 2.6 }, 0.6, 1);
-    y.lamp(q.x, q.y + high - 0.6, q.z, color, { size: 4.6, power: 3.2, reach: 28, bright: 0.6, floor: q.y }); lamps.push([q.x, q.y + high - 0.8, q.z]);
+    y.lamp(q.x, q.y + high - 0.6, q.z, color, { size: 3.4, power: 3.2, reach: 28, bright: 0.42, floor: q.y }); lamps.push([q.x, q.y + high - 0.8, q.z]);
   }
 }
 /** Cold air that falls out of the freezer and creeps over the floor. */
