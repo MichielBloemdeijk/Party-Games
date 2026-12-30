@@ -9,6 +9,7 @@ import { sweep } from "./land.ts";
 import { dot, paper, plain, signs, words, type Cell } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
+import { curve, fluff, mattress, mix, moonbeam, quilt, shafts, Soft, starry, teddy } from "./bedtime.ts";
 import { sock, tube } from "./shapes.ts";
 
 // The bedroom of a child, long after bedtime. A rug for the start, dust under the bed, a blanket with somebody below it, and a cat as large as a hill that
@@ -16,6 +17,8 @@ import { sock, tube } from "./shapes.ts";
 
 const FLOOR = -0.35, ROOM = { x0: -400, x1: 380, z0: -110, z1: 392, high: 186 }, BOX = { x0: -66, x1: 300, z0: 118, z1: 324 }, LOW = 13;
 const WARM = "#ffd27a", PLUM = "#5b2e6e", MINT = "#8fe3c4", BRICK = "#d9483b", STAR = "#c8ff8a", CREAM = "#fff3dc", INK = "#241a3d", GINGER = "#e8893a", RUST = "#b85a1e", WOOD = "#c98d52", DARKWOOD = "#8f5c34", BLUE = "#4f8fe0", WHITE: Paint = { color: "#ffffff" };
+/** Where the night lamp stands that throws the stars. */
+const NIGHT: V3 = [-262, 22, 168];
 const TOYS = [BRICK, WARM, MINT, BLUE, "#ff8fc0", "#8a6cff"];
 
 const S = signs({
@@ -57,7 +60,7 @@ function papered(kind: "boards" | "walls"): THREE.Material {
     for (let i = 0; i < 4; i++) { g.fillStyle = i & 1 ? "#746ad5" : "#827ad9"; g.fillRect(i * 64, 0, 64, 256); } g.fillStyle = "#d8c9b8";
     const star = (x: number, y: number, r: number) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * 0.6283 - 1.571, q = i & 1 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }; star(32, 50, 13); star(160, 178, 13); star(224, 60, 7); star(96, 200, 7); star(96, 90, 5); g.beginPath(); g.arc(160, 60, 15, 0.7, 5.2); g.arc(167, 57, 12, 4.9, 0.9, true); g.fill();
   }
-  const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.wrapS = m.wrapT = THREE.RepeatWrapping; m.anisotropy = 8; return (made[kind] = lamplit(solid({ vertexColors: true, map: m, roughness: kind === "boards" ? 0.6 : 0.95 })));
+  const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.wrapS = m.wrapT = THREE.RepeatWrapping; m.anisotropy = 8; const out = lamplit(solid({ vertexColors: true, map: m, roughness: kind === "boards" ? 0.6 : 0.95 })); return (made[kind] = kind === "walls" ? starry(out, NIGHT) : out);
 }
 function* room(light: Light): Steps<THREE.Mesh[]> {
   const { x0, x1, z0, z1, high } = ROOM, top = FLOOR + high, out: THREE.Mesh[] = [], W = x1 - x0, D = z1 - z0;
@@ -69,7 +72,7 @@ function* room(light: Light): Steps<THREE.Mesh[]> {
   const wall = (j: number) => (j < 4 ? "#d9cfe6" : "#c0b7d4"); yield; face([x0, FLOOR, z0], [1, 0, 0], [0, 1, 0], W, high, [0, 0, 1], "walls", 78, wall); face([x1, FLOOR, z1], [-1, 0, 0], [0, 1, 0], W, high, [0, 0, -1], "walls", 78, wall);
   yield; face([x0, FLOOR, z1], [0, 0, -1], [0, 1, 0], D, high, [1, 0, 0], "walls", 78, wall); face([x1, FLOOR, z0], [0, 0, 1], [0, 1, 0], D, high, [-1, 0, 0], "walls", 78, wall);
   // The ceiling, a skirting board, and stars that still glow.
-  yield; const k = new Kit(light, true); k.put(0, 0, 0); k.quad([x0, top, z0], [x1, top, z0], [x1, top, z1], [x0, top, z1], { color: "#2c2560" });
+  yield; const k = new Kit(light, true); k.put(0, 0, 0); if (software) k.quad([x0, top, z0], [x1, top, z0], [x1, top, z1], [x0, top, z1], { color: "#2c2560" }); else face([x0, top, z0], [1, 0, 0], [0, 0, 1], W, D, [0, -1, 0], "walls", 78, () => "#584a9a");
   for (const [x, z, w, d] of [[(x0 + x1) / 2, z0 + 1, W, 2], [(x0 + x1) / 2, z1 - 1, W, 2], [x0 + 1, (z0 + z1) / 2, 2, D], [x1 - 1, (z0 + z1) / 2, 2, D]]) { k.box(x, FLOOR, z, w, 11, d, { color: CREAM }); k.box(x, top - 5, z, w, 5, d, { color: CREAM }, { under: true }); }
   const star = (x: number, z: number, r: number, turn: number) => { const P = (i: number): V3 => { const a = turn + i * 0.6283, q = i & 1 ? r * 0.45 : r; return [x + Math.cos(a) * q, top - 0.6, z + Math.sin(a) * q]; }; for (let i = 0; i < 10; i++) k.tri([x, top - 0.6, z], P(i), P(i + 1), { color: STAR, glow: 1.5 }); };
   for (let i = 0; i < 64; i++) star(x0 + 22 + ((i * 137.5) % (W - 44)), z0 + 22 + ((i * 89.3) % (D - 44)), 2.6 + ((i * 7) % 5) * 0.9, i);
@@ -113,16 +116,16 @@ function* bed(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, rnd } = y, { x0, x1, z0, z1 } = BOX, STEP_ = 6, X = Math.round((x1 - x0) / STEP_), Z = Math.round((z1 - z0) / STEP_), h: number[] = [], at = (i: number, j: number) => h[Math.max(0, Math.min(X, i)) + Math.max(0, Math.min(Z, j)) * (X + 1)], px = (i: number) => x0 + ((x1 - x0) * i) / X, pz = (j: number) => z0 + ((z1 - z0) * j) / Z;
   for (let j = 0; j <= Z; j++) { yield; for (let i = 0; i <= X; i++) h.push(high(px(i), pz(j))); }
   // The blanket: patches of four by four, each with a frame, and here and there a star.
-  const patch = ["#7a3f92", "#4d57b8", "#a44a7c", "#5b8f9e", "#6a3a86", "#b8604e"], [u, v] = paper().blank;
+  const patch = ["#7a3f92", "#4d57b8", "#a44a7c", "#4c8494", "#6a3a86", "#b8604e"], [u, v] = paper().blank, cloth = software ? kitMaterial() : quilt(x0, z0);
   for (let I = 0; I < X; I += 16) { yield; const b = new Bag(); for (let i = I; i < Math.min(X, I + 16); i++) for (let j = 0; j < Z; j++) {
-    const a = i >> 2, c = j >> 2, own = patch[(a * 5 + c * 3 + ((a * c) % 4)) % patch.length], seam = (i & 3) === 0 || (j & 3) === 0, col = rgb(seam ? "#e8c8e0" : own), k0 = seam ? 0.62 : (i + j) & 1 ? 1 : 0.92;
+    const a = i >> 2, c = j >> 2, own = patch[(a * 5 + c * 3 + ((a * c) % 4)) % patch.length], seam = software && ((i & 3) === 0 || (j & 3) === 0), col = rgb(seam ? "#e8c8e0" : own), k0 = seam ? 0.62 : !software || (i + j) & 1 ? 1 : 0.92;
     const q = ([[i, j + 1], [i + 1, j + 1], [i + 1, j], [i, j]] as const).map(([m, n]) => { const dx = (at(m + 1, n) - at(m - 1, n)) / (2 * STEP_), dz = (at(m, n + 1) - at(m, n - 1)) / (2 * STEP_), l = Math.hypot(dx, 1, dz); return b.point(px(m), at(m, n), pz(n), -dx / l, 1 / l, -dz / l, col, k0, u, v, 0); }); b.index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
-  } const m = new THREE.Mesh(b.shape(y.light), kitMaterial()); m.receiveShadow = true; m.matrixAutoUpdate = false; y.extra.push(m); }
+  } const m = new THREE.Mesh(b.shape(y.light), cloth); m.receiveShadow = true; m.matrixAutoUpdate = false; y.extra.push(m); }
   // It hangs over the sides, with a border and tassels.
   yield; const hang = (n: number, P: (i: number) => V3, out: V3, flip: boolean) => { for (let i = 0; i < n; i++) { const a = P(i), b = P(i + 1), w = (q: number, down: number, far: number): V3 => { const o = q ? b : a, f = far * (1 + 0.5 * Math.sin((i + q) * 1.4)); return [o[0] + out[0] * f, down === 0 ? o[1] : LOW + 7 - down, o[2] + out[2] * f]; }; k.put(0, 0, 0); for (const [d0, f0, d1, f1, color] of [[0, 0, 5, 1.6, i & 3 ? "#7a3f92" : "#5f2f76"], [5, 1.6, 7.6, 2, WARM]] as const) { const q = [w(0, d1, f1), w(1, d1, f1), w(1, d0, f0), w(0, d0, f0)] as [V3, V3, V3, V3]; if (flip) k.quad(q[1], q[0], q[3], q[2], { color }); else k.quad(...q, { color }); } } };
   hang(X, (i) => [px(i), at(i, Z), z1], [0, 0, 1], false); hang(X, (i) => [px(i), at(i, 0), z0], [0, 0, -1], true); hang(Z, (j) => [x0, at(0, j), pz(j)], [-1, 0, 0], false); hang(Z, (j) => [x1, at(X, j), pz(j)], [1, 0, 0], true);
   // The bed itself: legs, rails, slats that you see from below, a high end behind the pillow and one behind the cat.
-  yield; k.put(0, 0, 0); k.quad([x0, LOW, z0], [x1, LOW, z0], [x1, LOW, z1], [x0, LOW, z1], { color: "#3b2c5c" }); for (let x = x0 + 9; x < x1; x += 15) { k.put(x, 0, (z0 + z1) / 2); k.box(0, LOW - 1.2, 0, 4.6, 1.2, z1 - z0 - 3, { color: "#a8713f" }, { under: true }); }
+  yield; k.put(0, 0, 0); if (software) k.quad([x0, LOW, z0], [x1, LOW, z0], [x1, LOW, z1], [x0, LOW, z1], { color: "#3b2c5c" }); else { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(Math.PI / 2); g.translate((x0 + x1) / 2, LOW, (z0 + z1) / 2); const m = new THREE.Mesh(g, mattress(x0, z0, x1, z1)); m.matrixAutoUpdate = false; y.extra.push(m); } for (let x = x0 + 9; x < x1; x += 15) { k.put(x, 0, (z0 + z1) / 2); k.box(0, LOW - 1.2, 0, 4.6, 1.2, z1 - z0 - 3, { color: "#a8713f" }, { under: true }); }
   for (const z of [z0 + 1, z1 - 1]) { k.put((x0 + x1) / 2, 0, z); k.box(0, LOW - 1.6, 0, x1 - x0, 3, 2.4, { color: WOOD }, { under: true }); }
   for (const [x, z, top] of [[x0 - 1, z0, 58], [x0 - 1, 238, 58], [x1 + 2, z0, 74], [x1 + 2, z1, 74], [x0 + 3, z1, 13]] as const) { k.put(x, FLOOR, z); k.round(0, 0, 0, [[4.4, 0], [5.4, 3], [5.4, top], [3, top + 1]], 12, { color: WOOD }); if (top > 20) k.ball(0, top + 5, 0, 5.4, { color: WARM, glow: 0.15 }, 1, 1); }
   for (const [x, a, b, top] of [[x0 - 1, z0, 238, 52], [x1 + 2, z0, z1, 66]] as const) { const n = 8, d = (b - a) / n, arc = (i: number) => top - 14 + 14 * Math.sin((i / n) * Math.PI); for (let i = 0; i < n; i++) { k.put(x, 0, a + d * (i + 0.5)); const l = arc(i), r = arc(i + 1); for (const e of [-1, 1]) { const q: [V3, V3, V3, V3] = [[e * 1.6, LOW, -d / 2], [e * 1.6, LOW, d / 2], [e * 1.6, r, d / 2], [e * 1.6, l, -d / 2]]; if (e > 0) k.quad(q[1], q[0], q[3], q[2], { color: i & 1 ? WOOD : "#d89c60" }); else k.quad(...q, { color: i & 1 ? WOOD : "#d89c60" }); } k.beam([0, l, -d / 2], [0, r, d / 2], 4.4, { color: DARKWOOD }); } }
@@ -134,27 +137,66 @@ function* bed(y: Yard, high: (x: number, z: number) => number): Steps {
   { const from = rnd(), m = new Kit(y.light, true), c: Paint = { color: "#e6dcff", glow: 1.1 }; m.put(0, 0, 0); m.beam([0, 5, -3], [0, 5, 3], 1.4, c); m.beam([0, 5, 3], [0, -5, -3], 1.4, c); m.beam([0, -5, -3], [0, -5, 3], 1.4, c); const one = m.whole(false), all = new THREE.InstancedMesh(one.geometry, one.material as THREE.Material, 3), o = new THREE.Object3D(); all.frustumCulled = false; y.extra.push(all); y.moving.push((time) => { for (let i = 0; i < 3; i++) { const t = (time * 0.14 + from + i / 3) % 1; o.position.set(PX + 22 + t * 14, BED + 22 + t * 42, PZ + Math.sin(t * 7 + i) * 7); o.rotation.set(Math.sin(time * 0.8 + i * 2) * 0.25, 0.5, 0); o.scale.setScalar(Math.sin(Math.min(1, t * 1.15) * Math.PI) * (0.5 + t)); o.updateMatrix(); all.setMatrixAt(i, o.matrix); } all.instanceMatrix.needsUpdate = true; }); }
 }
 
-/** The cat. It breathes, its tail hangs over the road, and you drive below its arm. On the last lap it opens one eye and looks at whoever is nearest. */
+/** The cat. It breathes, the tip of its tail twitches, and you drive below its arm. On the last lap it opens one eye and looks at whoever is nearest. */
 function* cat(y: Yard): Steps {
-  const fur: Paint = { color: GINGER, glow: 0.05 }, dark: Paint = { color: RUST, glow: 0.04 }, soft: Paint = { color: "#fff1dc", glow: 0.06 }, pink: Paint = { color: "#ff9fa8", glow: 0.1 }, mesh = (k: Kit, x: number, h: number, z: number) => { const m = k.whole(); m.position.set(x, h, z); y.extra.push(m); return m; }, one = () => new Kit(y.light, true).put(0, 0, 0), tabby = (n: number) => (j: number, i: number) => (i % n === 0 && j > 1 ? dark : fur);
-  const back = one(); for (const [x, z, r, h, turn] of [[4, -30, 38, 42, 0], [2, 0, 37, 48, 0.12], [-3, 27, 33, 42, 0.2]]) back.round(x, -2, z, [[r * 0.86, 0], [r, h * 0.24], [r * 0.97, h * 0.5], [r * 0.76, h * 0.78], [r * 0.4, h * 0.96], [0, h]], 24, tabby(4), { from: turn }); back.ball(-24, 9, -34, 17, fur, 0.8, 2, 0.8); back.ball(-33, 2, -20, 9, soft, 0.7, 1);
-  const body = mesh(back, 246, BED, 216); y.moving.push((time) => { const b = 0.5 + 0.5 * Math.sin(time * 1.25); body.scale.set(1 + b * 0.006, 1.22 + b * 0.034, 1 + b * 0.006); });
-  // Both front legs: one along the road, and one over it.
-  yield; const legs = one(); tube(legs, [[34, 12, -4], [8, 10, 4], [-14, 6.5, 2], [-38, 6, -3], [-52, 5.6, -4]], (t) => 8.4 - t * 1.8, 12, (i) => (i === 1 || i === 2 ? dark : fur)); legs.ball(-55, 4.6, -4, 8.4, soft, 0.7, 2, 0.8); for (const e of [-1, 0, 1]) legs.ball(-61.4, 3.6, -4 + e * 4.4, 3, soft, 0.9, 1, 0.8); mesh(legs, 204, BED, 293);
-  const arm = one(); tube(arm, [[48, 12, 4], [36, 17.6, 2], [22, 20.6, 0], [8, 21.6, -1], [-5, 21, -1], [-16, 16.6, 1], [-24, 9.4, 3], [-28, 5, 4]], (t) => 8.4 - t * 2.2 + Math.max(0, 0.42 - t) * 22, 14, (i) => (i === 3 || i === 5 ? dark : fur)); arm.ball(-30, 4.4, 4, 8.2, soft, 0.72, 2, 0.8); for (const e of [-1, 0, 1]) arm.ball(-36.4, 3.4, 4 + e * 4.3, 2.9, soft, 0.9, 1, 0.8); mesh(arm, 186, BED, 228);
-  yield; const tail = one(); tube(tail, [[0, 0, 0], [-10, 7, -17], [-32, 14, -23], [-56, 18, -22], [-76, 18.6, -18], [-91, 15, -13], [-99, 8, -8], [-101, 1.4, -5]], (t) => 6 - t * 1.6 + (t > 0.95 ? -2 : 0), 12, (i) => (i === 6 ? soft : i & 1 ? dark : fur)); tail.ball(-101, 1, -5, 3.9, soft, 1.1, 1); const swish = mesh(tail, 262, BED + 6, 162); y.moving.push((time) => { swish.rotation.set(0, 0.022 * Math.sin(time * 0.7), 0.014 * Math.sin(time * 0.9 + 1)); });
+  const FUR = "#d9741f", DEEP = "#8f3a12", BELLY = "#ffe9c8", PINK = "#ff8f9c";
+  const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  /** Tabby: dark bands that waver. */
+  const bands = (at: number, wave: number, much = 1): number => smooth(0.25, 0.8, Math.sin(at + Math.sin(wave) * 1.3)) * much;
+  // Lamps first, so that the fur catches them.
+  for (const [lx, ly, lz, power] of [[150, 44, 268, 0.9], [186, 34, 262, 0.55], [172, 58, 214, 0.6], [176, 40, 160, 0.5]]) y.light.add(lx, BED + ly, lz, WARM, power, 85);
+  const s = new Soft();
+  // The body: a round back, a haunch and a shoulder, and a cream front.
+  const coat = (u: number, v: number, p: V3) => mix(mix(FUR, DEEP, bands(p[2] * 0.3, p[1] * 0.12 + p[0] * 0.05, smooth(14, 30, p[1] - BED))), BELLY, smooth(0.55, 0.95, (222 - p[0]) / 32 - (p[1] - BED - 12) / 40));
+  s.ball([248, BED + 14, 214], [41, 46, 56], { colour: coat, glow: 0.05, tufts: 2600, long: 3 }, 64, 40, (d) => 1 + 0.035 * Math.sin(d[0] * 3 + 1) * Math.sin(d[2] * 4));
+  s.ball([246, BED + 16, 185], [35, 34, 34], { colour: coat, glow: 0.05, tufts: 700, long: 2.6 }, 40, 24);
+  s.ball([240, BED + 12, 250], [28, 30, 27], { colour: coat, glow: 0.05, tufts: 500, long: 2.6 }, 32, 20);
+  s.ball([222, BED + 4, 182], [17, 15, 20], { colour: coat, glow: 0.05, tufts: 220, long: 2.2 }, 24, 16);
+  const body = s.mesh(y.light, { centre: [246, BED, 216] }); y.extra.push(body); y.moving.push((time) => { const b = 0.5 + 0.5 * Math.sin(time * 1.25); body.scale.set(1 + b * 0.008, 1.02 + b * 0.04, 1 + b * 0.008); });
+  // Both front legs: one along the road, and one over it, with the soft pink of its foot to drive below.
+  yield;
+  const ring = (n: number) => (u: number, v: number) => mix(FUR, DEEP, bands(v * n, u * 12.6, 0.95));
+  const paw = (x: number, h: number, z: number, r: number) => { s.ball([x, h, z], [r, r * 0.72, r], { colour: () => BELLY, glow: 0.06, tufts: 150, long: 1.4 }, 24, 16); for (const e of [-1, 0, 1]) s.ball([x - r * 0.76, h - r * 0.12, z + e * r * 0.52], [r * 0.38, r * 0.36, r * 0.34], { colour: () => BELLY, glow: 0.06 }, 14, 10); };
+  s.limb([[238, BED + 12, 289], [212, BED + 10, 297], [190, BED + 6.5, 295], [166, BED + 6, 290], [153, BED + 5.6, 289]], (t) => 8.6 - t * 1.6, { colour: ring(26), glow: 0.05, tufts: 500, long: 1.8 }, 20, 40); paw(149, BED + 4.6, 289, 8.6);
+  const arm = curve([[234, BED + 12, 232], [222, BED + 17.6, 230], [208, BED + 20.6, 228], [194, BED + 21.6, 227], [181, BED + 21, 227], [170, BED + 16.6, 229], [162, BED + 9.4, 231], [158, BED + 5, 232]]);
+  s.limb(Array.from({ length: 8 }, (_, i) => arm(i / 7)), (t) => 8.4 - t * 2.2 + Math.max(0, 0.42 - t) * 22, { colour: ring(30), glow: 0.05, tufts: 800, long: 1.8 }, 22, 48); paw(156, BED + 4.4, 232, 8.4);
+  y.extra.push(s.mesh(y.light));
+  // The tail, ringed, with a pale tip that cannot lie still.
+  yield;
+  const AT: V3 = [262, BED + 6, 162], T = (line: V3[]) => line.map(([a, b, c]): V3 => [AT[0] + a, AT[1] + b, AT[2] + c]);
+  s.limb(T([[0, 0, 0], [-10, 7, -17], [-32, 14, -23], [-56, 18, -22], [-76, 18.6, -18], [-90, 15.4, -13.5]]), (t) => 7 - t * 1.6, { colour: ring(30), glow: 0.05, tufts: 800, long: 2.4 }, 18, 40);
+  const tail = s.mesh(y.light, { centre: AT }); y.extra.push(tail);
+  const TIP: V3 = [AT[0] - 87, AT[1] + 16, AT[2] - 14.6];
+  s.limb(T([[-87, 16, -14.6], [-97, 10, -9.5], [-101, 3, -6], [-106, 1.6, -2]]), (t) => 5.4 - t * 2, { colour: (u, v) => mix(FUR, BELLY, smooth(0.35, 0.6, v)), glow: 0.06, tufts: 260, long: 2.6 }, 16, 20);
+  const tip = s.mesh(y.light, { centre: TIP }); y.extra.push(tip);
+  y.moving.push((time) => { const x = 0.022 * Math.sin(time * 0.7), z = 0.014 * Math.sin(time * 0.9 + 1), flick = Math.max(0, Math.sin(time * 1.1)) ** 6; tail.rotation.set(0, x, z); tip.rotation.set(flick * Math.sin(time * 9) * 0.22, flick * Math.sin(time * 9 + 1.4) * 0.3, 0); tip.position.set(...TIP).sub(tail.position).applyEuler(tail.rotation).add(tail.position); });
   // The head looks along its own x, and is turned to whoever comes over the blanket.
-  yield; const HX = 216, HZ = 291, LOOK_ = Math.PI - 0.24, face = one(); face.round(0, 0, 0, [[15, 0], [21.4, 6], [23, 14], [21.4, 23], [15.6, 31], [8, 35.6], [0, 37]], 24, (j, i) => (j > 2 && (i === 0 || i === 23 || i === 3 || i === 20) ? dark : j < 4 && j > 1 && (i === 7 || i === 9 || i === 14 || i === 16) ? dark : fur), { from: 0 });
+  yield;
+  const HX = 216, HZ = 291, LOOK_ = Math.PI - 0.24, where = new THREE.Matrix4().compose(new THREE.Vector3(HX, BED, HZ), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), LOOK_), new THREE.Vector3(1.3, 1.3, 1.3));
+  const side = curve([[11, 0, 0], [15, 1.4, 0], [21.4, 6, 0], [23.4, 14, 0], [21.4, 23, 0], [15.6, 31, 0], [8, 35.8, 0], [0, 37.2, 0]]);
+  const face = (u: number, v: number, p: V3) => { const a = Math.atan2(p[2], p[0]), h = p[1], brow = smooth(24, 28, h) * bands(a * 13 + 1.6, h * 0.2) * smooth(1, 0.7, Math.abs(a)), cheek = smooth(0.75, 1.05, Math.abs(a)) * bands(h * 0.75, a * 3, 0.9), pale = smooth(12, 7, h) * smooth(1, 0.6, Math.abs(a)); return mix(mix(FUR, DEEP, Math.max(brow, cheek)), BELLY, pale); };
+  s.surface(56, 36, (u, v) => { const [r, h] = v <= 0 ? [0.01, 0] : side(Math.min(1, v)), a = u * 6.28319, wide = 1 + 0.09 * Math.sin(a) ** 2 * Math.exp(-(((h - 11) / 9) ** 2)); return [Math.cos(a) * Math.max(0.01, r), h, Math.sin(a) * Math.max(0.01, r) * wide]; }, { colour: face, glow: 0.05 });
+  // Longer hairs at the cheeks.
+  for (const e of [-1, 1]) s.ball([4, 11, e * 17], [10, 8.5, 7.5], { colour: face, glow: 0.05, tufts: 190, long: 3.4 }, 20, 14);
   for (const e of [-1, 1]) {
-    face.ball(20.4, 9.6, e * 5, 7, soft, 0.86, 2, 0.85); face.round(-3, 28, e * 13.5, [[9, 0], [5, 9], [0, 17]], 4, fur, { from: 0.785 }); face.tri([3.9, 31, e * 13.5 + 4.6], [3.9, 31, e * 13.5 - 4.6], [-1.6, 42.4, e * 13.5], pink);
-    for (let i = 0; i < 3; i++) face.beam([24, 9.4 + i * 1.6, e * 8], [27 - i * 2, 7.6 + i * 4.6, e * 25], 0.34, { color: "#fffaf0", glow: 0.7 });
-    // The lids: always shut on one side.
-    if (e < 0) lid(face, 15.6, 20.4, e * 8.8, fur);
+    s.ball([20.4, 9.6, e * 5], [7, 5.9, 7], { colour: () => BELLY, glow: 0.07 }, 24, 16);
+    s.limb([[-3, 27, e * 13.5], [-2.6, 34, e * 15], [-3, 40, e * 16.4], [-3.4, 45.5, e * 17.4]], (t) => 9.4 * (1 - t) ** 0.75 + 0.3, { colour: (u, v) => mix(FUR, DEEP, smooth(0.6, 0.9, v)), glow: 0.05, tufts: 60, long: 1.6 }, 20, 18);
+    s.limb([[3.4, 29, e * 13.7], [3.6, 34, e * 15], [1.4, 39, e * 16.3], [-1.4, 42.6, e * 17]], (t) => 5.4 * (1 - t) ** 0.8 + 0.2, { colour: (u, v) => mix(PINK, "#c4586e", v), glow: 0.12 }, 14, 14);
+    for (let i = 0; i < 3; i++) s.limb([[25, 9.4 + i * 1.5, e * 8], [28.4 - i, 10 + i * 2.6, e * 16], [27 - i * 2.4, 7.4 + i * 4.4, e * 27]], (t) => 0.36 - t * 0.28, { colour: () => "#fffaf0", glow: 0.75 }, 5, 10);
+    // The mouth, smiling in its sleep.
+    s.limb([[26.6, 9.4, 0], [27.2, 7.4, e * 2.2], [26, 7.8, e * 4.6]], () => 0.32, { colour: () => "#5a2012" }, 5, 10);
   }
-  face.ball(27.4, 13.4, 0, 2.6, pink, 0.75, 1); face.ball(21, 4.6, 0, 5, soft, 0.7, 1); const head = mesh(face, HX, BED, HZ); head.rotation.y = LOOK_; head.scale.setScalar(1.3);
-  yield; const ball = one(), eye = new THREE.Group(), shut = one(); ball.ball(0, 0, 0, 6.1, { color: "#b6ff5a", glow: 0.95 }, 1, 2, 1); for (let i = -3; i <= 3; i++) { const a = i * 0.21; ball.ball(Math.cos(a) * 5.75, Math.sin(a) * 5.75, 0, 1.75 - Math.abs(i) * 0.36, { color: "#17112a" }, 1, 1, 1); } ball.ball(5.6, 2.4, 1.9, 0.75, { color: "#ffffff", glow: 2.4 }, 1, 1);
-  lid(shut, 0, 0, 0, fur); const white = ball.whole(false), cover = shut.whole(false); eye.position.set(15.6, 20.4, 8.8); eye.add(white, cover); head.add(eye); head.userData.eye = eye;
-  for (const [lx, ly, lz, power] of [[150, 44, 268, 1.5], [186, 34, 262, 1], [172, 58, 214, 1], [176, 40, 160, 0.9]]) y.light.add(lx, BED + ly, lz, WARM, power, 85);
+  s.ball([26.6, 12.6, 0], [2.2, 1.9, 2.9], { colour: () => PINK, glow: 0.14 }, 16, 10); s.limb([[27.4, 11.2, 0], [27.2, 9.4, 0]], () => 0.34, { colour: () => "#5a2012" }, 5, 4);
+  s.ball([21, 4.6, 0], [5, 3.5, 5], { colour: () => BELLY, glow: 0.07 }, 18, 12);
+  // The lids: always shut on one side.
+  lid(s, [15.6, 20.4, -8.8], FUR, DEEP);
+  const head = s.mesh(y.light, { to: where }); head.position.set(HX, BED, HZ); head.rotation.y = LOOK_; head.scale.setScalar(1.3); y.extra.push(head);
+  yield;
+  const eye = new THREE.Group(), seen = where.clone().multiply(new THREE.Matrix4().makeTranslation(15.6, 20.4, 8.8));
+  s.ball([0, 0, 0], [6.1, 6.1, 6.1], { colour: (u, v, p) => { const d = p[0] / 6.1, slit = Math.abs(p[2]) < 1.15 * Math.max(0, 1 - (p[1] / 4.6) ** 2) && d > 0.5; return slit ? "#17112a" : mix("#e8ff5a", "#3fae4a", smooth(0.97, 0.6, d)); }, glow: 0.85 }, 40, 28);
+  s.ball([5.7, 2.4, 1.9], [0.75, 0.75, 0.75], { colour: () => "#ffffff", glow: 2.4 }, 8, 6);
+  const white = s.mesh(y.light, { to: seen, shadow: false });
+  lid(s, [0, 0, 0], FUR, DEEP); const cover = s.mesh(y.light, { to: seen, shadow: false }); eye.position.set(15.6, 20.4, 8.8); eye.add(white, cover); head.add(eye); head.userData.eye = eye;
   let open = 0, yaw = 0, pitch = 0; const to = new THREE.Vector3(), dead = new THREE.Vector3(HX, BED + 26, HZ);
   y.moving.push((time, dt, race) => {
     // Everybody sees it look at the same car: the one that is nearest to it.
@@ -164,21 +206,37 @@ function* cat(y: Yard): Steps {
   });
 }
 /** Half a ball in front of an eye, with lashes below it. */
-function lid(k: Kit, x: number, y: number, z: number, q: Paint): void {
-  const R = 6.6, P = (i: number, j: number, r = R): V3 => { const a = (i / 10 - 0.5) * Math.PI, b = (j / 10 - 0.5) * Math.PI; return [x + Math.cos(a) * Math.cos(b) * r, y + Math.sin(b) * r, z + Math.sin(a) * Math.cos(b) * r]; };
-  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) k.quad(P(i + 1, j), P(i, j), P(i, j + 1), P(i + 1, j + 1), { ...q, color: j > 7 ? RUST : q.color }); for (let i = 1; i < 9; i++) k.beam(P(i, 3.3 + Math.abs(i - 4.5) * 0.18, R + 0.15), P(i + 1, 3.3 + Math.abs(i - 3.5) * 0.18, R + 0.15), 0.9, { color: "#3a1c12" });
+function lid(s: Soft, [x, y, z]: V3, color: string, dark: string): void {
+  const R = 6.6, P = (a: number, b: number, r = R): V3 => [x + Math.cos(a) * Math.cos(b) * r, y + Math.sin(b) * r, z + Math.sin(a) * Math.cos(b) * r];
+  s.surface(20, 20, (u, v) => P((u - 0.5) * 3.14159, (v - 0.5) * 3.14159), { colour: (u, v) => mix(color, dark, (v - 0.68) * 5), glow: 0.05 });
+  s.limb([-1.2, -0.6, 0, 0.6, 1.2].map((a) => P(a, -0.56 + a * a * 0.16, R + 0.2)), (t) => 0.3 + Math.sin(t * 3.14159) * 0.42, { colour: () => "#3a1c12" }, 6, 14);
 }
 
 /** Below the bed: boxes that nobody opens, a sock, and dust that looks back. */
 function* below(y: Yard): Steps {
   const { kit: k, t, rnd } = y, c = S(), P = paper().sponsors, from = t.where(1.45), to = t.where(3.3);
   // The boxes close in on the road, so that you see where it gets narrow.
-  let n = 0; for (let s = from; s < to; s += 19 + (n % 3) * 3, n++) for (const e of [-1, 1]) { if ((n + (e > 0 ? 1 : 0)) % 3 === 2) continue; const w = 13 + rnd() * 4, h = 6.5 + rnd() * 3.6, d = 9 + rnd() * 5, q = y.at(s + e * 3, e * (y.wall(s, e) + 1.4 + d / 2)); if (y.free(q.x, q.z) < d / 2 - 1 || q.x < BOX.x0 + 6 || (e < 0 && s > t.cuts[0].from - 85)) continue; const color = ["#c99a66", "#b98552", "#d2a878"][n % 3]; k.put(q.x, FLOOR, q.z, q.turn + (rnd() - 0.5) * 0.12); k.box(0, 0, 0, w, h, d, { color }); k.box(0, h, 0, w + 0.8, 1.1, d + 0.8, { color: ["#8a6cff", BRICK, MINT, BLUE][(n * 2 + (e > 0 ? 1 : 0)) % 4] }, { under: true }); k.put(q.x, FLOOR, q.z, q.turn + (e > 0 ? Math.PI : 0)); k.board(0, h * 0.3, d / 2 + 0.4, Math.min(w - 2, 10), 2.5, P[(n * 5 + (e > 0 ? 3 : 0)) % 14], 0.45); y.taken.push({ x: q.x, z: q.z, r: w * 0.6 }); }
+  let n = 0; for (let s = from; s < to; s += 19 + (n % 3) * 3, n++) for (const e of [-1, 1]) { if ((n + (e > 0 ? 1 : 0)) % 3 === 2) continue; const w = 13 + rnd() * 4, h = 6.5 + rnd() * 3.6, d = 9 + rnd() * 5, q = y.at(s + e * 3, e * (y.wall(s, e) + 1.4 + d / 2)); if (y.free(q.x, q.z) < d / 2 - 1 || q.x < BOX.x0 + 6 || (e < 0 && s > t.cuts[0].from - 85)) continue; const color = ["#c99a66", "#b98552", "#d2a878"][n % 3]; k.put(q.x, FLOOR, q.z, q.turn + (rnd() - 0.5) * 0.12); k.soft = 0.5; k.box(0, 0, 0, w, h, d, { color }); k.box(0, h, 0, w + 0.8, 1.1, d + 0.8, { color: ["#8a6cff", BRICK, MINT, BLUE][(n * 2 + (e > 0 ? 1 : 0)) % 4] }, { under: true }); k.soft = 0; if (!software) k.box(0, h + 1.1, 0, w + 1, 0.15, 2, { color: "#f4dfae" }); k.put(q.x, FLOOR, q.z, q.turn + (e > 0 ? Math.PI : 0)); k.board(0, h * 0.3, d / 2 + 0.4, Math.min(w - 2, 10), 2.5, P[(n * 5 + (e > 0 ? 3 : 0)) % 14], 0.45); y.taken.push({ x: q.x, z: q.z, r: w * 0.6 }); }
+  // Light falls between the slats on both sides of the road, and a sock that was looked for everywhere hangs there.
+  if (!software) {
+    const light: [number, number, number, number][] = [], near = y.at(from, 0), far = y.at(to, 0);
+    for (let x = BOX.x0 + 16.5; x < BOX.x1; x += 15) {
+      if (x < Math.min(near.x, far.x) - 10 || x > Math.max(near.x, far.x) + 10) continue;
+      let s = from; for (let q = from; q < to; q += 2) if (Math.abs(y.at(q, 0).x - x) < Math.abs(y.at(s, 0).x - x)) s = q;
+      const mid = y.at(s, 0), i = Math.round((x - BOX.x0) / 15), e = i & 1 ? 1 : -1, off = y.wall(s, e) + 9 + (i % 3) * 3;
+      light.push([x, mid.z + e * off, 7, LOW], [x, mid.z - e * (y.wall(s, -e) + 17), 8, LOW]);
+    }
+    y.extra.push(shafts(light, FLOOR));
+    for (let s = from + 24, i = 0; s < to; s += 41, i++) { const e = i & 1 ? -1 : 1, q = y.at(s, e * (y.wall(s, e) + 2.6)); if (y.taken.some((v) => Math.hypot(v.x - q.x, v.z - q.z) < v.r + 4)) continue; k.put(0, 0, 0); k.beam([q.x, LOW, q.z], [q.x, LOW - 2.6, q.z], 0.25, { color: CREAM }); sock(k, q.x, LOW - 7.4, q.z, q.turn + 1.2 + i, 1.9, TOYS[(i * 2 + 2) % 6], CREAM); }
+  }
   yield; for (let s = from + 6, i = 0; s < to; s += 27, i++) { const e = i & 1 ? 1 : -1, q = y.at(s, e * (y.wall(s, e) + 0.9)); k.put(q.x, FLOOR, q.z); k.pole(0, 0, 0, 0.35, 3.4, { color: CREAM }, 6); k.round(0, 3.1, 0, [[2.5, 0], [2.1, 1.5], [0, 2.8]], 12, { color: i % 2 ? STAR : "#ffb36a", glow: 1.7 }); y.lamp(q.x, q.y + 4.4, q.z, i % 2 ? STAR : "#ffb36a", { size: 2.6, power: 1.8, reach: 27, bright: 0.45, floor: 0 }); }
   // Fluff with ears. Two green dots look back from the dark, and blink.
-  yield; const bunny = (x: number, z: number, r: number, turn: number) => { k.put(x, FLOOR, z, turn, r); for (let i = 0; i < 8; i++) { const a = i * 2.4, d = i ? 0.55 : 0; k.ball(Math.cos(a) * d, 0.8 + (i % 3) * 0.25, Math.sin(a) * d, 0.75, { color: i & 1 ? "#a79cc0" : "#8d82a8" }, 1, 1, 0.75); } for (const e of [-1, 1]) { k.beam([0.1, 1.6, e * 0.35], [-0.2, 3, e * 0.55], 0.42, { color: "#a79cc0" }, 0.3); k.ball(0.95, 1.25, e * 0.4, 0.26, { color: "#ffffff", glow: 1.2 }, 1.2, 1, 1); k.ball(1.17, 1.25, e * 0.4, 0.12, { color: INK }, 1.2, 0); } };
-  for (let i = 0, s = from + 16; s < to; s += 22, i++) for (const e of [-1, 1]) { const w = y.wall(s, e) + 5 + rnd() * 8, q = y.at(s, e * w); if (y.taken.some((v) => Math.hypot(v.x - q.x, v.z - q.z) < v.r + 2) || y.free(q.x, q.z) < 3) continue; bunny(q.x, q.z, 1.5 + rnd() * 1.3, q.turn - e * 1.571 + (rnd() - 0.5)); }
-  { const m = new Kit(y.light, true); m.put(0, 0, 0); for (const e of [-1, 1]) { m.ball(0, 0, e * 2.6, 1.3, { color: STAR, glow: 3 }, 1.2, 1, 1); } const eyes = m.whole(false); eyes.position.set(-34, 5, 206); y.extra.push(eyes); y.moving.push((time) => { const u = time % 5.3; eyes.scale.y = u < 0.16 ? 0.08 : 1; eyes.position.z = 206 + Math.sin(time * 0.2) * 6; }); }
+  yield; const dust = new Soft(), bunny = (x: number, z: number, r: number, turn: number) => { k.put(x, FLOOR, z, turn, r); if (!software) { fluff(dust, x, FLOOR, z, r, turn); } else for (let i = 0; i < 8; i++) { const a = i * 2.4, d = i ? 0.55 : 0; k.ball(Math.cos(a) * d, 0.8 + (i % 3) * 0.25, Math.sin(a) * d, 0.75, { color: i & 1 ? "#a79cc0" : "#8d82a8" }, 1, 1, 0.75); } for (const e of [-1, 1]) { if (software) k.beam([0.1, 1.6, e * 0.35], [-0.2, 3, e * 0.55], 0.42, { color: "#a79cc0" }, 0.3); k.ball(software ? 0.95 : 1.2, 1.25, e * 0.4, 0.26, { color: "#ffffff", glow: 1.2 }, 1.2, 1, 1); k.ball(software ? 1.17 : 1.42, 1.25, e * 0.4, 0.12, { color: INK }, 1.2, 0); } };
+  for (let i = 0, s = from + 16; s < to; s += 22, i++) for (const e of [-1, 1]) { const w = y.wall(s, e) + 4 + rnd() * 6, q = y.at(s, e * w); if (y.taken.some((v) => Math.hypot(v.x - q.x, v.z - q.z) < v.r + 2) || y.free(q.x, q.z) < 3) continue; bunny(q.x, q.z, 2.1 + rnd() * 1.6, q.turn - e * 1.571 + (rnd() - 0.5)); }
+  if (!software) y.extra.push(dust.mesh(y.light, { shadow: false }));
+  { const m = new Kit(y.light, true); m.put(0, 0, 0); for (const e of [-1, 1]) { m.ball(0, 0, e * 2.6, 1.3, { color: STAR, glow: 3 }, 1.2, 1, 1); } const eyes = m.whole(false); eyes.position.set(-34, 5, 206); y.extra.push(eyes); y.moving.push((time) => { const u = time % 5.3; eyes.scale.y = u < 0.16 ? 0.08 : 1; eyes.position.z = 206 + Math.sin(time * 0.2) * 6; });
+    // More of them further on, who blink when you are not looking.
+    if (!software) for (const [i, part] of [1.95, 2.4, 2.85].entries()) { const s = t.where(part), e = i & 1 ? -1 : 1, q = y.at(s, e * (y.wall(s, e) + 13 + i * 2)), other = eyes.clone(); other.position.set(q.x, 4.2 + i, q.z); other.rotation.y = -q.turn + Math.PI; y.extra.push(other); y.moving.push((time) => { other.scale.y = (time + i * 1.9) % 4.1 < 0.16 ? 0.08 : 1; }); } }
   { const q = y.at(t.where(2.55), y.wall(t.where(2.55), 1) + 8.5); k.put(0, 0, 0); sock(k, q.x, FLOOR, q.z, q.turn + 2.6, 2.7); } y.sign(from - 14, 1, c.dust, { w: 9, up: 1.8, off: 1.6, glow: 0.8, pole: CREAM }); y.sign(t.where(2.75), -1, c.monster, { w: 7, up: 1.5, off: 0.9, glow: 0.8, pole: CREAM });
 }
 
@@ -246,6 +304,14 @@ function mobile(y: Yard, x: number, z: number): void {
   for (let i = 0; i < 6; i++) { const a = i * 1.047, r = i & 1 ? 26 : 36, X = Math.cos(a) * r, Z = Math.sin(a) * r, h = -14 - (i % 3) * 6; m.beam([0, 0, 0], [X, 0, Z], 1.1, { color: WOOD }); m.beam([X, 0, Z], [X, h, Z], 0.3, { color: CREAM }); if (i % 3 === 0) { m.ball(X, h - 5, Z, 5.6, { color: "#fff1b0", glow: 0.9 }, 1, 1); } else if (i % 3 === 1) { m.ball(X, h - 4, Z, 5, { color: "#ffffff", glow: 0.25 }, 0.8, 1); m.ball(X + 4.4, h - 3, Z, 2.2, { color: "#4a4560" }, 1, 1); for (const e of [-2, 2]) m.box(X + e, h - 9.4, Z, 1, 3, 1, { color: "#4a4560" }); } else { m.beam([X - 5, h - 4, Z], [X + 6, h - 4, Z], 2.6, { color: BLUE, glow: 0.15 }); m.box(X + 1, h - 4.4, Z, 3.4, 0.7, 14, { color: WARM, glow: 0.15 }); m.box(X - 4.4, h - 3, Z, 2, 3.4, 0.7, { color: BRICK, glow: 0.15 }); } }
   const o = m.whole(false); o.position.set(x, 88, z); y.extra.push(o); y.moving.push((time) => { o.rotation.y = time * 0.16; });
 }
+/** The night lamp: a drum with stars cut out of it, that turns. */
+function nightlamp(y: Yard): void {
+  const [x, h, z] = NIGHT, k = y.kit, m = new Kit(y.light, true); k.put(x, FLOOR, z); k.round(0, 0, 0, [[13, 0], [12, 3], [5, 6], [3.4, 12]], 16, { color: BLUE });
+  m.put(0, 0, 0); m.round(0, -10, 0, [[11, 0], [13.4, 10], [11, 20]], 20, { color: "#c46a3a", glow: 0.5 }); for (const e of [-10, 10]) m.round(0, e - 0.6, 0, [[11.8, 0], [11.8, 1.4]], 20, { color: WARM, glow: 0.8 }); m.round(0, 10.8, 0, [[11, 0], [0, 7]], 20, { color: BRICK });
+  for (let i = 0; i < 8; i++) { m.put(0, 0, 0, (i / 8) * 6.2832); const r = i & 1 ? 2 : 3.4, c: Paint = { color: "#fff1b0", glow: 3.2 }, P = (n: number): V3 => { const a = n * 0.6283, q = n & 1 ? r * 0.45 : r; return [Math.sin(a) * q, (i & 1 ? 4 : -2) + Math.cos(a) * q, 13.7]; }; for (let n = 0; n < 10; n++) m.tri([0, i & 1 ? 4 : -2, 13.7], P(n + 1), P(n), c); }
+  const drum = m.whole(false); drum.position.set(x, h, z); y.extra.push(drum); y.moving.push((time) => { drum.rotation.y = -time * 0.28; });
+  y.light.add(x, h, z, "#ffb060", 1.6, 80); y.glows.push({ x, y: h, z, color: "#ffc070", size: 30, power: 0.45, floor: -400 }); y.taken.push({ x, z, r: 16 });
+}
 /** A castle for the knights, who are never home. You see it when you climb. */
 function castle(y: Yard, x: number, z: number): void {
   const k = y.kit, stone_: Paint = { color: "#b9b4e0" }, dark: Paint = { color: "#9a94cc" }; k.put(x, FLOOR, z);
@@ -269,17 +335,17 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (let s = 8, n = 0; s < L; s += 31, n++) { if ((s > t.where(1.3) && s < t.where(3.55)) || (s > t.where(7.75) && s < t.where(8.4)) || (s > t.where(9.1) && s < g.land + 6)) continue; y.post(s, n % 2 ? 1 : -1, n % 3 === 2 ? MINT : WARM, { pole: CREAM, power: 2.3, reach: 23 }); }
   yield; for (let s = t.where(9.14), n = 0; s < g.lip; s += 5, n++) for (const e of [-1, 1]) { const q = y.at(s, e * (y.wall(s, e) - 0.05)); k.put(q.x, q.y, q.z); k.round(0, 0, 0, [[0.36, 0], [0.44, 0.36], [0, 0.78]], 6, { color: n % 2 ? BRICK : STAR, glow: 2.4 }); if (n % 3 === 0) y.lamp(q.x, q.y + 1, q.z, WARM, { size: 1, power: 1.5, reach: 13, bright: 0.35, floor: FLOOR }); }
   // The rug, in rings, with a fringe.
-  yield; { const X = -44, ring = (r: number, i: number): V3 => { const a = (i / 48) * 6.2832; return [Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.62 * (242 + r), FLOOR + 0.14, Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.8 * (46 + r)]; }; k.put(X, 0, 0); [[4, BRICK], [-3, CREAM], [-7, MINT], [-14, PLUM], [-18, WARM], [-24, BRICK]].forEach(([r, color], j, all) => { const next = (all[j + 1]?.[0] ?? -24) as number; for (let i = 0; i < 48; i++) { if (j < all.length - 1) k.quad(ring(r as number, i + 1), ring(r as number, i), ring(next, i), ring(next, i + 1), { color: color as string }); else { const a = ring(next, i), b = ring(next, i + 1); k.quad([b[0], a[1], b[2]], [a[0], a[1], a[2]], [a[0], a[1], 0], [b[0], a[1], 0], { color: "#c8403a" }); } } }); for (let i = 0; i < 48; i++) for (const u of [0.25, 0.75]) { const a = ring(4, i), b = ring(4, i + 1), px = a[0] + (b[0] - a[0]) * u, pz = a[2] + (b[2] - a[2]) * u, l = Math.hypot(px / 4, pz) || 1; k.beam([px, FLOOR + 0.4, pz], [px + (px / 4 / l) * 5, FLOOR + 0.3, pz + (pz / l) * 5], 1.2, { color: CREAM }, 0.5); } }
+  yield; { const X = -44, ring = (r: number, i: number): V3 => { const a = (i / 48) * 6.2832; return [Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.62 * (242 + r), FLOOR + 0.14, Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.8 * (46 + r)]; }; k.put(X, 0, 0); const pile = new Soft(), strip = (a: V3, b: V3, c: V3, d: V3, color: string) => { if (software) k.quad(a, b, c, d, { color }); else pile.quad([a, b, c, d].map(([p, q, r]): V3 => [p + X, q, r]) as [V3, V3, V3, V3], color); }; [[4, BRICK], [-3, CREAM], [-7, MINT], [-14, PLUM], [-18, WARM], [-24, BRICK]].forEach(([r, color], j, all) => { const next = (all[j + 1]?.[0] ?? -24) as number; for (let i = 0; i < 48; i++) { if (j < all.length - 1) strip(ring(r as number, i + 1), ring(r as number, i), ring(next, i), ring(next, i + 1), color as string); else { const a = ring(next, i), b = ring(next, i + 1); strip([b[0], a[1], b[2]], [a[0], a[1], a[2]], [a[0], a[1], 0], [b[0], a[1], 0], "#c8403a"); } } }); for (let i = 0; i < 48; i++) for (const u of [0.25, 0.75]) { const a = ring(4, i), b = ring(4, i + 1), px = a[0] + (b[0] - a[0]) * u, pz = a[2] + (b[2] - a[2]) * u, l = Math.hypot(px / 4, pz) || 1; k.beam([px, FLOOR + 0.4, pz], [px + (px / 4 / l) * 5, FLOOR + 0.3, pz + (pz / l) * 5], 1.2, { color: CREAM }, 0.5); } if (!software) y.extra.push(pile.mesh(y.light, { shadow: false })); }
   yield; y.stand(-52, -1, 48, { rows: 6, off: 3, roof: BRICK, seats: [WARM, MINT, "#ff8fc0"], color: "#5a4a9a", board: c.late }); yield; y.stand(52, -1, 48, { rows: 6, off: 3, roof: WARM, seats: [MINT, BRICK, BLUE], color: "#5a4a9a", board: c.five }); yield; y.stand(-120, 1, 36, { rows: 5, off: 3, roof: MINT, seats: ["#ff8fc0", WARM], color: "#5a4a9a", board: c.quiet }); yield; y.stand(t.where(1) - 44, -1, 24, { rows: 5, off: 2, roof: "#ff8fc0", seats: [MINT, WARM], color: "#5a4a9a" });
   yield; y.arch(t.where(1.42), c.monster, { high: 7.4, color: "#5a4a9a", lamp: STAR }); y.arch(t.where(5.35), c.quiet, { high: 7.8, color: "#5a4a9a", lamp: WARM, p: main }); y.arch(t.where(9.22), c.shh, { high: 7.4, color: CREAM, lamp: WARM }); y.arch(g.lip - 34, c.pillows, { high: 8, color: CREAM, lamp: WARM, glow: 1 });
   yield; y.way(1, c.fort, { color: "#ff8fc0", glow: 1, high: 5.6 }); for (const [s, side] of [[t.where(4) - 24, 1], [t.where(8) - 24, 1], [t.where(12) - 16, -1]] as const) y.brake(s, side);
   yield; for (const [s, side, cell, w] of [[t.where(0) - 40, -1, c.shh, 9], [t.where(4.5), 1, c.five, 8], [t.where(6) + 10, 1, c.shh, 8], [t.where(6.55), -1, c.cat, 11], [t.where(8.7), 1, c.late, 7], [t.where(10.4), 1, c.toy, 7], [t.where(11.4), -1, P[5], 7], [t.where(12.6), -1, c.late, 9], [L - 170, 1, c.five, 7]] as const) y.sign(s, side, cell, { w, up: 1.7, off: 1.4, glow: 0.7, pole: CREAM });
   yield* bed(y, high); yield* cat(y); yield* below(y); yield* props(y); yield* fort(y);
-  yield; door(y, -4); outside(y, 236); nightstand(y, 322, -34); tower(y, -334, 62); castle(y, -160, 352); mobile(y, 52, 250); train(y, 88, 36, 92, 9);
+  yield; if (!software) { nightlamp(y); y.extra.push(...moonbeam(ROOM.x0, 236, 52, 60, 140, FLOOR)); } door(y, -4); outside(y, 236); nightstand(y, 322, -34); tower(y, -334, 62); castle(y, -160, 352); mobile(y, 52, 250); train(y, 88, 36, 92, 9);
   // Whoever is still up. Everybody on the blanket has a torch.
   yield; const on = (s: number, side: number, off: number): [number, number, number, number] => { const q = y.at(s, side * (y.wall(s, side) + off)); return [q.x, high(q.x, q.z), q.z, q.turn - (side * Math.PI) / 2]; }; knights(y, [on(t.where(5.8), 1, 5), on(t.where(6.2), -1, 6), on(t.where(6.45), 1, 5), on(t.where(6.7), -1, 6), on(t.where(7.05), 1, 7), on(t.where(7.35), -1, 7), on(t.where(8.55), -1, 6)]);
   yield; for (const [s, side, off, size, color, long] of [[t.where(6.3), 1, 9, 1.1, MINT, true], [t.where(5.95), 1, 9, 1.2, "#ff8fc0", false], [t.where(6.85), -1, 11, 1, BLUE, true]] as const) { const [x, h, z, turn] = on(s, side, off); dino(k, x, h, z, turn, size, color, long); }
-  dino(k, 172, FLOOR, -62, 1.4, 4.2, MINT, true); dino(k, -170, FLOOR, -66, 1.2, 3.6, "#ff9a5a", false); bear(k, 118, -84, 1.5, 1.5); dino(k, -226, FLOOR, 200, -0.4, 3.4, "#8a6cff", true);
+  dino(k, 172, FLOOR, -62, 1.4, 4.2, MINT, true); dino(k, -170, FLOOR, -66, 1.2, 3.6, "#ff9a5a", false); if (software) bear(k, 118, -84, 1.5, 1.5); else { const s = new Soft(), to = new THREE.Matrix4().compose(new THREE.Vector3(118, FLOOR, -84), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -1.5), new THREE.Vector3(1.5, 1.5, 1.5)); teddy(s); const m = s.mesh(y.light, { to }); m.applyMatrix4(to); y.extra.push(m); } dino(k, -226, FLOOR, 200, -0.4, 3.4, "#8a6cff", true);
   // Things whose size everybody knows: a coin, crayons, a drum, a ball and a marble or two.
   yield; const crayon = (x: number, z: number, turn: number, color: string) => { k.put(x, FLOOR, z, turn); k.beam([-22, 2.6, 0], [18, 2.6, 0], 5.2, { color }); k.beam([-12, 2.6, 0], [8, 2.6, 0], 5.4, { color: INK }); for (let i = 0; i < 4; i++) k.beam([18 + i * 2, 2.6, 0], [20.2 + i * 2, 2.6, 0], 4.2 - i, { color }); }; crayon(-196, 30, 0.35, BRICK); crayon(-184, 42, 0.12, BLUE); crayon(262, 176, 0.5, MINT); crayon(-262, 300, 1.1, WARM);
   k.put(-232, FLOOR, 60); k.round(0, 0, 0, [[13, 0], [13, 11]], 20, (_, i) => ({ color: i & 1 ? BRICK : "#f06a55" })); for (const h of [0, 10]) k.round(0, h, 0, [[13.6, 0], [13.6, 1.8]], 20, { color: WARM }); k.round(0, 11.4, 0, [[13, 0], [0, 0.2]], 20, { color: CREAM }); for (const e of [-1, 1]) k.beam([e * 9, 12.4, -8], [-e * 6, 12.8, 9], 1, { color: WOOD });
@@ -304,7 +370,7 @@ function motes(y: Yard): void {
 const LOOK = { ...LOOKS.indoor, key: "#ffc98a", power: 1.9, from: [0.62, 0.74, -0.26] as [number, number, number], sky: "#9a9cff", ground: "#6a4a8c", fill: 1.05, shine: 0.4, edge: "#ffcf9a", edgePower: 1, top: "#2c2560", mid: "#4a3f8f", horizon: "#6a5ab0", low: "#3a2a58", haze: "#4a3a86", hazeFrom: 220, hazeTo: 1500 };
 
 export const nap: Site = {
-  look: () => ({ mood: "indoor", light: { below: "none", look: LOOK }, air: 0.72, wet: 0.2, gate: { glow: 0.9, color: "#5a4a9a", lamp: WARM }, fence: CREAM, tyres: [BRICK, CREAM],
+  look: () => ({ grain: 0.25, mood: "indoor", light: { below: "none", look: LOOK }, air: 0.72, wet: 0.2, gate: { glow: 0.9, color: "#5a4a9a", lamp: WARM }, fence: CREAM, tyres: [BRICK, CREAM],
     road: { style: 2, road: "#e0bd8c", kerb: [BRICK, CREAM], line: "#fff6e0", ground: { tarmac: "#8d78c8", grass: "#e0604e", sand: WARM, snow: "#a878c8" }, wall: { tall: 1, color: CREAM, cap: BRICK, strip: "#ffdc94", back: "#7a68c4", boards: 0.4 }, deck: { color: WOOD, leg: BRICK, every: 20 }, sign: paper().cells.turn } }),
   plan: (t) => { const high = blanketOf(t); return { ground: groundOf(t, high), build: (y) => build(y, high), sides: { low: (path, s) => path === 0 && s > t.where(5.7) && s < t.where(7.6) } }; },
 };
