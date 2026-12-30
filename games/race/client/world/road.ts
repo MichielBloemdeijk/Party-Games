@@ -3,7 +3,7 @@ import { software, solid } from "../../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { lineOf } from "../../line.ts";
 import type { Drive } from "../../spec.ts";
-import { spot, KERB, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
+import { spot, KERB, along, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
 import { lamplit, rgb, type Kit, type Light, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
 
@@ -38,6 +38,19 @@ export function crossed(t: Track, number: number, x: number, y: number, z: numbe
     locate(q, x, y, best * q.step, other);
     const k = nearest(q, other.s), wide = q.half[k] + (i ? 0.4 : other.lat > 0 ? q.right[k] : q.left[k]);
     if (Math.abs(other.lat) < wide && (q.closed || (other.s > 0.5 && other.s < q.length - 0.5))) return true;
+  }
+  return false;
+}
+
+/** Is this place, at about the same height, within `room` metres of the surface of another road than path `number`? What stands there stands in the way. */
+export function onRoad(t: Track, number: number, x: number, y: number, z: number, room: number): boolean {
+  for (const [i, q] of t.paths.entries()) {
+    if (i === number) continue;
+    let best = 0, least = Infinity;
+    for (let k = 0; k < q.n; k++) { const d = (q.x[k] - x) ** 2 + (q.y[k] - y) ** 2; if (d < least) { least = d; best = k; } }
+    if (least > 400) continue;
+    locate(q, x, y, best * q.step, other);
+    if (!q.hole[nearest(q, other.s)] && (q.closed || (other.s > 0.5 && other.s < q.length - 0.5)) && Math.abs(other.lat) < along(q, q.half, other.s) + room && Math.abs(z - heightAt(q, other.s, other.lat)) < 1.2) return true;
   }
   return false;
 }
