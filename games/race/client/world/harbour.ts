@@ -11,6 +11,7 @@ import { landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
+import { quayRoad } from "./quayroad.ts";
 import type { Sides } from "./road.ts";
 import { beacon, cat, facade, fishStall, liner, roof, skySign, steam, tiles, umbrella, wetRoad } from "./wetnight.ts";
 import { boat, container, crane, dave, ferry, palm, stall, string, yacht } from "./shapes.ts";
@@ -124,7 +125,7 @@ function* build(y: Yard): Steps {
   const beams = new THREE.Mesh(new THREE.ConeGeometry(16, 260, 20, 1, true).translate(0, -130, 0).rotateX(Math.PI), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: "varying vec2 q; varying float f; void main() { q = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); f = abs(dot(n, normalize(p.xyz))); gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 q; varying float f; void main() { gl_FragColor = vec4(vec3(.5, .62, 1.) * f * f * pow(clamp(q.y, .0001, 1.), 1.6) * .14, 1.); }" }));
   const two = beams.clone(); beams.position.set(60, 70, 120); two.position.set(510, 66, 60); for (const b of [beams, two]) { b.frustumCulled = false; b.renderOrder = 4; y.extra.push(b); } y.moving.push((t) => { beams.rotation.set(0.4 * Math.sin(t * 0.23), 0, 0.5 * Math.cos(t * 0.17)); two.rotation.set(0.45 * Math.cos(t * 0.19), 0, 0.4 * Math.sin(t * 0.27)); });
   // Last, because every lamp is in it.
-  if (!software) { y.extra.push(beacon(y, 388, 21.8, -64)); yield; yield; y.extra.push(wetRoad(y)); }
+  if (!software) { y.extra.push(beacon(y, 388, 21.8, -64)); yield; yield; y.extra.push(wetRoad(y), quayRoad(y)); }
 }
 const LOOK = { power: 2.1, fill: 1.5, hazeFrom: 90, hazeTo: 560, haze: "#3f4590" };
 
