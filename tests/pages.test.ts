@@ -20,12 +20,12 @@ async function calm(page: Page, expect: TestContext["expect"]): Promise<void> {
   await expect.poll(async () => {
     await tap(page.locator("#help .close"));
     // Ending it is behind the gear.
-    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) await tap(page.getByRole("button", { name: "Extra options" }));
+    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) { await tap(page.locator("#menu .cog")); await tap(page.locator("#menu .which button", { hasText: "Game rules" }).filter({ visible: true })); }
     await tap(page.getByRole("button", { name: "End match for everyone" }));
     await tap(page.getByRole("button", { name: "Sure? Press again" }));
     const lobby = await page.getByRole("button", { name: "Start match" }).isVisible(), panel = await page.locator("#menu section.host").isVisible();
     // The match can also end by itself while the window of the host is open.
-    if (lobby && panel) await tap(page.getByRole("button", { name: "Extra options" }));
+    if (lobby && panel) await tap(page.locator("#menu .cog"));
     return lobby && !panel && !await page.locator("#help").isVisible();
   }, { timeout: 45_000 }).toBe(true);
 }

@@ -31,7 +31,7 @@ there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ on
   const help = page.locator("#menu .ask"), host = page.locator("#menu .cog"), hint = page.getByRole("tooltip");
   await host.hover();
   await hint.waitFor();
-  expect(await hint.innerText()).toContain("Extra options");
+  expect(await hint.innerText()).toContain("Settings");
   expect(await fits(page)).toBe(true);
   await page.keyboard.press("Escape");
   expect(await hint.isVisible()).toBe(false);
@@ -44,7 +44,7 @@ there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ on
   expect(await host.getAttribute("aria-describedby")).toBeNull();
   await page.setViewportSize({ width: 840, height: 500 });
   await hint.waitFor({ state: "hidden" });
-  await host.click();
+  await host.click(); await page.getByRole("button", { name: "Game rules" }).click();
   const settings = page.getByRole("button", { name: "Advanced menu", exact: true });
   await settings.hover();
   await hint.waitFor();

@@ -226,7 +226,7 @@ describe.concurrent("the first game", () => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, url + `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .crew .who.bot").count();
     try {
       await page.setViewportSize({ width: 900, height: 540 });
-      await page.getByRole("button", { name: "Extra options" }).click();
+      await page.locator("#menu .cog").click(); await page.getByRole("button", { name: "Game rules" }).click();
       await page.setViewportSize({ width: 1280, height: 720 });
       const before = await bots(); await page.locator("#menu .crew .more").click(); await expect.poll(bots).toBe(before + 1);
       // And away with one of them.
@@ -312,7 +312,7 @@ there("graphics start at Max and follow the browser into a game", async () => {
     await button("Low").tap();
     expect(await button("Low").getAttribute("aria-pressed")).toBe("true");
     await page.goto(url + "/minigames");
-    await page.locator("#menu .self.gear").tap();
+    await page.locator("#menu .cog").tap();
     expect(await button("Low").getAttribute("aria-pressed")).toBe("true");
     await button("Max").tap();
     expect(await page.evaluate(() => localStorage.getItem("graphics"))).toBe("max");
