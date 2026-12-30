@@ -166,7 +166,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.sim.onResult = (result) => {
         this.decided = this.sim.matchId;
         const plan = readPlan(this.state.plan);
-        if (plan[this.state.turn]) { plan[this.state.turn].won = this.state.winner.replace(/^Draw$| wins? .*/, "").slice(0, 40) || "Nobody"; this.state.plan = JSON.stringify(plan); this.goingOn = true; }
+        if (plan[this.state.planIndex]) { plan[this.state.planIndex].won = this.state.winner.replace(/^Draw$| wins? .*/, "").slice(0, 40) || "Nobody"; this.state.plan = JSON.stringify(plan); this.goingOn = true; }
         outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
         this.watcher.result(result, this.sim);
       };
@@ -275,11 +275,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     /** Keeps the plan in step with what is chosen. Changing the mode changes the match that everybody sees now. */
     arrange(m: MatchSettings) {
       const s = this.state; if (!s.plan) return;
-      if (Array.isArray(m.plan)) { const plan = cleanPlan(m.plan, this.sim.content as never); s.plan = JSON.stringify(plan); s.turn = Math.min(s.turn, Math.max(0, plan.length - 1)); }
+      if (Array.isArray(m.plan)) { const plan = cleanPlan(m.plan, this.sim.content as never); s.plan = JSON.stringify(plan); s.planIndex = Math.min(s.planIndex, Math.max(0, plan.length - 1)); }
       const plan = readPlan(s.plan); if (!plan.length) return;
-      if (s.phase === "lobby" && Number.isInteger(m.turn) && plan[m.turn!]) { s.turn = m.turn!; return this.show(plan[s.turn]); }
-      if (Array.isArray(m.plan)) { if (s.phase === "lobby") this.show(plan[s.turn]); return; }
-      const now = plan[s.turn]; now.mode = s.mode; now.split = s.split; now.level = s.random === "on" ? "" : s.level;
+      if (s.phase === "lobby" && Number.isInteger(m.turn) && plan[m.turn!]) { s.planIndex = m.turn!; return this.show(plan[s.planIndex]); }
+      if (Array.isArray(m.plan)) { if (s.phase === "lobby") this.show(plan[s.planIndex]); return; }
+      const now = plan[s.planIndex]; now.mode = s.mode; now.split = s.split; now.level = s.random === "on" ? "" : s.level;
       if (s.phase === "lobby" && (m.mode || m.level || m.random || typeof m.split === "number")) delete now.won;
       s.plan = JSON.stringify(plan);
     }
@@ -292,7 +292,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       const s = this.state, plan = readPlan(s.plan);
       if (plan.length) {
         if (plan.every((r) => r.won)) { for (const r of plan) delete r.won; s.plan = JSON.stringify(plan); }
-        s.turn = nextOf(plan); this.show(plan[s.turn]);
+        s.planIndex = nextOf(plan); this.show(plan[s.planIndex]);
       }
       if (s.random === "on") {
         const all = this.sim.fitting, others = all.filter((l) => l !== s.level), from = others.length ? others : all;
@@ -300,13 +300,13 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       }
       if (!this.sim.suits) return this.broadcast("toast", `This can't be played with ${splitName(s.split)}`);
       this.sim.startMatch();
-      if (plan.length) this.broadcast("toast", `Match ${s.turn + 1} of ${plan.length}`);
+      if (plan.length) this.broadcast("toast", `Match ${s.planIndex + 1} of ${plan.length}`);
     }
     /** A match of the plan is over, and everybody would go back to the lobby: here comes the next one. */
     goOnWithPlan() {
       const plan = readPlan(this.state.plan); this.goingOn = false;
       if (!plan.length || !this.ids.size) return;
-      if (plan.every((r) => r.won)) { this.state.turn = 0; this.show(plan[0]); } else this.begin();
+      if (plan.every((r) => r.won)) { this.state.planIndex = 0; this.show(plan[0]); } else this.begin();
     }
 
     /** Every game on this server practises at the same moments. */
