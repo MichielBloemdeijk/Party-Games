@@ -33,7 +33,7 @@ Walk and steer with WASD or the arrows. E also works for Space. Open Help with H
 
 **Larger crews.** One person starts without a seat. Board any unreserved car. At a full car hold **Pull** until the meter fills. Other pullers speed it up. Inside, hold **Brace** to resist and press **Kick** to knock attackers away. Belts loosen over time. Load loot during the alarm to earn a tighter belt. The last contested moments run in slow motion.
 
-**The chase.** The police give chase as soon as your car moves. Once the last cars leave, you have 34 seconds of driving. The final jump out of town secures your escape.
+**The chase.** Police follow as soon as your car moves. Once the last cars leave, you have 34 seconds of driving. Each crew has its own gates. A rival car turns translucent if it overlaps yours. The final jump out of town secures your escape.
 
 - **Driver.** Tap **Switch** to line up with the gold arrows. Extra taps keep you on target. Stay on green until you pass the gate. Between gates, each tap switches lanes to dodge bins.
 - **Lookout.** Wait for the driver to line up, then tap **Open** when prompted. Throw junk to keep police back. Time **Guard** to stop one hit from spilling loot or damaging the last items.

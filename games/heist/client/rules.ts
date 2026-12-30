@@ -42,7 +42,7 @@ export function rulesOf(c: Content, state: HeistState, touch = false, me = ""): 
     ]],
     ["The chase", [
       ...(duo ? [
-        `<b>Driver</b> · Tap ${act("Switch")} to switch to the gold lane. Stay there until you pass the gate. Dodge bins between gates.`,
+        `<b>Driver</b> · Tap ${act("Switch")} to follow the gold arrows. Stay in lane until you pass the gate. Dodge bins between gates.`,
         `<b>Lookout</b> · Press ${other("Open")} when you see <b>Open now!</b> Throw junk at the police with ${act("Throw")}. Press ${dash("Guard")} just before a hit to protect the loot.`,
         `Driving alone? Steer with <b>${move}</b> and use ${other("Open")} and ${act("Throw")} until your partner joins.`,
       ] : [
