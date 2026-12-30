@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { software } from "../../../../core/client/device.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
-import { clock, noiseUniform } from "../../../../core/client/shade.ts";
+import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { heightAt, spot, type Track } from "../../track.ts";
@@ -257,7 +257,12 @@ function monster(y: Yard): void {
 
 /** Pillars with six sides, as lava makes them when it cools. */
 function pillars(k: Kit, rnd: () => number, x: number, y: number, z: number, n: number, r: number, high: number): void {
-  k.put(x, y - 0.6, z, rnd() * 6.3); for (let i = 0; i < n; i++) { const a = i ? ((i - 1) % 6) * 1.047 : 0, d = i ? (i > 6 ? 3.46 : 1.76) * r : 0, h = high * (i ? 0.35 + rnd() * 0.55 : 1), c = ROCK[Math.floor(rnd() * 5)]; k.round(Math.cos(a) * d, 0, Math.sin(a) * d, software ? [[r, 0], [r, h], [0, h + 0.05]] : [[r * 1.08, 0], [r * 0.96, h * 0.55], [r, h * 0.58], [r, h - 0.22], [r * 0.76, h], [0, h + 0.05]], 6, (j) => (software ? { color: j ? TOP : c, foot: j ? 1 : 0.6 } : { color: j > 2 ? TOP : j === 1 ? "#2e2036" : c, foot: j ? 1 : 0.6 }), { smooth: false }); }
+  const turn = rnd() * 6.3, odd = dice(Math.floor(turn * 1000) + 1); k.put(x, y - 0.6, z, turn); for (let i = 0; i < n; i++) { const a = i ? ((i - 1) % 6) * 1.047 : 0, d = i ? (i > 6 ? 3.46 : 1.76) * r : 0, h = high * (i ? 0.35 + rnd() * 0.55 : 1), c = ROCK[Math.floor(rnd() * 5)], X = Math.cos(a) * d, Z = Math.sin(a) * d;
+    if (software) { k.round(X, 0, Z, [[r, 0], [r, h], [0, h + 0.05]], 6, (j) => ({ color: j ? TOP : c, foot: j ? 1 : 0.6 }), { smooth: false }); continue; }
+    // On Max each is a bundle of thinner ones of unequal height, like the pipes of an organ, as basalt cracks when it cools.
+    for (let m = 0; m < 3; m++) { const b = m * 2.094 + i, R = r * (0.6 - m * 0.04), H = h * (m ? 0.5 + odd() * 0.42 : 1);
+      // Warm where the evening sun stands, cool on the other side, and still hot at some feet.
+      k.round(X + Math.cos(b) * r * 0.5, 0, Z + Math.sin(b) * r * 0.5, [[R * 1.1, 0], [R, Math.min(1.1, H * 0.2)], [R * 0.96, H - 0.16], [R * 0.66, H], [0, H + 0.12]], 6, (j, f) => { const sun = Math.cos((f + 0.5) * 1.047 - turn - 2.45); return j === 0 && (i + m) % 4 === 0 ? { color: "#b4453a", glow: 0.35 } : j > 1 ? { color: j > 2 ? "#6e5670" : TOP } : { color: sun > 0.4 ? "#84505c" : sun < -0.4 ? "#382c54" : c, foot: j ? 1 : 0.65 }; }, { smooth: false }); } }
 }
 function burnt(k: Kit, rnd: () => number, x: number, y: number, z: number): void {
   k.put(x, y - 0.2, z, rnd() * 6.3); const h = 3 + rnd() * 2.6, q: Paint = { color: "#2e2233" }; k.pole(0, 0, 0, 0.3, h, q, 5, 0.12); for (let i = 0; i < 4; i++) { const a = i * 1.7 + rnd(), u = h * (0.45 + i * 0.13), l = 1.6 - i * 0.25; k.beam([0, u, 0], [Math.cos(a) * l, u + 1, Math.sin(a) * l], 0.16, q); if (i % 2) k.ball(Math.cos(a) * l, u + 1, Math.sin(a) * l, 0.12, { color: HOT, glow: 3 }, 1, 0); }
@@ -389,6 +394,8 @@ function smoke(y: Yard, high: (x: number, z: number) => number): void {
   for (const [s, lat] of [[215, -26], [345, 24], [990, 30], [1450, 24], [1590, -26], [1870, 26], [2090, -26], [60, -30]]) { const q = y.at(s, lat); if (y.free(q.x, q.z) > 6) vents.push({ x: q.x, y: high(q.x, q.z), z: q.z, r: 1.7, up: 15, long: 6 }); }
   if (!software) for (const [a, d, r, h] of [FAR_ONES[0], FAR_ONES[2], FAR_ONES[3]]) vents.push({ x: 60 + Math.cos(a * DEG) * d, y: h - 24, z: 110 + Math.sin(a * DEG) * d, r: r * 0.14, up: h * 0.75, long: 60 });
   const each = software ? 5 : 9, all = vents.length * each, mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#3a1c30" }), all), o = new THREE.Object3D(), c = new THREE.Color(), warm = new THREE.Color("#ff8a4a"), grey = new THREE.Color("#6a4a68"), pale = new THREE.Color("#d8c4d4"); mesh.frustumCulled = false; mesh.castShadow = false; y.extra.push(mesh);
+  // Round and soft at the edges, or a column of smoke looks like a bunch of grapes.
+  if (!software) { mesh.geometry.setAttribute("normal", mesh.geometry.getAttribute("position").clone()); const soft = mesh.material as THREE.Material; soft.transparent = true; soft.depthWrite = false; patch(soft, { key: "smoke", last: "float f = abs(dot(normalize(vNormal), normalize(vViewPosition))); gl_FragColor.a = smoothstep(.02, .85, f) * .8;" }); mesh.renderOrder = 3; }
   y.moving.push((time) => { let n = 0; for (const [i, v] of vents.entries()) for (let j = 0; j < each; j++, n++) { const u = (time / v.long + j / each + i * 0.37) % 1, big = v.r > 5; o.position.set(v.x + (u * u * 0.55 + Math.sin(j * 2.4 + i) * 0.07) * v.up, v.y + u * v.up, v.z + Math.cos(j * 1.7) * 0.07 * v.up + u * v.up * 0.1); o.scale.setScalar(v.r * (0.35 + u * 1.1) * Math.min(1, u * 8, (1 - u) * 5)); o.rotation.set(j, u * 2 + j, 0); o.updateMatrix(); mesh.setMatrixAt(n, o.matrix); mesh.setColorAt(n, big ? c.copy(warm).lerp(grey, Math.min(1, u * 3)) : c.copy(pale)); } mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; });
 }
 
