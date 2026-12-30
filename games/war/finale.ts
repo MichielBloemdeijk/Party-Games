@@ -48,19 +48,22 @@ export class Finale extends shared.Finale {
     return sent;
   }
 
+  /** A full hold wins the battle in any act. Rivals must be allowed to attack for the whole countdown. */
+  protected override squeeze(dt: number): void {
+    const s = this.state;
+    if (s.shield) {
+      delete s.grip;
+      dt -= s.shield;
+      if (dt <= 0) return;
+    }
+    super.squeeze(dt, true);
+  }
+
   override tick(dt: number): void {
-    const s = this.state, { act, left, phase } = s, before = [...s.moves];
+    const s = this.state, phase = s.phase;
     super.tick(dt);
     if (phase === "map" && s.phase === "game") joinArcs(s);
     if (s.shield) { s.shield -= dt; if (s.shield <= 0) delete s.shield; }
-    // An act that ends early was no warning. Whoever was on the way to a planet that is gone now turns around.
-    if (left - dt <= 0 || (s.phase === "map" && s.act === act)) return;
-    for (const m of before) if (m.at < 1 && s.nodes[m.to].gone) {
-      const back = s.nodes[m.from].gone ? s.nodes.find((n) => n.home && n.owner === m.side) : s.nodes[m.from];
-      if (!back) continue;
-      const at = back.armies[m.side] ??= shared.armyOf();
-      for (const u of shared.UNIT_IDS) at[u] += m.army[u];
-    }
   }
 
   /** Read the result before the scoreboard rounds crowns and fleet strength. */

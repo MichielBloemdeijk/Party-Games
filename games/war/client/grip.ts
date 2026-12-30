@@ -1,19 +1,19 @@
 import { FINALE, sizeOf } from "../finale.ts";
 import type { Front } from "../schema.ts";
 
-/** Somebody holds every planet, and `left` seconds from now that ends the act. `wins` in the last one. */
-export interface Grip { side: number; left: number; wins: boolean }
-/** Only when it comes before the end of the clock. Otherwise the crowns decide, and there is nothing to warn about. */
+/** Somebody holds every planet and is this many seconds away from winning the battle. */
+export type Grip = NonNullable<Front["grip"]>;
+/** Only show a countdown that can finish before this act runs out. */
 export function gripOf(front: Front | null): Grip | null {
-  if (!front?.grip || front.phase !== "map" || front.pause > 0 || front.grip.left + 0.15 >= front.left) return null;
-  return { ...front.grip, wins: front.act >= front.acts };
+  if (!front?.grip || front.phase !== "map" || front.pause > 0 || front.shield || front.grip.left + 0.15 >= front.left) return null;
+  return front.grip;
 }
 
-/** What changed between two reports: it begins, somebody took a planet back, or nobody did in time. */
-export type Turn = { k: "begins"; grip: Grip } | { k: "broken"; from: number; by: number; planet: number } | { k: "held"; side: number };
+/** What changed between two reports: it begins or somebody takes a planet back. The results handle a win. */
+export type Turn = { k: "begins"; grip: Grip } | { k: "broken"; from: number; by: number; planet: number };
 export function turnOf(was: Front, now: Front): Turn | null {
   const before = gripOf(was), grip = gripOf(now);
-  if (before && (now.act > was.act || now.phase !== "map")) return { k: "held", side: before.side };
+  if (now.act !== was.act || now.phase !== "map") return null;
   if (before && now.grip?.side !== before.side) {
     const planet = now.nodes.findIndex((v, i) => !v.home && !v.gone && was.nodes[i].owner === before.side && v.owner !== before.side);
     if (planet >= 0) return { k: "broken", from: before.side, by: now.nodes[planet].owner, planet };

@@ -70,20 +70,22 @@ test("a custom map with disconnected planets keeps its own lanes", () => {
   expect(s.nodes[12].next.every((i) => s.nodes[i].home)).toBe(true);
 });
 
-test("an early finish connects the next act without changing the saved map or consuming random draws", () => {
+test("a saved first-act hold ends the battle without eating planets or drawing lots", () => {
   const f = battle(8, 2, 1), s = f.state;
   s.nodes.forEach((n, i) => {
     if (n.home) return;
     n.owner = 0; n.armies = { 0: armyOf(3) };
     n.doomed = ![8, 10, 12, 14, 15].includes(i);
   });
+  delete s.shield;
   s.grip = { side: 0, left: 0.01 };
   const saved = structuredClone(s);
   const resumed = new Finale(() => { throw new Error("unexpected draw"); }, s);
   expect(s).toEqual(saved);
   resumed.tick(0.05);
-  expect(s.phase).toBe("game");
-  expect(groups(s.nodes, [8, 10, 12, 14, 15])).toBe(1);
+  expect(s).toMatchObject({ phase: "over", act: 1, swept: true, winner: 0 });
+  expect(s.nodes.every((n) => !n.gone)).toBe(true);
+  expect(resumed.played([1, 0])).toBe(false);
   expect(s.crowns[0]).toBeCloseTo(16 * s.seconds / 10);
 });
 
