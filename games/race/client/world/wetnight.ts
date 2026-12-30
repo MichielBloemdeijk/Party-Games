@@ -85,6 +85,22 @@ export function roof(k: Kit, x: number, top: number, z: number, w: number, d: nu
   if (r() < 0.35) { const c = NEON[Math.floor(r() * 5)]; for (const e of [-1, 1]) { k.box(0, 0.45, (e * d) / 2 + e * 0.14, w, 0.16, 0.08, { color: c, glow: 2.2, foot: 1 }); k.box((e * w) / 2 + e * 0.14, 0.45, 0, 0.08, 0.16, d, { color: c, glow: 2.2, foot: 1 }); } }
 }
 
+/** A large sign high on a house further back, so that a wall of windows has a shape: upright in neon, or a lit board on its roof. `turn` makes +z the way out. */
+export function skySign(k: Kit, x: number, street: number, z: number, turn: number, wide: number, high: number, cell: Cell, seed: number): void {
+  const r = dice(seed), c = NEON[Math.floor(r() * 5)], neon: Paint = { color: c, glow: 2.4, foot: 1 };
+  k.put(x, street, z, turn);
+  if (r() < 0.5 && high > 12) {
+    const long = Math.min(high * 0.55, 13), a = (r() < 0.5 ? -1 : 1) * (wide / 2 - 0.9), y0 = high - long - 1.5;
+    k.box(a, y0, 0.8, 0.4, long, 1.7, DARK, { under: true }); for (const z0 of [0, 1.7]) k.box(a, y0, z0, 0.55, long, 0.16, neon);
+    for (let at = y0 + 0.6; at < y0 + long - 1.4; at += 1.7) { const n = Math.floor(r() * 3); k.box(a, at, 0.85, 0.55, 0.24, 1.1, neon); k.box(a, at + 0.9, 0.85, 0.55, 0.24, n ? 1.1 : 0.5, neon); k.box(a, at, n === 1 ? 0.45 : 1.25, 0.55, 1.1, 0.24, neon); }
+  } else {
+    const w = Math.min(wide - 1, 10), h = w * 0.3;
+    for (const e of [-1, 1]) k.beam([e * w * 0.35, high, -0.6], [e * w * 0.35, high + 1.2, -0.6], 0.2, IRON);
+    k.box(0, high + 1.1, -0.6, w + 0.4, h + 0.4, 0.25, DARK); k.board(0, high + 1.3, -0.44, w, h, cell, 1.1);
+    for (const e of [1.1, h + 1.4]) k.box(0, high + e, -0.44, w + 0.4, 0.12, 0.1, neon);
+  }
+}
+
 /** One side of a house that looks at the road: a shop with an awning, balconies or an iron stair, and a sign that sticks out. `turn` makes +z the way out. */
 export function facade(y: Yard, x: number, street: number, z: number, turn: number, wide: number, high: number, seed: number): void {
   const k = y.kit, r = dice(seed), pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)];

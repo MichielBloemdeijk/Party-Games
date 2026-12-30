@@ -12,7 +12,7 @@ import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import type { Sides } from "./road.ts";
-import { beacon, cat, facade, fishStall, liner, roof, steam, tiles, umbrella, wetRoad } from "./wetnight.ts";
+import { beacon, cat, facade, fishStall, liner, roof, skySign, steam, tiles, umbrella, wetRoad } from "./wetnight.ts";
 import { boat, container, crane, dave, ferry, palm, stall, string, yacht } from "./shapes.ts";
 
 // A harbour city by night, just after rain: the quay with ships, a drawbridge that stands open, a tunnel below a hotel, and the fish market. What makes it wet and lived in is in wetnight.ts.
@@ -75,6 +75,8 @@ function* build(y: Yard): Steps {
     if (!software) {
       const seed = Math.round((px + 400) * 7 + (pz + 10) * 911), [dx, dz] = toRoad(px, pz);
       if (tall > 13 && free < 40) roof(k, px, STREET + high, pz, w, d, seed);
+      // Further back, a sign here and there, high enough to rise above the houses in front.
+      if (free >= 23 && free < 52 && tall > 14 && seed % 3 === 0) { const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; skySign(k, px + (nx * w) / 2, STREET, pz + (nz * d) / 2, Math.atan2(-nx, nz), nx ? d : w, high, [c.noodles, c.hotel, c.arcade, c.fish, c.ferry][seed % 5], seed); }
       // The sides that look at the road get a front.
       if (near && free < 23) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (nx * dx + nz * dz > 0.6) facade(y, px + (nx * w) / 2, STREET, pz + (nz * d) / 2, Math.atan2(-nx, nz), nx ? d : w, high, seed + nx * 3 + nz * 5);
     }
