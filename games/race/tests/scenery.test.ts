@@ -30,10 +30,10 @@ const MOMENTS = [2.5, 5, 9, 14, 21, 33, 47];
  */
 const KNOWN: { file: string; why: string; at: string[] }[] = [
   { file: "parts.ts", why: "A board beside the road that is wider than the room it has, so that its edge hangs over the road (Yard.sign).", at: ["airport 0: 842-843", "siesta 0: 1082-1083 1300-1301 1440-1441", "harbour 0: 1432-1433", "deep 0: 1043-1044", "volcano 0: 366-367 935-936 970-971", "house 0: 300-301 1829-1830 1903-1904", "bath 0: 344-345 778-792 909-910 1121-1122 1555-1556 1716-1717", "nap 0: 389-390 550-551 617-618 817-818 1052-1053 1338-1339 1768-1769 1830-1831", "funfair 0: 60-61 100-101 840-841 920-921 985-1001 1210-1211 1250-1251 1410-1411 1450-1451 1540-1541 1599-1600 1700-1701 1790-1791 1850-1851 2030-2031 2049-2051 2170-2171", "popup 0: 948-949 1322-1323", "soup 0: 182-183 262-263 470-471 640-641 820-821 940-941 1225-1226 1446-1447 1470-1471 1580-1581 2168-2169"] },
-  { file: "parts.ts", why: "The tyres where a wall ends stand in the mouth of a shortcut (Yard.ends). One in moon is a board there.", at: ["airport 1: 67-69 300-302", "siesta 1: 77-79", "canyon 1: 62-72 233-235", "snow 1: 53-55 307-308", "jungle 1: 64-65 138-140", "deep 1: 49-60", "volcano 1: 30-32 90-93", "aisle 1: 46-47", "aisle 2: 33-34", "aisle 3: 22-40 105-118", "house 1: 134-140", "bath 1: 53-54", "popup 1: 185-187", "moon 1: 30-32 287-290"] },
-  { file: "road.ts", why: "Where two roads meet: the wall or the surface of one stands above the other.", at: ["airport 1: 67-68", "siesta 1: 46-79", "canyon 1: 55-71 230-271", "jungle 1: 136-149", "deep 1: 35-45 329-345", "deep 0: 825-876", "aisle 3: 105-106", "house 0: 1965-2009 2209-2243", "nap 0: 696-716 953-966", "nap 1: 12-22 139-160", "funfair 1: 9-25 198-209", "popup 1: 186-187", "popup 0: 894-901", "soup 1: 33-113 272-285", "soup 0: 1863-1875", "moon 1: 30-32"] },
+  { file: "parts.ts", why: "The tyres where a wall ends stand in the mouth of a shortcut (Yard.ends). One in moon is a board there.", at: ["soup 1: 101-103", "airport 1: 67-69 300-302", "siesta 1: 77-79", "canyon 1: 62-72 233-235", "snow 1: 53-55 307-308", "jungle 1: 64-65 138-140", "deep 1: 49-60", "volcano 1: 30-32 90-93", "aisle 1: 46-47", "aisle 2: 33-34", "aisle 3: 22-40 105-118", "house 1: 134-140", "bath 1: 53-54", "popup 1: 185-187", "moon 1: 30-32 287-290"] },
+  { file: "road.ts", why: "Where two roads meet: the wall or the surface of one stands above the other.", at: ["soup 1: 274-281", "airport 1: 67-68", "siesta 1: 46-79", "canyon 1: 55-71 230-271", "jungle 1: 136-149", "deep 1: 35-45 329-345", "deep 0: 825-876", "aisle 3: 105-106", "house 0: 1965-2009 2209-2243", "nap 0: 696-716 953-966", "nap 1: 12-22 139-160", "funfair 1: 9-25 198-209", "popup 1: 186-187", "popup 0: 894-901", "soup 0: 1863-1875", "moon 1: 30-32"] },
   { file: "airport.ts", why: "Small, and not looked at in a picture.", at: ["airport 1: 66-67", "airport 0: 1636-1637"] },
-  { file: "land.ts", why: "Small, and not looked at in a picture.", at: ["canyon 1: 85-86", "nap 0: 712-716", "popup 0: 891-898", "soup 1: 89-115"] },
+  { file: "land.ts", why: "Small, and not looked at in a picture.", at: ["canyon 1: 85-86", "nap 0: 712-716", "popup 0: 891-898"] },
   { file: "snow.ts", why: "Penguins slide over the shortcut across the lake, and nothing says that they should.", at: ["snow 0: 667-669", "snow 1: 115-144 246-261"] },
   { file: "aisle.ts", why: "Small, and not looked at in a picture.", at: ["aisle 0: 2057-2058"] },
   { file: "house.ts", why: "Things of the party stand at the edge of the road and in the shortcut.", at: ["house 0: 183-197", "house 1: 56-68"] },
@@ -41,7 +41,6 @@ const KNOWN: { file: string; why: string; at: string[] }[] = [
   { file: "index.ts", why: "Small, and not looked at in a picture.", at: ["popup 0: 893-894"] },
   { file: "poppages.ts", why: "Small, and not looked at in a picture.", at: ["popup 0: 1619-1625"] },
   { file: "popup.ts", why: "Cut-outs of paper reach over the road.", at: ["popup 0: 56-57 99-103 751-753 855-857 929-931 1011-1013 1119-1121 1375-1376"] },
-  { file: "soup.ts", why: "The pot and the land around it stand in the shortcut.", at: ["soup 1: 67-69 101-103"] },
 ];
 /** How many metres a place may move before it counts as another one. */
 const NEAR = 3;
