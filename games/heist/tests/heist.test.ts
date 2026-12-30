@@ -357,7 +357,7 @@ test("a car drives out of town, loses something at every bin, and throws things 
     g.put(a, d); g.press(a, { a: true });
     if (!bins) g.s.bins.forEach((_, i) => { g.s.bins[i] = 1; });
     g.s.clock = 0.01; g.run(0.05 + g.sim.mode.door);
-    for (let t = 0; g.s.stage === "chase" && t < 20; t += DT * 2) { g.run(DT, (k) => (k === a ? input : {})); g.run(DT); }
+    for (let t = 0; g.s.stage === "chase" && t < g.sim.mode.chase + 1; t += DT * 2) { g.run(DT, (k) => (k === a ? input : {})); g.run(DT); }
     return { left: g.s.cars[0].things, x: p.x, y: p.y, w: g.sim.ground.place.w, h: g.sim.ground.place.h, blocks: g.saw("block"), police: g.fx.filter((f) => f.k === "hit" && f.n === 4).length };
   };
   const idle = drive({}), busy = drive({ a: true }), clear = drive({ a: true }, false);
@@ -383,6 +383,8 @@ test("every building has one prize, and everybody hears who has it", () => {
 
 test("the ones without a seat hold on to the bumper or throw cones, and the money is shared like that", () => {
   const g = game(6); g.clear(); g.sim.alarm();
+  // Isolate how the original $60k is split from the damage taken during the chase.
+  g.sim.rules.gateLoss = g.sim.rules.impactLoss = 0;
   const [[a, pa], [b, pb], [c, pc]] = g.crew(1), d = g.sim.ground.dock(0), car = g.sim.ground.place.cars[0];
   for (const [k] of g.crew(2)) g.put(k, { x: car.x < 10 ? g.sim.ground.place.w - 9 : 9, y: g.sim.ground.place.h / 2 });
   const loot = g.sim.addLoot("safe", d.x, d.y, 0, 60); g.sim.things.get(loot)!.trail.set(c, 1); g.sim.stow(0, loot);
@@ -423,7 +425,7 @@ test("once every seat is taken there is one last chance, and it is in slow motio
   expect(g.s.slow).toBeCloseTo(g.sim.rules.slow);
   const before = g.s.clock; g.run(0.5);
   expect(before - g.s.clock).toBeCloseTo(0.5 * g.sim.rules.slow, 1);
-  g.run(5);
+  g.run(3.5);
   expect([g.s.stage, g.s.slow]).toEqual(["door", 1]);
 });
 

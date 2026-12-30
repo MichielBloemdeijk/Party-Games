@@ -140,7 +140,7 @@ export class Controls {
     this.base.classList.toggle("live", !!s);
     this.base.classList.toggle("steer", road !== null);
     if (road !== null) this.base.style.setProperty("--road", `${road}rad`);
-    this.acts.a.classList.toggle("idle", ready[0] === 0 && (labels[0] === "Get in" || labels[0] === "Grab" || labels[0] === "Pull"));
+    this.acts.a.classList.toggle("idle", ready[0] === 0 && (labels[0] === "Get in" || labels[0] === "Zip in" || labels[0] === "Grab" || labels[0] === "Pull"));
     this.base.style.translate = s ? `${s.ox - this.base.offsetLeft - 62}px ${s.oy - this.base.offsetTop - 62}px` : "";
     this.knob.style.translate = s ? `${(s.x / d) * REACH}px ${(s.y / d) * REACH}px` : "";
     ACTS.forEach((k, i) => {

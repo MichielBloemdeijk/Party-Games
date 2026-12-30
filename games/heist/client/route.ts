@@ -136,7 +136,7 @@ export class RouteMap {
       this.doors.setAttribute("d", site.doors.map((d, n) => state.locks[n] ? `M${d.x} ${d.y}h${d.flat ? 2 : 1}v${d.flat ? 1 : 2}h-${d.flat ? 2 : 1}Z` : "").join(""));
     }
     const { at, kind } = destination(state, ground, p);
-    const key = [team, locks, state.broken.length, car.hasKey, !!p.hold, kind, nodeOf(site, at), nodeOf(site, p)].join("/");
+    const key = [team, locks, state.broken.length, car.hasKey, car.gone, !!p.hold, kind, nodeOf(site, at), nodeOf(site, p)].join("/");
     const scale = Math.max(site.w, site.h) / 130;
     const show = (m: Mark, x: number, y: number, angle = 0) => {
       const { pin, item } = this.markers.get(m)!;
@@ -150,8 +150,9 @@ export class RouteMap {
       this.trace.setAttribute("d", path);
       this.panel.style.setProperty("--car", TEAM_COLORS[team]);
       this.panel.style.setProperty("--to", kind === "car" ? "#77ffdf" : MARK[kind].color);
-      this.panel.setAttribute("aria-label", `Floor plan, route to ${MARK[kind].name.toLowerCase()}`);
-      setText(this.label, MARK[kind].name);
+      const name = kind === "car" && car.gone ? "Pickup bay" : MARK[kind].name;
+      this.panel.setAttribute("aria-label", `Floor plan, route to ${name.toLowerCase()}`);
+      setText(this.label, name);
       for (const { pin, item } of this.markers.values()) { pin.style.display = "none"; item.hidden = true; }
       const parked = site.cars[team - 1], dock = ground.dock(team - 1);
       show("car", parked.x + (parked.x - dock.x) * .75, parked.y + (parked.y - dock.y) * .75);
@@ -159,7 +160,7 @@ export class RouteMap {
       if (v && kind !== "vault" && Math.hypot(v.x + v.w / 2 - at.x, v.y + v.h / 2 - at.y) > 4) show("vault", v.x + v.w / 2, v.y + v.h / 2);
       if (kind !== "car") show(kind, at.x, at.y);
     }
-    if (kind === "car") setText(this.tip, p.hold ? "Bring loot close to load it." : state.stage === "alarm" ? "Get in before time runs out." : "Get in when the alarm rings.");
+    if (kind === "car") setText(this.tip, car.gone ? "Load here and zip into your seat." : p.hold ? "Bring loot close to load it." : state.stage === "alarm" ? "Get in before time runs out." : "Get in when the alarm rings.");
     else if (kind === "key") setText(this.tip, "Walk over it. Your crew gets a key.");
     else if (!locks.includes("1")) setText(this.tip, "All doors open. Follow the trail.");
     else if (!car.hasKey) setText(this.tip, "Pick the orange locks by hand.");

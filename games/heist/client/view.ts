@@ -10,12 +10,13 @@ import { gripSpot } from "../body.ts";
 import { BLOCK, HALF } from "../getaway.ts";
 import type { Ground } from "../ground.ts";
 import { CAMERA_WIDE, cameraAim, guardSight, laserOn } from "../guards.ts";
-import { DOOR, LANE, onRoad, onWay, wayOut } from "../place.ts";
+import { DOOR, LANE, lap, onRoad, onWay, wayOut } from "../place.ts";
 import { CHASE, DIZZY, FLY, HELD, LOOK, cargoOf, type Car, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Beam, Cone, Glints, Puffs, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
 import { BACK, Ride, policeCar, roofLights } from "./cars.ts";
+import { RoadGate } from "./road-gate.ts";
 import { KeyStands } from "./keys.ts";
 import { Finale } from "./finale.ts";
 import { place as light } from "./glow.ts";
@@ -31,7 +32,7 @@ export interface Spot { x: number; y: number; aim: number }
 interface Actor { hero: Hero; key: string; x: number; y: number; h: number; /** From where it was to where it is now, in a moment. */ ox: number; oy: number; as: string; seat: [number, number]; kick: number; kickSide: number; toss: number; joy: number; aim: number; speed: number; flash: number; hop: number; step: number; cuffs: THREE.Group; cap: THREE.Group }
 interface Thing { l: Loot; obj: THREE.Group; kind: string; x: number; y: number; a: number; h: number; wob: number; speed: number; tilt: number; lean: number }
 interface Watch { hero: Hero; x: number; y: number; a: number; speed: number; cone: Cone; mark: THREE.Sprite; pop: number; mood: number }
-interface Wheels { car: Ride; s: number; side: number; out: number; tilt: number; /** Fades out after every pull, 1 to 0, and on which side of the car they pull. */ jerk: number; way: number; crew: string[]; pile: THREE.Group; cargo: string; falling: { o: THREE.Object3D; h: number; v: number; to: number }[] }
+interface Wheels { car: Ride; s: number; side: number; out: number; vault: number; tilt: number; /** Fades out after every pull, 1 to 0, and on which side of the car they pull. */ jerk: number; way: number; crew: string[]; pile: THREE.Group; cargo: string; falling: { o: THREE.Object3D; h: number; v: number; to: number }[] }
 interface Cop { obj: THREE.Group; red: THREE.Mesh; blue: THREE.Mesh; x: number; y: number; a: number }
 
 const small = matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 600;
@@ -44,6 +45,7 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   private keys?: KeyStands;
+  private roadGate?: RoadGate;
   readonly camera = new THREE.PerspectiveCamera(30, 1, 1, 170);
   readonly fx = new Effects(this.scene);
   readonly feel = new Feel();
@@ -185,11 +187,14 @@ export class View {
     this.end(state, dt);
     this.drawCars(state, content, ground, dt, loud);
     this.drawBlocks(loud && !this.fin, dt);
+    const ride = state.cars[(self?.seat || self?.bumper || 0) - 1];
+    if (ride?.gone) this.roadGate ??= new RoadGate(this.scene);
+    this.roadGate?.update(loud && !wide ? ride : undefined, ground.place, this.now, dt);
     this.drawLoot(state, content, pos, dt, wide);
     this.drawPeople(state, content, this.spectator ? "" : me, pos, dt);
     this.drawGuards(state, content, ground, dt, wide);
     this.drawBits(state, dt); this.opening(dt);
-    if (!this.fin) this.drawPolice(state, ground, dt, loud, content);
+    if (!this.fin) this.drawPolice(state, ground, dt, loud, content, self?.seat || self?.bumper || 0);
     this.rays.step(dt); this.glints.step(dt); this.puffs.step(dt); puddle.uniforms.now.value = this.now;
     if (Math.random() < dt * 14 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.puffs.add(d.x, 0.1, d.y, { up: 1.5, vx: 0.3, size: 1.1, life: 2.6, alpha: 0.3, wide: 0.5 }); }
     this.move(state, ground, mine, self, dt, real, wide);
@@ -235,7 +240,7 @@ export class View {
 
   private drawCars(state: HeistState, content: Content, ground: Ground, dt: number, loud: boolean): void {
     const P = ground.place;
-    while (this.rides.length < state.cars.length) { const n = this.rides.length, c = state.cars[n], car = new Ride(TEAM_COLORS[n + 1], n % 4, c.seats), pile = new THREE.Group(); car.body.add(pile); this.scene.add(car.obj); this.rides.push({ car, s: c.s, side: c.side, out: wayOut(P, P.cars[n]?.s ?? c.s), tilt: 0, jerk: 0, way: 1, crew: [], pile, cargo: "", falling: [] }); }
+    while (this.rides.length < state.cars.length) { const n = this.rides.length, c = state.cars[n], car = new Ride(TEAM_COLORS[n + 1], n % 4, c.seats), pile = new THREE.Group(); car.body.add(pile); this.scene.add(car.obj); this.rides.push({ car, s: c.s, side: c.side, out: wayOut(P, P.cars[n]?.s ?? c.s), vault: 0, tilt: 0, jerk: 0, way: 1, crew: [], pile, cargo: "", falling: [] }); }
     this.rides.forEach((r, i) => {
       const c = state.cars[i];
       if (!c) return;
@@ -248,16 +253,27 @@ export class View {
         r.car = car;
         r.crew = [];
       }
-      const k = Math.abs(c.s - r.s) > 5 ? 1 : 1 - Math.exp(-18 * dt), alarm = state.stage === "alarm" && state.phase === "playing";
+      r.out = c.out || (c.gone ? Infinity : wayOut(P, P.cars[i]?.s ?? c.s));
+      const k = Math.abs(c.s - r.s) > 5 ? 1 : 1 - Math.exp(-18 * dt), alarm = !c.gone && state.stage === "alarm" && state.phase === "playing";
       r.s += (c.s - r.s) * k; r.tilt += ((c.side - r.side) * 6 - r.tilt) * Math.min(1, dt * 8); r.side += (c.side - r.side) * k;
       const at = this.carAt(i), o = r.car.obj; o.visible = !this.fin || this.order.includes(i);
       // Follow the same arc for wheels, loot, passengers and everybody on the bumper.
       const distance = r.s - r.out - BLOCK, flight = !this.fin && c.gone ? Math.max(0, Math.min(1, (distance + 1.8) / 8)) : 0;
-      const height = 6.4 * flight * (1 - flight);
+      // Vault over occupied parking bays while a rival is still boarding. Finish the arc even if they leave.
+      if (!c.gone || this.fin || r.s > r.vault + 7) r.vault = 0;
+      if (c.gone && !r.vault && !this.fin && state.stage === "alarm") {
+        const length = lap(P);
+        for (const other of state.cars) if (!other.gone) {
+          const ahead = ((other.s - r.s) % length + length) % length;
+          if (ahead <= 7) { r.vault = r.s + ahead; break; }
+        }
+      }
+      const jump = r.vault ? Math.max(0, Math.min(1, (r.s - r.vault + 7) / 14)) : 0;
+      const height = 6.4 * flight * (1 - flight) + 10 * jump * (1 - jump);
       if (o.position.y > 0 && !height && !this.fin) {
         r.car.bump(4); this.fx.dust(at.x, at.y, 9); this.fx.sparks(at.x, 0.14, at.y, 10, "#ffd27a", { speed: 4, up: 2 });
       }
-      o.position.set(at.x, height, at.y); o.rotation.set(0, -at.a, Math.sin(flight * 2 * Math.PI) * 0.24);
+      o.position.set(at.x, height, at.y); o.rotation.set(0, -at.a, Math.sin((flight + jump) * 2 * Math.PI) * 0.24);
       const street = this.building!.street;
       street.beams[i].set(at.x, at.y, Math.cos(at.a), Math.sin(at.a));
       const pulse = 0.62 + 0.33 * Math.sin(this.now * 6.8 + i);
@@ -277,7 +293,7 @@ export class View {
       if (r.cargo !== c.cargo) this.packCar(r, c, content);
       r.falling = r.falling.filter((f) => { f.v -= 22 * dt; f.h += f.v * dt; if (f.h < 0) { f.h = 0; if (f.v < -2.5) { r.car.bump(f.v * 0.35); f.v *= -0.35; } else { f.o.position.y = f.to; return false; } } f.o.position.y = f.to + f.h; return true; });
       const cos = Math.cos(at.a), sin = Math.sin(at.a);
-      if (c.gone) { if (Math.random() < dt * 40) this.puffs.add(at.x - cos * 2.1, 0.3, at.y - sin * 2.1, { up: 1.3, vx: -cos * 1.4, vz: -sin * 1.4, wide: 1, size: 1.1, life: 0.9, alpha: 0.6 }); if (Math.random() < dt * 20) this.fx.burst(at.x - cos * 1.2, 0.1, at.y - sin * 1.2, 1, "#9fc6e8", { speed: 3, up: 2.4, size: 0.12, life: 0.4 }); }
+      if (c.gone && height < 0.2) { if (Math.random() < dt * 40) this.puffs.add(at.x - cos * 2.1, 0.3, at.y - sin * 2.1, { up: 1.3, vx: -cos * 1.4, vz: -sin * 1.4, wide: 1, size: 1.1, life: 0.9, alpha: 0.6 }); if (Math.random() < dt * 20) this.fx.burst(at.x - cos * 1.2, 0.1, at.y - sin * 1.2, 1, "#9fc6e8", { speed: 3, up: 2.4, size: 0.12, life: 0.4 }); }
       else if (Math.random() < dt * (loud ? 16 : 5)) this.puffs.add(at.x - cos * 2.15 - sin * 0.55, 0.28, at.y - sin * 2.15 + cos * 0.55, { up: 0.6, vx: -cos * 1.3, vz: -sin * 1.3, wide: 0.3, size: loud ? 0.65 : 0.5, life: 1.1, alpha: 0.5 });
       if (c.beep > 0 && Math.sin(this.now * 14) > 0.6) for (const z of [-0.6, 0.6]) this.fx.glow(at.x + cos * 2 - sin * z, 0.8, at.y + sin * 2 + cos * z, 0.6, "#ffcf4a", 0.1, 0.6);
     });
@@ -465,17 +481,19 @@ export class View {
   }
 
   /** The police comes closer all the time that the alarm rings, and is there when the cars leave. */
-  private drawPolice(state: HeistState, ground: Ground, dt: number, loud: boolean, content: Content): void {
+  private drawPolice(state: HeistState, ground: Ground, dt: number, loud: boolean, content: Content, focus: number): void {
     const P = ground.place, on = loud || (state.stage === "tally" && state.phase === "playing"), many = 3;
     light.cops.value.forEach((c) => { c.z = 0; });
     if (!on) { for (const c of this.cops) c.obj.visible = false; return; }
     while (this.cops.length < many) { const obj = policeCar(), [red, blue] = roofLights(); obj.add(red, blue); this.scene.add(obj); this.cops.push({ obj, red, blue, x: 0, y: 0, a: 0 }); }
     const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], left = state.stage === "alarm" ? state.clock : 0, gone = [...state.cars].map((c, i) => ({ c, i })).filter(({ c }) => c.gone);
+    // There are three sets of headlights. Always give the crew on screen a pursuer.
+    if (gone.length > many) gone.sort((a, b) => Number(b.i + 1 === focus) - Number(a.i + 1 === focus));
     this.cops.forEach((c, i) => {
       // They come in over the roads that lead out of town, and wait at a corner.
       const far = Math.max(0, left - 1.2 - i * 0.7) * 5.2, W = P.w - LANE, H = P.h - LANE, [x, y, a] = [[-far + 1.5 - 4, LANE, 0], [W, -far - 2, Math.PI / 2], [P.w + far + 2, H, Math.PI]][i];
       let at = { x: x + 0, y, a };
-      if ((state.stage === "chase" || state.stage === "tally") && gone.length) { const g = gone[i % gone.length], r = this.rides[g.i], row = Math.floor(i / gone.length); if (r) at = onWay(P, r.s - 4.6 - g.c.gap * 0.62 - row * 4.6 - Math.sin(this.now * 0.9 + i) * 0.3, r.side * 0.5 + Math.sin(this.now * 1.7 + i * 2) * 0.5, r.out); }
+      if (gone.length) { const g = gone[i % gone.length], r = this.rides[g.i], row = Math.floor(i / gone.length); if (r) at = onWay(P, r.s - 4.6 - g.c.gap * 0.62 - row * 4.6 - Math.sin(this.now * 0.9 + i) * 0.3, r.side * 0.5 + Math.sin(this.now * 1.7 + i * 2) * 0.5, r.out); }
       const k = Math.hypot(at.x - c.x, at.y - c.y) > 26 ? 1 : 1 - Math.exp(-dt * 5);
       c.x += (at.x - c.x) * k; c.y += (at.y - c.y) * k; c.a += turn(c.a, at.a) * k;
       c.obj.visible = true; c.obj.position.set(c.x, Math.abs(Math.sin(this.now * 14 + i)) * 0.03, c.y); c.obj.rotation.y = -c.a;
@@ -541,7 +559,7 @@ export class View {
       case "fall": e.dust(f.x, f.y, 8); a?.hero.act("land"); if (mine) { F.hit(0.12); e.shake(0.5); } break;
       case "caught": this.smack(f.x, 1.2, f.y, 0.8); e.burst(f.x, 1, f.y, 12, "#dfe6f5", { speed: 4, size: 0.13 }); if (mine) { F.hit(0.14); F.punch(0.6); e.shake(0.4); } break;
       case "free": e.sparks(f.x, 1, f.y, 14, "#dfe6f5"); if (a) a.hop = 0.6; break;
-      case "sit": { const c = this.rides[f.n - 1]; c?.car.bump(6); e.dust(f.x, f.y, 5); if (a) { a.hop = 1; a.joy = 1; } break; }
+      case "sit": { const c = this.rides[f.n - 1]; if (mine && state.cars[f.n - 1]?.gone) this.cut = true; c?.car.bump(6); e.dust(f.x, f.y, 5); if (a) { a.hop = 1; a.joy = 1; } break; }
       case "kick": case "pull": {
         const c = this.rides[f.n - 1]; this.smack(f.x, 1.1, f.y, 1.3); e.dust(f.x, f.y, 7); c?.car.bump(f.k === "pull" ? 9 : 5);
         if (a && f.k === "pull") { a.hop = 1; a.flash = 0.7; }
@@ -554,6 +572,11 @@ export class View {
       case "spill": this.rides[Number(f.id) - 1]?.car.bump(8); e.burst(f.x, 0.8, f.y, 12, "#ffd84a", { speed: 4, up: 6, size: 0.16 }); this.glints.add(f.x, 0.8, f.y, 2.2); break;
       case "block": this.breakBlock(f.x, f.y, f.a); e.burst(f.x, 0.8, f.y, 30, "#ff8a3a", { speed: 9, up: 7, size: 0.24, a: f.a, cone: 1.6 } as never); e.sparks(f.x, 0.6, f.y, 30, "#ffd27a", { speed: 8, up: 5 }); e.dust(f.x, f.y, 10); e.shake(0.5 * close); break;
       case "prize": if (f.n) { e.confetti(f.x, 1.4, f.y, 40, { speed: 6, up: 8 } as never); e.ring(f.x, f.y, 4, "#ffd45a", 0.7, 0.06, 0.6); this.glints.add(f.x, 1.6, f.y, 3); } else { e.sparks(f.x, 1.2, f.y, 24, "#ffd45a", { speed: 5, up: 6 }); e.ring(f.x, f.y, 3, "#ffd45a", 0.6); } break;
+      case "gate": e.ring(f.x, f.y, 3.2, "#66ffc3", 0.35, 0.08); break;
+      case "cover": e.ring(f.x, f.y, 3.5, "#60d9ff", 0.5, 0.08); break;
+      case "clear": e.sparks(f.x, 0.6, f.y, 18, "#79ffcb", { speed: 4, up: 3 }); if (state.players.get(me)?.seat === Number(f.id)) buzz(35); break;
+      case "closed":
+      case "crash": this.smack(f.x, 0.75, f.y, 1.4); this.rides[Number(f.id) - 1]?.car.bump(10); if (state.players.get(me)?.seat === Number(f.id)) { buzz(110); e.shake(0.35); } break;
       case "alarm": e.shake(0.8); F.hit(0.12); break;
       case "shut": e.shake(0.3); for (const r of this.rides) r.car.bump(4); break;
       case "go": this.puffs.add(f.x, 0.3, f.y, { n: 24, wide: 5, up: 1.6, size: 1.7, life: 1.4, alpha: 0.7 }); break;
@@ -584,7 +607,13 @@ export class View {
   private drawBlocks(on: boolean, dt: number): void {
     const P = this.ground!.place;
     this.rides.forEach((r, i) => {
-      let b = this.blocks[i]; if (!b) { b = { obj: blockModel(), broken: 0, a: 0, flies: [] }; const q = onWay(P, r.out + BLOCK, 0, r.out); b.obj.position.set(q.x, 0, q.y); b.obj.rotation.y = -q.a; this.scene.add(b.obj); this.blocks.push(b); }
+      let b = this.blocks[i];
+      if (!b) { b = { obj: blockModel(), broken: 0, a: 0, flies: [] }; this.scene.add(b.obj); this.blocks.push(b); }
+      if (!Number.isFinite(r.out)) { b.obj.visible = false; return; }
+      if (!b.broken) {
+        const q = onWay(P, r.out + BLOCK, 0, r.out);
+        b.obj.position.set(q.x, 0, q.y); b.obj.rotation.y = -q.a;
+      }
       b.obj.visible = on && b.broken < 1.6; if (!b.broken || !b.obj.visible) return;
       b.broken += dt; b.obj.children.forEach((c, k) => { const f = b.flies[k]; f.y -= 20 * dt; c.position.x += f.x * dt; c.position.z += f.z * dt; c.position.y = Math.max(0.1, c.position.y + f.y * dt); if (c.position.y > 0.1) c.rotation.z -= f.r * dt; });
     });
@@ -594,7 +623,7 @@ export class View {
 
   private move(state: HeistState, ground: Ground, a: Actor | undefined, self: Player | undefined, dt: number, real: number, wide: boolean): void {
     const P = ground.place, shape = innerWidth / Math.max(1, innerHeight), upright = Math.max(1, Math.min(1.5, 1 / shape)), live = state.phase === "playing", s = this.shot, half = Math.tan(this.camera.fov / 2 * rad);
-    const start = live ? state.stage : state.phase; if (start !== this.before) { if (start === "countdown" || start === "plan" || start === "door") this.intro = 0; if (this.before === "door") this.cut = true; this.before = start; } this.intro += real;
+    const start = live ? state.stage : state.phase; if (start !== this.before) { if (start === "countdown" || start === "plan" || start === "door") this.intro = 0; if (this.before === "door" || (this.before === "chase" && start === "quiet")) this.cut = true; this.before = start; } this.intro += real;
     // How much is in the picture: the whole building, or you.
     const all = Math.max((P.h - 6) * 0.86 / (1 - this.below), Math.min(56, (P.w - 4) / shape)), team = Math.max(0, (self?.team || 1) - 1), own = this.carAt(self?.seat ? self.seat - 1 : team);
     let to: Shot = { x: P.w / 2, y: P.h / 2 + 0.6 + all * this.below * 0.56, zoom: all, tilt: 57, yaw: 0 }, speed = 3.4;
@@ -611,11 +640,14 @@ export class View {
         to.tilt = 46; to.yaw = Math.sin(this.now * 0.31) * 0.16;
       }
       // In the car: close by, looking at the road ahead.
-      const ride = state.stage === "chase" ? self?.seat || self?.bumper || 0 : 0;
+      const aboard = self?.seat || self?.bumper || 0, ride = state.cars[aboard - 1]?.gone ? aboard : 0;
       if (ride && self) {
         const c = this.carAt(ride - 1), r = this.rides[ride - 1], distance = r.s - r.out;
-        const ahead = self.bumper ? -0.5 : 1.75;
-        to = { x: c.x + Math.cos(c.a) * ahead, y: c.y + Math.sin(c.a) * ahead - 0.4, zoom: this.zoom * 0.88 * upright, tilt: 48, yaw: Math.cos(c.a) * -0.1 }; speed = 8;
+        // Keep the arrows in frame on portrait phones and lead into the bend instead of across the pavement.
+        const ahead = self.bumper ? -0.5 : Math.min(3.2, Math.max(2.6, 1.7 * shape + 0.7));
+        const road = onWay(P, r.s + ahead, r.side, r.out);
+        const zoom = this.zoom * Math.max(0.88 * upright, Math.min(2, 0.82 / shape));
+        to = { x: road.x, y: road.y - 0.4, zoom, tilt: 48, yaw: Math.cos(c.a) * -0.1 }; speed = 8;
         // Cut to the far side of the barrier, facing back towards the building.
         if (distance > 1) {
           this.exitShot = true; this.cut = !leaving; lift = 0.28 + r.car.obj.position.y * 0.8;

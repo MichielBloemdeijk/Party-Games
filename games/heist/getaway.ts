@@ -1,6 +1,7 @@
 import { onRoad, onWay, wayOut, lap, type Place, type Spot } from "./place.ts";
-import { Bit, Car, type Player } from "./schema.ts";
+import { Bit, Car, type HeistState, type Player } from "./schema.ts";
 import { canBoard, lookout, seatsFor } from "./seats.ts";
+import { canOpen, gateTime, inLane, nextGate, NOSE, warningTime } from "./gates.ts";
 import type { HeistSim } from "./sim.ts";
 
 /** How far behind the middle of a car the first person on the bumper hangs, and how much further the next. */
@@ -8,10 +9,20 @@ const BUMPER = 2.45, NEXT = 0.75;
 /** The middle of each half of the road. Cars drive there, and what is in the way stands there. The outside is positive. */
 export const HALF = 0.95;
 /** How wide a car is for what stands on the road, and how far somebody on a bumper can swing. */
-export const HIT = 1.15, NOSE = 1.8;
+export const HIT = 1.15;
 const SWING = 1.5;
 /** How far a car drives on after it left town, and where the police closed the road. */
 export const BEYOND = 26, BLOCK = 7;
+/** Only warn about a bin in this lane, before the car turns off the road. */
+export function binAhead(s: HeistState, place: Place, c: Car, lead: number): boolean {
+  const size = lap(place), out = c.out || Infinity;
+  if (c.s >= out) return false;
+  return place.bins.some((bin, i) => {
+    const d = ((bin.s - c.s) % size + size) % size;
+    return !s.bins[i] && d > NOSE && d < NOSE + c.speed * lead && c.s + d <= out + NOSE && Math.abs(bin.side * HALF - c.side) <= HIT;
+  });
+}
+
 interface Cone { vx: number; vy: number; t: number; by: string }
 
 /** The cars: who sits in them, who pulls them out, who hangs on, and who is left behind with a box of traffic cones. */
@@ -20,7 +31,7 @@ export class Getaway {
   private cones = new Map<string, Cone>();
   private made = 0;
   /** Per car: impact cooldown, time to the next jerk, where it started, where it leaves and protected loot. */
-  private cars: { hit: number; jerk: number; from: number; out: number; keep: number }[] = [];
+  private cars: { hit: number; jerk: number; from: number; out: number; keep: number; ready: number; driving: number; switchTo: number }[] = [];
   /** What fell out of a car. */
   private fallen = new Set<string>();
   private shortcuts = new Set<string>();
@@ -28,7 +39,7 @@ export class Getaway {
 
   reset(place: Place): void {
     this.cones.clear(); this.fallen.clear(); this.shortcuts.clear();
-    this.cars = place.cars.map((c) => ({ hit: 0, jerk: 0, from: c.s, out: wayOut(place, c.s), keep: 0 }));
+    this.cars = place.cars.map((c) => ({ hit: 0, jerk: 0, from: c.s, out: Infinity, keep: 0, ready: 0, driving: 0, switchTo: 0 }));
     place.cars.forEach((c, i) => {
       const car = new Car(); car.s = c.s; car.seats = seatsFor(this.sim.crew[i]);
       car.duo = this.sim.crew[i] === 2;
@@ -50,7 +61,7 @@ export class Getaway {
     const ride = this.sim.state.cars[car - 1];
     if (!ride || p.seat || !canBoard(this.sim.state, p, car) || this.inside(car).length >= ride.seats) return;
     const c = this.sim.ground.place.cars[car - 1], m = this.sim.meta.get(id)!;
-    p.seat = car; p.fixed = true; p.x = c.x; p.y = c.y; p.dashCd = Math.min(p.dashCd, 0.8);
+    p.seat = car; p.fixed = true; Object.assign(p, pose(ride.gone ? this.spot(car - 1) : c)); p.dashCd = Math.min(p.dashCd, 0.8);
     p.bumper = 0; p.left = p.shortcut = false; p.guard = 0;
     if (ride.duo && !ride.driver) ride.driver = id;
     p.belt = 1 + (m.gift ? this.sim.rules.beltGift : 0); m.gift = false; m.task = null; p.pulls = p.row = 0;
@@ -89,7 +100,7 @@ export class Getaway {
   defend(id: string, p: Player): void {
     const c = this.sim.state.cars[p.seat - 1];
     if (c.duo) {
-      if (this.sim.stage !== "chase") return;
+      if (!c.gone) return;
       if (lookout(c, id)) return this.guard(id, p);
     }
     this.kick(id, p);
@@ -97,9 +108,9 @@ export class Getaway {
   /** From a seat: everybody who hangs around the car flies away. */
   kick(id: string, p: Player): void {
     const sim = this.sim, s = sim.state, c = s.cars[p.seat - 1];
-    if (p.dashCd > 0 || c.escaped || (c.duo && sim.stage !== "chase")) return;
-    p.dashCd = sim.rules.kickWait * (sim.stage === "chase" ? 0.5 : 1);
-    if (sim.stage === "chase") {
+    if (p.dashCd > 0 || c.escaped || (c.duo && !c.gone)) return;
+    p.dashCd = sim.rules.kickWait * (c.gone ? 0.5 : 1);
+    if (c.gone) {
       sim.fx("kick", id, p.x, p.y, p.seat);
       for (const [k, q] of this.hanging(p.seat)) {
         if (this.blocked(k, q)) continue;
@@ -114,20 +125,48 @@ export class Getaway {
     for (const [k, q] of hit) sim.shove(k, q, Math.atan2(q.y - at.y, q.x - at.x), 7.5);
   }
 
-  /** The cars with somebody in them leave. Says whether there are any. */
+  /** A pair can be on the road while another crew is still fighting at the door. */
+  private launch(i: number): void {
+    const sim = this.sim, c = sim.state.cars[i];
+    if (c.gone) return;
+    c.gone = true; c.depart = 0; c.speed = sim.rules.roadSpeed; c.gap = sim.rules.policeGap;
+    this.protectLoad(i);
+    for (const [, p] of this.inside(i + 1)) p.dashCd = 0;
+    sim.fx("go", String(i + 1), sim.ground.place.cars[i].x, sim.ground.place.cars[i].y);
+    sim.refresh();
+  }
+
+  /** Includes a late bag brought to the pickup bay after the driver has left. */
+  protectLoad(i: number): void {
+    this.cars[i].keep = Math.max(this.cars[i].keep, Math.ceil(this.sim.stock[i].length / 2));
+  }
+
+  pickup(p: Player, i: number): boolean {
+    return this.sim.stage === "alarm" && !!this.sim.state.cars[i]?.gone && this.canClimb(p, i);
+  }
+
+  /** At the end of boarding, give every moving car a route to the same finish time. */
   go(): boolean {
-    const sim = this.sim, s = sim.state;
+    const sim = this.sim, s = sim.state, P = sim.ground.place;
     let any = false;
     for (let i = 0; i < s.cars.length; i++) {
-      s.cars[i].who = ""; s.cars[i].tug = 0; this.cars[i].keep = Math.ceil(sim.stock[i].length / 2);
-      if (this.inside(i + 1).length) { s.cars[i].gone = any = true; s.cars[i].gap = sim.rules.policeGap; sim.fx("go", String(i + 1), sim.ground.place.cars[i].x, sim.ground.place.cars[i].y); }
+      const c = s.cars[i];
+      c.who = ""; c.tug = 0;
+      if (!c.gone && !this.inside(i + 1).length) continue;
+      this.launch(i); any = true;
+      const exit = wayOut(P, c.s), distance = sim.mode.chase * sim.rules.roadSpeed;
+      const extra = Math.max(0, Math.round((distance - (exit - c.s + BEYOND)) / lap(P)));
+      c.out = exit + extra * lap(P);
+      this.cars[i].out = c.out;
+      c.speed = (c.out - c.s + BEYOND) / (sim.mode.chase - (this.cars[i].driving ? 0 : 0.45));
+      if (!c.gate || c.gate >= c.out) nextGate(c, P, sim.rules);
     }
     s.bits.forEach((b, k) => { if (b.kind !== "water") s.bits.delete(k); });
-    sim.refresh();
     for (const [id, p] of sim.people()) {
       const m = sim.meta.get(id)!;
-      m.task = null; p.busy = 0; p.pulls = p.row = 0; p.belt = 0; p.dashCd = 0;
+      m.task = null; p.busy = 0; p.pulls = p.row = 0; p.belt = 0;
       if (p.seat) continue;
+      p.dashCd = 0;
       sim.letGo(id, true);
       if (p.cuffs > 0) { p.cuffs = 0; p.fixed = false; }
       p.left = true;
@@ -191,6 +230,43 @@ export class Getaway {
     c.gap = Math.min(R.policeGap + 2, c.gap + R.tossGap);
     this.sim.fx("junk", id, p.x, p.y, p.seat, c.gap);
   }
+  switchLane(p: Player): void {
+    const i = p.seat - 1, c = this.sim.state.cars[i];
+    // Double taps and late inputs should finish lining up, even if the first tap already crossed the centre.
+    this.cars[i].switchTo = c.lane || (c.side >= 0 ? -1 : 1);
+  }
+  openGate(id: string, p: Player): void {
+    const c = this.sim.state.cars[p.seat - 1];
+    if (!canOpen(c, this.sim.rules) || (c.duo && c.driver === id && this.inside(p.seat).length > 1)) return;
+    c.open = true;
+    this.sim.fx("gate", id, p.x, p.y, p.seat);
+  }
+
+  /** Scale the actual items so the trunk, shared take and carrying credit always agree. */
+  private value(i: number, change: number): number {
+    const sim = this.sim, before = sim.state.cars[i].total;
+    for (const item of sim.stock[i]) item.value *= 1 + change;
+    sim.count(i);
+    return sim.state.cars[i].total - before;
+  }
+
+  private gate(i: number): void {
+    const sim = this.sim, c = sim.state.cars[i], R = sim.rules;
+    if (!c.gate || c.s + NOSE < c.gate) return;
+    const at = this.spot(i, -NOSE), clean = c.open && inLane(c);
+    c.passed++;
+    let change: number;
+    if (clean) {
+      c.cleared++;
+      c.gap = Math.min(R.policeGap + 2, c.gap + R.tossGap);
+      // Bank each payout separately. A bigger haul earns more, but previous gates never compound.
+      change = R.gateCash + (c.total - c.gateCash) * R.cleanGate;
+      c.gateCash += change;
+      sim.count(i);
+    } else change = this.value(i, -R.gateLoss);
+    sim.fx(clean ? "clear" : inLane(c) ? "closed" : "crash", String(i + 1), at.x, at.y, change, at.a);
+    nextGate(c, sim.ground.place, R);
+  }
   /** If the road is empty, take a side street to intercept the richest car still in town. */
   shortcut(id: string, p: Player): number {
     const lead = this.sim.rules.shortcut, cars = this.sim.state.cars;
@@ -231,14 +307,20 @@ export class Getaway {
     const b = new Bit(), k = `c${++this.made}`;
     Object.assign(b, { kind: "cone", x: p.x, y: p.y, a, r: 0.4 });
     s.bits.set(k, b);
-    this.cones.set(k, { vx: Math.cos(a) * 13, vy: Math.sin(a) * 13, t: 0.6, by: id });
+    const speed = Math.max(13, 1.8 * this.sim.rules.roadSpeed);
+    this.cones.set(k, { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, t: 0.6, by: id });
     this.sim.fx("cone", id, p.x, p.y, 0, a);
   }
-  /** The cheapest thing falls out of a car. Somebody who stayed behind can pick it up. Half of the loot always stays in. */
+  /** The cheapest thing falls out of a car. Somebody who stayed behind can pick it up. The last half stays aboard but can lose value. */
   private spill(car: number): void {
     const sim = this.sim, all = sim.stock[car], P = sim.ground.place;
-    if (all.length <= Math.max(1, this.cars[car].keep)) return;
+    if (!all.length) return;
     if (this.inside(car + 1).some(([id, p]) => this.blocked(id, p))) return;
+    if (all.length <= this.cars[car].keep) {
+      const change = this.value(car, -sim.rules.impactLoss);
+      if (change < 0) sim.say(this.spot(car), `-$${Math.round(-change * 10) / 10}k`, false);
+      return;
+    }
     const i = [...all].sort((a, b) => a.value - b.value)[0], at = this.spot(car, 1.5, sim.state.cars[car].side + (sim.rng() - 0.5) * 1.6);
     all.splice(all.indexOf(i), 1); sim.count(car);
     sim.fx("spill", String(car + 1), at.x, at.y, i.value, Math.max(0, Object.keys(sim.content.loot).indexOf(i.kind)));
@@ -246,14 +328,27 @@ export class Getaway {
     if (sim.lootDef(i.kind).people <= 1 && at.x > 1.5 && at.y > 1.5 && at.x < P.w - 1.5 && at.y < P.h - 1.5) this.fallen.add(sim.addLoot(i.kind, at.x, at.y, at.a, i.value));
   }
 
-  step(dt: number): void { if (this.sim.stage === "alarm") this.fight(dt); else if (this.sim.stage === "chase") this.chase(dt); }
+  step(dt: number): void {
+    if (this.sim.stage === "alarm") this.fight(dt);
+    if (this.sim.stage === "chase" || this.sim.state.cars.some(c => c.gone)) this.chase(dt);
+  }
 
   /** Pulling somebody out: everybody who pulls works on the same person, the one with the loosest belt. */
   private fight(dt: number): void {
     const sim = this.sim, s = sim.state, R = sim.rules;
     for (let i = 0; i < s.cars.length; i++) {
       const c = s.cars[i], my = this.cars[i], inCar = this.inside(i + 1), pull = this.pullers(i + 1);
-      if (c.duo) { this.driver(c, inCar); continue; }
+      if (c.duo) {
+        this.driver(c, inCar);
+        if (c.gone) continue;
+        my.ready = inCar.length === c.seats ? my.ready + dt : 0;
+        const alone = inCar.length === 1 && R.pickup > 0;
+        c.depart = alone ? Math.max(0, (c.depart || R.pickup) - dt) : 0;
+        if ((alone && !c.depart) || (my.ready > 0 && my.ready >= R.boarded)) {
+          this.launch(i); nextGate(c, sim.ground.place, R);
+        }
+        continue;
+      }
       for (const [, p] of inCar) p.belt = Math.max(0, p.belt - dt / R.beltTime);
       // If somebody left, the first puller can sit down without pulling at the next passenger.
       if (inCar.length < c.seats) { c.who = ""; c.tug = 0; continue; }
@@ -275,10 +370,11 @@ export class Getaway {
   }
 
   private chase(dt: number): void {
-    const sim = this.sim, s = sim.state, P = sim.ground.place, L = lap(P), R = sim.rules, all = sim.mode.chase, t = all - s.clock;
+    const sim = this.sim, s = sim.state, P = sim.ground.place, L = lap(P), R = sim.rules;
     for (let i = 0; i < s.cars.length; i++) {
       const c = s.cars[i], my = this.cars[i];
       if (!c.gone) continue;
+      const t = my.driving += dt;
       my.hit = Math.max(0, my.hit - dt);
       // The lookout has both hands free to defend the car. Larger crews share the wheel.
       const where = this.spot(i), out = (id: string) => { const m = sim.meta.get(id)!.cmd; return m.mx * Math.sin(where.a) - m.my * Math.cos(where.a); }, inCar = this.inside(i + 1);
@@ -287,9 +383,14 @@ export class Getaway {
       let steer = 0, hands = 0;
       for (const [id] of inCar) if (!lookout(c, id)) { const force = out(id); if (Math.abs(force) > 0.12) { steer += force; hands++; } }
       steer /= Math.max(1, hands);
+      if (hands || c.side * my.switchTo >= HALF) my.switchTo = 0;
+      if (my.switchTo) steer = my.switchTo;
       c.side = Math.max(-HALF, Math.min(HALF, c.side + (Math.abs(steer) > 0.12 ? steer * 4.2 : (c.side >= 0 ? 1 : -1) * 0.9) * dt));
       const from = c.s;
-      c.s += (my.out - my.from + BEYOND) / (all - 0.8) * Math.min(1, 0.25 + t / 1.6) * dt;
+      // The police close the lane you were using. Give both partners a chance to react.
+      if (!c.lane && gateTime(c) <= warningTime(R)) c.lane = c.side >= 0 ? -1 : 1;
+      c.s += c.speed * Math.min(1, 0.25 + t / 1.6) * dt;
+      this.gate(i);
       for (const [, p] of inCar) Object.assign(p, pose(this.spot(i)));
       this.hanging(i + 1).forEach(([id, p], n) => {
         // The bumper swings from side to side. Lean against it.
@@ -306,7 +407,7 @@ export class Getaway {
         if (my.hit <= 0) { my.hit = 0.6; this.spill(i); }
       });
       // A car that nobody took is pushed aside.
-      for (let j = 0; j < s.cars.length; j++) if (!s.cars[j].gone && Math.abs(s.cars[j].side) < 0.1 && crosses(this.cars[j].from, from + 3.6, c.s + 3.6, L) && c.s < my.out) { s.cars[j].side = 2.6; const q = onRoad(P, this.cars[j].from); sim.fx("ram", "car", q.x, q.y, 1, q.a); }
+      if (sim.stage === "chase") for (let j = 0; j < s.cars.length; j++) if (!s.cars[j].gone && Math.abs(s.cars[j].side) < 0.1 && crosses(this.cars[j].from, from + 3.6, c.s + 3.6, L) && c.s < my.out) { s.cars[j].side = 2.6; const q = onRoad(P, this.cars[j].from); sim.fx("ram", "car", q.x, q.y, 1, q.a); }
       if (from < my.out + BLOCK && c.s >= my.out + BLOCK) { c.escaped = true; const q = this.spot(i); sim.fx("block", String(i + 1), q.x, q.y, 0, q.a); }
       // The police gets closer all the time.
       if (t > 1 && c.s < my.out + BLOCK) c.gap -= R.police * dt;
