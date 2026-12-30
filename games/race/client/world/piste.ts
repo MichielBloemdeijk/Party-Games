@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { dice } from "../../../../core/client/nature.ts";
 import { patch } from "../../../../core/client/shade.ts";
 import type { Yard } from "./parts.ts";
 
@@ -13,18 +14,22 @@ const ROAD = { hill: 206, cave: 600, out: 738, boards: 870, lip: 990, lake: 1262
 export function piste(y: Yard): THREE.Object3D {
   const mark = new THREE.Object3D(); let done = false; mark.matrixAutoUpdate = false;
   y.moving.push(() => { if (done || !mark.parent) return; done = true; mark.parent.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m.userData.patches as string[] | undefined)?.some((k) => k.startsWith("road1"))) patch(m, {
-    key: "snowroad", head: `vec3 shine_ = vec3(0.); float under_ = 0.;${PLATES}`, rough: PAINT(y.t.length), light: "totalEmissiveRadiance = totalEmissiveRadiance * (1. - under_) + shine_;",
+    key: "snowroad", uniforms: { plates }, head: HEAD, rough: PAINT(y.t.length), light: "totalEmissiveRadiance = totalEmissiveRadiance * (1. - under_) + shine_;",
   }); }); });
   return mark;
 }
-/** Large plates that ice breaks into: how far the nearest crack is, and a number for each plate. */
-const PLATES = `
-float hs_(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-vec2 plates(vec2 u) {
-  vec2 i = floor(u), fu = u - i, id = i; float one = 9., two = 9.;
-  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 o = vec2(float(x), float(y)), v = o + .12 + .76 * vec2(hs_(i + o), hs_(i + o + 17.)) - fu; float d = dot(v, v); if (d < one) { two = one; one = d; id = i + o; } else if (d < two) two = d; }
-  return vec2(sqrt(two) - sqrt(one), hs_(id + 3.));
-}`;
+let plates_: THREE.DataTexture | null = null;
+/** Large plates that ice breaks into, worked out once in a small picture that repeats every 4 plates: r how far the nearest crack is, g a number for each plate. */
+const plates = { get value() {
+  if (plates_) return plates_; const N = 256, C = 4, data = new Uint8Array(N * N * 4), d = dice(23), at = Array.from({ length: C * C }, () => [0.12 + 0.76 * d(), 0.12 + 0.76 * d(), d()]);
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++, k += 4) {
+    const u = (x / N) * C, v = (y / N) * C, i = Math.floor(u), j = Math.floor(v); let one = 9, two = 9, id = 0;
+    for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const p = at[((j + b + C) % C) * C + ((i + a + C) % C)], e = (i + a + p[0] - u) ** 2 + (j + b + p[1] - v) ** 2; if (e < one) { two = one; one = e; id = p[2]; } else if (e < two) two = e; }
+    data[k] = Math.min(1, (Math.sqrt(two) - Math.sqrt(one)) * 4) * 255; data[k + 1] = id * 255; data[k + 3] = 255;
+  }
+  const t = (plates_ = new THREE.DataTexture(data, N, N)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+} };
+const HEAD = `vec3 shine_ = vec3(0.); float under_ = 0.; uniform sampler2D plates; float hs_(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
 const PAINT = (L: number) => `
   float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w, S = s < 0. ? s + ${f(L)} : s, a = abs(l); vec2 q = vec2(S, l); float el = fwidth(l) + .002, e = fwidth(s) + el, near_ = 1. - smoothstep(.05, .45, e);
   bool cut = half_ < 4.6;
@@ -66,10 +71,10 @@ const PAINT = (L: number) => `
       }
       if (ice > .01) {
         // Deep ice. A crack is a sheet that goes down: white on top, and pale and soft below, where you look into it at an angle. Wheels and brooms left it dull, so it holds.
-        vec2 p = at.xz + (nz(at.xz * .03).rg - .5) * 2.4 + (nz(at.xz * .21).rg - .5) * .22, down = eye.xz / max(.2, -eye.y); vec2 top = plates(p / 8.5), low = plates((p + down * .55) / 8.5); float far_ = 1. - smoothstep(.15, 1.1, e);
+        vec2 p = at.xz + (nz(at.xz * .03).rg - .5) * 2.4 + (nz(at.xz * .21).rg - .5) * .22, down = eye.xz / max(.2, -eye.y); vec2 top = texture2D(plates, p / 34.).rg * vec2(.25, 1.), low = texture2D(plates, (p + down * .55) / 34.).rg * vec2(.25, 1.); float far_ = 1. - smoothstep(.15, 1.1, e);
         vec4 deep = nz((at.xz + down * 1.6) * .03), cloud = nz((at.xz + down * .8) * .085), dust = nz(at.xz * .05 + 3.);
         vec3 thick = cut ? mix(vec3(.025, .13, .32), vec3(.1, .31, .55), deep.r * .6 + cloud.g * .4) : mix(vec3(.008, .042, .125), vec3(.03, .15, .3), smoothstep(.25, .75, deep.r * .6 + cloud.g * .4)); thick *= .82 + .36 * top.y; vec3 pale = cut ? vec3(.42, .64, .86) : vec3(.2, .46, .66);
-        thick = mix(thick, pale, smoothstep(.09, .0, low.x) * (.14 + .3 * smoothstep(.35, .6, deep.g)) * far_); thick = mix(thick, vec3(.62, .78, .9), smoothstep(.007 + e * .035, .001, top.x) * (.25 + .5 * smoothstep(.35, .6, deep.g)) * far_);
+        thick = mix(thick, pale, smoothstep(.09, .0, low.x) * (.14 + .3 * smoothstep(.35, .6, deep.g)) * far_); thick = mix(thick, vec3(.62, .78, .9), smoothstep(.012 + e * .03, .003, top.x) * (.25 + .5 * smoothstep(.35, .6, deep.g)) * far_);
         // Air that froze on its way up, in small groups.
         vec2 v = (at.xz + down * .3) / .6, vi = floor(v); float bub = smoothstep(.16, .1, length(fract(v) - .5 - (vec2(hs_(vi), hs_(vi + 5.)) - .5) * .5) * (.6 + hs_(vi + 9.))) * smoothstep(.6, .72, cloud.r) * (1. - smoothstep(.03, .14, e)); thick = mix(thick, pale, bub * .4);
         float dull = clamp(rut * .34 * (cut ? 0. : 1.) + old * .12 + smoothstep(.5, .75, dust.g * .6 + dust.b * .4) * .4 + smoothstep(1.6, .0, half_ - a) * .3, 0., .75); thick = mix(thick, cut ? vec3(.46, .6, .8) : vec3(.13, .235, .41), dull * (.75 + .5 * mix(.5, g.b, near_)));
