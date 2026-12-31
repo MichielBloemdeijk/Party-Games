@@ -23,6 +23,7 @@ import { wholeCups, withCups } from "./hud/cups.ts";
 import { carKit } from "./hud/garage.ts";
 import { Hud, rulesText } from "./hud/hud.ts";
 import { levelMap } from "./hud/map.ts";
+import { Tilt } from "./tilt.ts";
 import { Touch } from "./hud/touch.ts";
 import { Everybody } from "./seen.ts";
 import { View } from "./view.ts";
@@ -57,7 +58,9 @@ const hud = new Hud(() => { menu.open = true; }, touch.buttons);
 /** Steering by yourself is for who wants it, and only counts for you. */
 let steers = saved("race-help") !== "0";
 const steering = onOff("Steering help", () => steers, (on) => { steers = on; save("race-help", on ? "1" : "0"); }, { note: "Keeps your car on the road a little. Without it you can be faster." });
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), personal: [steering], kit: carKit(() => content!), minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), pickerLabels: { get place() { return wholeCups(content, state.mode) ? "Cup" : "Track"; } } } as never);
+const tilt = new Tilt();
+const gyro = onOff("Gyro steering", () => tilt.on, (on) => { void tilt.set(on); }, { when: () => touch.active, note: () => tilt.note });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), personal: [steering, gyro], kit: carKit(() => content!), minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), pickerLabels: { get place() { return wholeCups(content, state.mode) ? "Cup" : "Track"; } } } as never);
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -100,7 +103,7 @@ function frame(now: number): void {
   const steps = predict.tick(now), busy = menu.visible;
   for (let i = 0; i < steps; i++) {
     const d: Command = lesson ? { ...IDLE } : input.data;
-    d.steer = busy ? 0 : Math.fround((touch.active ? touch.steer : controls.steer) * mirror);
+    d.steer = busy ? 0 : Math.fround((touch.active ? touch.steering(tilt.steer) : controls.steer) * mirror);
     d.gas = true; d.brake = !busy && held("brake"); d.drift = !busy && held("drift"); d.boost = !busy && held("boost"); d.item = !busy && held("item"); d.help = steers || busy;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE); }
     input.send(); controls.used(); touch.used();
@@ -113,7 +116,7 @@ function frame(now: number): void {
   view.target = me;
   help.set(rulesText(settings, shown, touch.active));
   menu.update(state as never, withCups(content!, state.mode, state.level) as never, me);
-  touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table" && !(real.time > 0), exact.boosting || exact.power > settings.drive.main.boostFrom, !!self.item && !self.roll);
+  touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table" && !(real.time > 0), exact.boosting || exact.power > settings.drive.main.boostFrom, !!self.item && !self.roll, tilt.steer);
   // The first lap says that you can pull to brake.
   touch.teach(!!lesson || (state.race === 0 && real.lap <= 1 && state.stage === "race"));
   if (view.things) view.things.cars = list;

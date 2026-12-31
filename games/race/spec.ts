@@ -2,6 +2,9 @@ import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../cor
 import { anyway, bool, fair, fine, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import { TRACKS } from "./tracks/index.ts";
 
+/** Phone steering in degrees, and how long to wait for the first reading in milliseconds. */
+export const TILT = { dead: 3, full: 26, wait: 4000 };
+
 /** Most races of a Grand Prix. */
 export const MAX_RACES = 5;
 /** Points by place. Everybody gets something, so the last race still matters. */
