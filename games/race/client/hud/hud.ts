@@ -64,7 +64,7 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
     ...(endless ? [] : ["Press Boost the moment the lights go out. Too early costs you."]),
   ]];
   const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In <b>Double Trouble</b> you carry one item at a time. One press sends out two Toy Cars or drops two cones. Drop them during a warning to block both toys."] : [])]]] : [];
-  if (touch) return [["Controls", ["Steer with your left thumb. Pull it down to brake.", items ? "Use your right thumb to drift, boost and use items." : "Use your right thumb to drift and boost."]], rules, ...boxes];
+  if (touch) return [["Controls", ["Steer with your left thumb or turn on Gyro steering in the menu. Pull your thumb down to brake.", items ? "Use your right thumb to drift, boost and use items." : "Use your right thumb to drift and boost."]], rules, ...boxes];
   const use = items ? ` Press <kbd>${hint("E")}</kbd>${padOn() ? "" : " or click"} to use an item.` : "";
   return [rules, ["Controls", [`<kbd>${walkHint("AD")}</kbd>${padOn() ? "" : " or arrows"}: steer. <kbd>${hint("S")}</kbd> brake.`, `<kbd>${hint("Space")}</kbd> drift. <kbd>${hint("Shift")}</kbd> boost.${use}`, `${padOn() ? "" : "<kbd>H</kbd> this window, "}<kbd>${hint("Esc")}</kbd> menu.`]], ...boxes];
 }

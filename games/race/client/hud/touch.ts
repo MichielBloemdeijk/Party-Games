@@ -90,6 +90,8 @@ export class Touch {
   private set(on: boolean): void { if (on === this.active) return; this.active = on; this.release(); document.body.classList.toggle("touch", on); this.onChange(on); }
   private release(): void { this.wheel = null; this.down.clear(); this.tapped.clear(); this.paint(); }
 
+  /** A thumb on the wheel takes priority, also when the thumb is centred for braking. */
+  steering(tilt: number): number { return this.wheel ? this.steer : tilt; }
   get steer(): number { const x = this.wheel?.x ?? 0, a = Math.abs(x); return a < DEAD ? 0 : Math.sign(x) * Math.min(1, ((a - DEAD) / (1 - DEAD)) ** 1.25); }
   get brake(): boolean { return (this.wheel?.y ?? 0) > BRAKE; }
   held(n: Name): boolean { return this.tapped.has(n) || [...this.down.values()].includes(n); }
@@ -99,7 +101,7 @@ export class Touch {
   teach(on: boolean): void { this.base.classList.toggle("teach", on); }
 
   /** Call once per frame. `ready`: there is enough in the battery to boost. How much there is, the bar around your car says. */
-  update(visible: boolean, ready: boolean, item: boolean): void {
+  update(visible: boolean, ready: boolean, item: boolean, tilt: number): void {
     const hide = !this.active || !visible; if (this.root.hidden !== hide) { this.root.hidden = hide; this.stale = true; }
     if (this.root.hidden) { if (this.wheel || this.down.size) this.release(); return; }
     this.measure();
@@ -108,7 +110,7 @@ export class Touch {
     // The window of the practice has little room, so there the stick stays inside it.
     const ox = w ? (frame.on ? Math.max(48, w.ox) : w.ox) : 0, oy = w ? (frame.on ? Math.min(innerHeight - 60, w.oy) : w.oy) : 0;
     this.style(base, "base", "translate", w ? `${Math.round(ox - this.home.x)}px ${Math.round(oy - this.home.y)}px` : "none");
-    this.style(this.knob, "knob", "translate", w ? `${Math.round(Math.max(-1, Math.min(1, w.x)) * REACH)}px ${Math.round(Math.max(-0.3, Math.min(1, w.y)) * REACH)}px` : "none");
+    this.style(this.knob, "knob", "translate", w ? `${Math.round(Math.max(-1, Math.min(1, w.x)) * REACH)}px ${Math.round(Math.max(-0.3, Math.min(1, w.y)) * REACH)}px` : tilt ? `${Math.round(tilt * REACH)}px 0` : "none");
     this.style(this.buttons.boost, "ready", "--ready", ready ? "100%" : "0%");
     this.buttons.item.classList.toggle("wait", !item);
   }

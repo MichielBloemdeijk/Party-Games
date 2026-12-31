@@ -66,6 +66,8 @@ Steering help keeps you on the road a little, and stops you from turning too far
 
 The left thumb steers, anywhere on the left half. Pull it down to brake. On the right are Drift, Boost and Item. It works sideways and upright.
 
+For tilt controls, use a secure connection and open **Gyro steering** in the game settings. Hold the phone straight, tap **On** and allow motion if asked. Tilt left or right like a steering wheel. A small dead zone keeps your car straight. Tap **On** again to centre the wheel. Putting your left thumb on the stick takes over steering, including while braking. Gyro steering starts off each time you open the page.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
