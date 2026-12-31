@@ -87,7 +87,11 @@ void main() {
   #include <uv_vertex>
   #include <color_vertex>
   #if defined(USE_SKINNING)
+    // The shared winner outline uses the posed normal even on an unlit material.
+    #include <beginnormal_vertex>
+    #include <morphnormal_vertex>
     #include <skinbase_vertex>
+    #include <skinnormal_vertex>
   #endif
   ${PLACE}
   ${TINT}
