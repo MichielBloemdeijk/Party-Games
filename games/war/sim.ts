@@ -122,6 +122,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.toLobby();
   }
 
+  playingRound(): boolean { return this.state.phase === "playing" && this.stage === "play" && !!this.trip.now?.room; }
+
   tvCue(): TVCue | undefined {
     if (this.stage === "wait") return "quiet";
     if (this.stage === "bell" || this.stage === "play") return "round";

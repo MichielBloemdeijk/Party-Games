@@ -8,6 +8,7 @@ import type { GameInfo } from "../shared/game.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { StatInfo } from "../shared/stats.ts";
 import { isMessage, type GameMessage } from "../shared/talk.ts";
+import { isThisPc, tunnel } from "./address.ts";
 import { ROOT } from "./games.ts";
 
 const freePort = () => new Promise<number>((done) => {
@@ -195,7 +196,12 @@ export class WorkerHost {
       const tv = new URLSearchParams(path.split("?")[1]).get("tv") === "1";
       const headers = this.headers(req);
       if (tv) groupTVWrites(out, socket);
-      else delete headers["sec-websocket-extensions"];
+      // Compression saves shared Wi-Fi bandwidth. Local players have no network hop to save.
+      else if (tunnel || isThisPc(req.socket.remoteAddress)) delete headers["sec-websocket-extensions"];
+      else {
+        // Request interactive priority (DSCP CS4) on networks that honour it.
+        try { req.socket.setTypeOfService?.(0x80); } catch { /* Optional on some platforms. */ }
+      }
       const lines = Object.entries(headers).flatMap(([k, v]) => [v ?? []].flat().map((x) => `${k}: ${x}\r\n`));
       out.write(`GET ${path} HTTP/1.1\r\n${lines.join("")}\r\n`);
       out.write(head);

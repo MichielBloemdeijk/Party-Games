@@ -1,7 +1,7 @@
 import { Client, type Room } from "@colyseus/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { get } from "node:http";
+import { createServer, get } from "node:http";
 import { get as getSafely } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import type { TLSSocket } from "node:tls";
 import { playerId } from "../core/server/player.ts";
 import { WorkerHost } from "../core/server/worker-host.ts";
 import { freePort } from "../scripts/site.ts";
-import { afterAll, afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
 const PORT = await freePort(), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-"));
 let server: ChildProcess;
@@ -111,18 +111,33 @@ test("a broken request does not show where the files are", async () => {
   expect([res.status, /node_modules|\.js/.test(await res.text())]).toEqual([400, false]);
 }, 40000);
 
-test("only TV connections negotiate compression, and older displays can still join", async () => {
-  const extension = (query: string, offer: boolean) => new Promise<string | undefined>((resolve, reject) => {
+test("LAN players and TVs can negotiate compression, and local players skip it", async () => {
+  // A second front door gives the test connection the address of a different device.
+  const worker = new WorkerHost("crumble", () => {}, () => {}), peer = createServer();
+  vi.stubEnv("SAVE_DIR", join(saves, "peer"));
+  onTestFinished(async () => { vi.unstubAllEnvs(); peer.close(); await worker.stop(); });
+  await worker.start();
+  peer.on("upgrade", (req, socket, head) => {
+    Object.defineProperty(req.socket, "remoteAddress", { value: "192.0.2.17" });
+    worker.upgrade(req, socket, head, "/");
+  });
+  await new Promise<void>((ready, fail) => peer.once("error", fail).listen(0, "127.0.0.1", ready));
+  const { port } = peer.address() as { port: number };
+  const remote = `http://127.0.0.1:${port}/`;
+  const extension = (address: string, offer: boolean) => new Promise<string | undefined>((resolve, reject) => {
     const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
       "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", ...(offer && { "Sec-WebSocket-Extensions": "permessage-deflate" }) };
-    get(`${url}/play/crumble/${query}`, { headers }).on("upgrade", (res, socket) => {
+    get(address, { headers }).on("upgrade", (res, socket) => {
       socket.destroy();
       resolve(res.headers["sec-websocket-extensions"]);
     }).on("error", reject);
   });
-  expect(await extension("", true)).toBeUndefined();
-  expect(await extension("?tv=1", false)).toBeUndefined();
-  expect(await extension("?tv=1", true)).toContain("permessage-deflate");
+  expect(await extension(remote, true)).toContain("permessage-deflate");
+  expect(await extension(remote, false)).toBeUndefined();
+  const local = url + "/play/crumble/";
+  expect(await extension(local, true)).toBeUndefined();
+  expect(await extension(local + "?tv=1", false)).toBeUndefined();
+  expect(await extension(local + "?tv=1", true)).toContain("permessage-deflate");
 });
 
 test("other websites can not join or restart a game", async () => {

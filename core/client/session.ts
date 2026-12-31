@@ -4,7 +4,7 @@ import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/matc
 import type { SkinDef } from "../shared/common.ts";
 import type { RivalNews } from "../shared/rivals.ts";
 import type { SignedLaw } from "../shared/laws.ts";
-import { DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
+import { DOZED, REPLACED, RESUME_SECONDS, TICK_RATE } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
 import { ROUND_OVER, type RoundRanks, type Stake } from "../shared/round.ts";
 import { SHIP } from "../shared/ship.ts";
@@ -177,6 +177,8 @@ export class Session<S extends object, C extends object> {
     }
     const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
     const done = patience("Joining the game"), room = await connect(game, client);
+    // Updates follow the simulation directly, so the handshake has no separate patch interval.
+    room.clock.setPatchInterval?.(1000 / TICK_RATE);
     // Until we know our player id, a lost hello needs a fresh join.
     room.reconnection.enabled = false;
     let over = false;

@@ -84,6 +84,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   onAchievements?(player: string, badges: Badge[]): void;
   /** Only for games that ask for rounds of other games. */
   onRound?(r: RoundReport): void;
+  /** True while a round in another room is the active game. */
+  playingRound?(): boolean;
   /** Public stages such as a final lap, a hidden field or an upcoming round. */
   tvCue?(): TVCue | undefined;
   /** Another game says something. What you return goes back as the answer. Don't trust it to look the way you expect. */

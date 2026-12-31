@@ -61,6 +61,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.toLobby();
   }
 
+  playingRound(): boolean { return this.state.phase === "playing" && this.stage === "play" && !!this.trip.now?.room; }
+
   tvCue(): TVCue | undefined {
     if (this.stage === "draw" || this.stage === "play") return "round";
     if (this.stage === "vote" || this.stage === "points") return "break";

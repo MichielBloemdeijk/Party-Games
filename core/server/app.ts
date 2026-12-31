@@ -51,7 +51,7 @@ export default defineServer({
   // Give slow devices room to catch up. Four unanswered pings allow 12 to 15 seconds of silence.
   transport: new WebSocketTransport({
     pingInterval: PING.every, pingMaxRetries: PING.missed,
-    // Only the TV negotiates this through the front door. Reuse earlier updates to compress small changes.
+    // Reuse earlier updates on each connection to compress small changes for LAN players and TVs.
     perMessageDeflate: { zlibDeflateOptions: { level: 1 }, clientNoContextTakeover: true },
   }),
   express: (app) => {

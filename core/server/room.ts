@@ -103,7 +103,6 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     autoDispose = false;
     // Playing takes 60 a second. After a bad moment on a phone, everything from the last 10 seconds or more can arrive at once.
     maxMessagesPerSecond = 1500;
-    patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
     private actionUntil = 0;
     watcher = new Watcher(achievements, def.store);
@@ -187,7 +186,25 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       if (this.sim.restore) this.goOn();
-      this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
+      // Send the new state and input acknowledgements as soon as the simulation finishes.
+      // After a stall Colyseus may run several steps together. Publish only the final state.
+      const backgroundInterval = Math.max(1, Math.round(TICK_RATE / 10));
+      let pending = false, coveredTicks = 0;
+      const publish = () => {
+        pending = false;
+        this.broadcastPatch();
+      };
+      this.setFixedTimestep(({ dt }) => {
+        this.step(dt);
+        // Keep simulating the parent, but send it only ten times a second behind another game.
+        // Publish the start and end of the round immediately.
+        if (this.sim.playingRound?.()) {
+          if (coveredTicks++ % backgroundInterval !== 0) return;
+        } else coveredTicks = 0;
+        if (!pending) { pending = true; queueMicrotask(publish); }
+      }, TICK_RATE);
+      // Disable the separate patch timer after the simulation has taken over the room clock.
+      this.patchRate = null;
 
       // Without this, Colyseus closes the connection with the name of the message as the reason. A long name does not fit, and that ended the whole game.
       this.onMessage("*", (c) => c.leave(CloseCode.WITH_ERROR, "Unknown message"));
