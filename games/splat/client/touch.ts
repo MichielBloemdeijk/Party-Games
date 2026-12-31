@@ -4,6 +4,7 @@ import { classFor, refills } from "../goals.ts";
 import { RIDE } from "../move.ts";
 import { HELD, REWARD_NAMES, canExitHeli, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
+import { autoGun } from "./assist.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
@@ -20,11 +21,12 @@ const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Das
 type Action = keyof typeof NAMES;
 
 /**
- * Touch controls: left thumb moves, dragging anywhere on the right looks around. Dragging also works while holding Shoot.
+ * Touch controls: left thumb moves, dragging anywhere on the right looks around. Drag on the big button to keep looking while aiming or shooting.
  * They appear when the screen is touched and disappear when a mouse or keyboard is used.
  */
 export class Touch {
   active = false;
+  aimOnly = false;
   private root = document.getElementById("touch")!;
   private base = el("div", { className: "stick left" }, el("i"));
   private buttons = {} as Record<Action, HTMLElement>;
@@ -88,7 +90,10 @@ export class Touch {
   }
 
   get looking(): boolean {
-    for (const id of this.looks.keys()) if (!this.held.has(id) || this.held.get(id) === "a") return true;
+    for (const id of this.looks.keys()) {
+      const k = this.held.get(id);
+      if (!k || k === "a" || k === "zoom") return true;
+    }
     return false;
   }
 
@@ -98,6 +103,7 @@ export class Touch {
     return d < 0.18 ? { f: 0, r: 0 } : { f: -this.move.y / Math.max(1, d), r: this.move.x / Math.max(1, d) };
   }
   down(k: string): boolean {
+    if (k === "a" && this.aimOnly) return false;
     if (k === "duck") return this.crouched;
     if (k === "zoom") return this.zoomed;
     // The next reward or "Get out" takes over the same button. It needs a new tap.
@@ -108,7 +114,7 @@ export class Touch {
   lean(): number { return this.zoomed ? Number(this.down("leanR")) - Number(this.down("leanL")) : 0; }
   used(): void { this.tapped.clear(); }
 
-  update(self: Player, content: Content, visible: boolean, flight?: Heli): void {
+  update(self: Player, content: Content, visible: boolean, showFire = false, flight?: Heli): void {
     this.root.hidden = !this.active || !visible;
     if (this.root.hidden) return;
     const C = classFor(content, self), w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
@@ -118,10 +124,16 @@ export class Touch {
     const travel = 28;
     knob.style.translate = m ? `${(m.x / d) * travel}px ${(m.y / d) * travel}px` : "";
     const size = w?.magazine ? magazineOf(self, w, second, content.streaks.main) : 0, canReload = !!size && refills(content, self);
-    this.show("a", size ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", size ? self.a.ammo / size : 1);
-    this.buttons.a.classList.toggle("low", !!size && self.a.ammo <= size / 4);
+    this.aimOnly = !showFire && !self.ride && autoGun(w) && w.zoom > 1;
+    const { aimOnly } = this;
+    const ammo = self.a.reload > 0 ? "…" : String(self.a.ammo), fill = size ? self.a.ammo / size : 1;
+    this.buttons.zoom.classList.toggle("primary", aimOnly);
+    this.show("a", aimOnly ? "" : size ? ammo : "Shoot", fill);
+    const low = !!size && self.a.ammo <= size / 4;
+    this.buttons.a.classList.toggle("low", low);
+    this.buttons.zoom.classList.toggle("low", aimOnly && low);
     this.buttons.reload.hidden = !canReload;
-    this.buttons.reload.classList.toggle("needed", canReload && self.a.reload <= 0 && self.a.ammo <= size / 4);
+    this.buttons.reload.classList.toggle("needed", canReload && self.a.reload <= 0 && low);
     this.buttons.dash.classList.toggle("needed", !!size && !canReload && !self.a.ammo && self.dashCd <= 0);
     this.show("b", second ? second.name.split(" ").pop()! : "", second && !self.extra ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
@@ -140,7 +152,8 @@ export class Touch {
     this.show("trick", trick ? ABILITY_NAMES[trick].split(" ").pop()! : "", 1);
     if (self.held) this.gives(HELD[best(self.held) - 1]);
     this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);
-    this.show("zoom", (w?.zoom ?? 1) > 1 ? (this.zoomed ? "Lower" : "Aim") : "", 1);
+    const zoom = this.zoomed ? "Lower" : "Aim";
+    this.show("zoom", aimOnly && size ? zoom + " " + ammo : (w?.zoom ?? 1) > 1 ? zoom : "", aimOnly ? fill : 1);
     for (const [k, name] of [["leanL", "◀ Lean"], ["leanR", "Lean ▶"]] as const) this.show(k, this.zoomed && content.world.main.leanDistance ? name : "", 1);
     this.show("duck", this.crouched ? "Stand" : "Crouch", 1);
   }

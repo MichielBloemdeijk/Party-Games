@@ -20,7 +20,7 @@ import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { FILMS, filmOf } from "./films.ts";
 import { SIGN } from "./gifts.ts";
-import { best } from "./touch.ts";
+import { best, type Touch } from "./touch.ts";
 import { goo, gooOn } from "./goo.ts";
 import { TRICK, TRICK_KEY } from "./tricks.ts";
 import { BLOCKS_AT, SLOW } from "./podium.ts";
@@ -291,12 +291,12 @@ export class PaintHud {
 
   /** The match that you play, or that you practise for. */
   match: Content | null = null;
-  private card(state: PaintState, content: Content) {
+  private card(state: PaintState, content: Content, aimOnly = false) {
     content = this.match ?? content;
     const mode = content.modes[state.mode], level = content.levels[state.level], team = (mode?.teams ?? 0) > 1;
     const aim = mode && !["splats", "sticks"].includes(mode.goal) ? GOAL[mode.goal] : undefined, name = mode?.winBy === "none" ? "Splat" : mode?.name ?? "Splat", look = { icon: GAMES.splat.rounds?.splatrace.icon ?? DROP, colors: ["#f0438c", "#7a2bb8", "#38e0c0"] as [string, string, string] };
     // In practice you only learn to shoot, so there it says that.
-    const tip = !practising() && TIP[mode?.goal ?? ""] || (mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting.");
+    const tip = !practising() && TIP[mode?.goal ?? ""] || (aimOnly ? "Drag to aim. Your gun fires when you line up a rival." : mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting.");
     if (aim) return { ...look, name, goal: aim[0].replace("#", String(mode!.koTarget)), about: `${level?.name ?? ""}. ${aim[1]}`, tip };
     if (mode?.goal === "sticks") return { ...look, name, goal: `First to ${mode.koTarget} points!`, about: `${level?.name ?? ""}. A bow, and a can to throw. The can takes all of somebody's points.`, tip };
     if (mode?.winBy === "last" && !mode.respawn) {
@@ -393,7 +393,8 @@ export class PaintHud {
     this.sides.replaceChildren(...key.split(",").slice(1).map((k, i) => { const b = el("b", { tip: TEAM_NAMES[i + 1] }, k); b.style.setProperty("--c", TEAM_COLORS[i + 1]); return b; }));
   }
 
-  update(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place, sky: (id: string, h: Heli) => Place, pick: (cls: string) => void, needsClick: boolean, touch: boolean, down: (k: string) => boolean, dt: number): void {
+  update(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place, sky: (id: string, h: Heli) => Place, pick: (cls: string) => void, needsClick: boolean, phone: Touch, down: (k: string) => boolean, dt: number): void {
+    const touch = phone.active, aimOnly = touch && phone.aimOnly;
     const self = state.players.get(me), mode = content.modes[state.mode], playing = state.phase === "playing", M = content.world.main;
     const busy = playing && !!self?.alive && self.ride === RIDE.missile; if (busy && !this.busy) this.hush(); this.busy = busy;
     this.now += dt; this.crowned = !!state.leader; this.speak(); this.finale(state, content, me, view, dt); view.ending = this.ending; view.order = this.order; this.placeLabels(view);
@@ -455,7 +456,7 @@ export class PaintHud {
     // The card has room for four. The rest is below its own button as soon as it starts.
     const cans = mode?.goal === "sticks", rest = practising(), aims = (w?.zoom ?? 1) > 1 && !cans;
     const actions: Action[] = !self ? [] : [
-      { label: rides ? (flies ? "Shoot" : "Faster") : "", key: padOn() ? "Left click" : "Click", how: before ? "Shoot" : "", sign: rides && !flies ? "launch" : "shoot", down: rides && down("a") },
+      { label: rides ? (flies ? "Shoot" : "Faster") : "", key: padOn() ? "Left click" : "Click", how: before && !aimOnly ? "Shoot" : "", sign: rides && !flies ? "launch" : "shoot", down: rides && down("a") },
       { label: flies ? "Aim" : "", key: "Right click", how: before && (rest ? (w?.zoom ?? 1) > 1 : aims) ? "Aim" : "", sign: "aim", down: flies && down("zoom") },
       { label: "", key: "Space", how: rest || before && !aims && !cans ? "Jump" : "", sign: "jump" },
       { label: free ? "Dash" : "", key: "Shift", how: before ? "Dash" : "", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), sign: "dash", down: down("dash") },
@@ -467,7 +468,7 @@ export class PaintHud {
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say(!mode || ["splats", "ladder", "sticks"].includes(mode.goal) ? "Next splat wins!" : "Next point wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
     // The board waits too, or everybody goes out at once, with all the sounds.
     if (!rushing) this.kit.update({
-      phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content, me), actions, heads: this.heads,
+      phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content, aimOnly), people: this.count12(state, content, me), actions, heads: this.heads,
       music: !!mode && mode.winBy !== "none" && (!this.stage || this.stage === "falling") && { theme: "drive", left: this.stage === "falling" ? content.streaks.main.nukeDelay - state.nukeT : undefined },
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
       line: !playing || rides || practising() || this.stage || !self?.inGame ? "" : task ? task : extra ? "A tie! The next one wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
