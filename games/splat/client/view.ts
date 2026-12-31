@@ -106,6 +106,8 @@ export class PaintView {
   private time = 0;
   /** What the crosshair points at, for looking over the shoulder. */
   aim = { yaw: 0, pitch: 0 };
+  /** Start of the shoulder crosshair ray, relative to the eyes, after camera collision. */
+  shoulder = { x: 0, y: 0, z: 0 };
   watching = "";
   private rewards = new RewardView(this.scene);
   private goals = new ObjectiveView(this.scene);
@@ -442,6 +444,7 @@ export class PaintView {
       if (third && self.alive) {
         // The paint leaves from your eyes, so turn them to whatever is under the crosshair.
         const d = forward(look.yaw, look.pitch), c = cam.position.clone().addScaledVector(d, back), far = 120;
+        this.shoulder = { x: c.x - want.x, y: c.z - want.z, z: c.y - want.y };
         let t = castRay(this.solids, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1;
         for (const [oid, o] of state.players) {
           if (oid === me || !o.alive) continue;
