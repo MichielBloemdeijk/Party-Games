@@ -266,6 +266,32 @@ test("the public TV cue ignores private notes and borrowed rounds, and expires o
   } finally { await room.disconnect(); }
 });
 
+test("the active room publishes after each simulation turn, a covered room less often", async () => {
+  const room = await server.createRoom("party", {}), sim = (room as any).sim;
+  let covered = false, steps = 0;
+  const step = (room as any).step.bind(room);
+  (room as any).step = (dt: number) => { step(dt); steps++; };
+  sim.playingRound = () => covered;
+  const sent: number[] = [];
+  room.onBeforePatch = () => { sent.push(steps); };
+  try {
+    const next = async () => {
+      await room.waitForNextTimestep();
+      expect(sent.at(-1)).toBe(steps);
+    };
+    await next();
+    covered = true;
+    await next();
+    const first = sent.length, start = steps;
+    while (steps - start < 30) await room.waitForNextTimestep();
+    expect(sent.length - first).toBeGreaterThan(0);
+    expect(sent.length - first).toBeLessThanOrEqual(6);
+    covered = false;
+    await next();
+    await next();
+  } finally { await room.disconnect(); }
+});
+
 test("a big screen can watch a full party without taking a seat or becoming host", async () => {
   const room = await server.createRoom("party", {});
   const info = async () => (await server.http.get("/info")).data.party;

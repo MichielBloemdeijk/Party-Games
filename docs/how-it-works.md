@@ -34,6 +34,14 @@
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
 
+## Keeping controls responsive
+
+The server sends the new state and confirms inputs right after the simulation runs. If several steps run together after a stall, one update carries the resulting state. The browser uses the simulation rate for interpolation.
+
+During a round inside Party, War or a Flare campaign, the active game keeps its usual 60 steps per second. The parent keeps running too, but sends state just ten times a second until the round ends. Starting and finishing a round still reach players immediately.
+
+Browsers on other devices on the local network can negotiate WebSocket compression. For those players the server also requests interactive priority (DSCP CS4), which some networks ignore. Players on the server PC and players using a tunnel keep uncompressed connections. Only the TV groups writes across ticks.
+
 ## When the connection drops
 
 The server pings each browser every 3 seconds. It waits for four missed replies before closing a silent socket. During a short disconnect, the server holds the player’s seat for up to 8 seconds and applies idle controls. The browser retries in the same page. Once it receives a fresh snapshot, it resumes input and asks again for private data such as orders and team maps through `session.onResume`.
