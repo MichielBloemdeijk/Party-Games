@@ -225,7 +225,9 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         lately.set(c, l);
         if (!m || typeof m !== "object" || ++l.n > 12) return;
         const far = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-9, Math.min(9, v)) : undefined), word = (v: unknown) => (typeof v === "string" && /^[a-z-]{1,24}$/.test(v) ? v : undefined);
-        this.broadcast("lobby", [this.idOf(c), { x: far(m.x), z: far(m.z), now: m.now === true || undefined, act: word(m.act), go: this.idOf(c) === this.hostId ? word(m.go) : undefined }], { except: c });
+        // The TV shows a waiting screen here. Only players draw the lobby.
+        const except = this.screens.size ? this.clients.filter(other => other === c || this.screens.has(other.sessionId)) : c;
+        this.broadcast("lobby", [this.idOf(c), { x: far(m.x), z: far(m.z), now: m.now === true || undefined, act: word(m.act), go: this.idOf(c) === this.hostId ? word(m.go) : undefined }], { except });
       });
       // How a bad moment looked from the other side.
       const told = new Map<string, number>();

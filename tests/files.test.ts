@@ -12,6 +12,7 @@ const app = express(), server = app.listen(0);
 beforeAll(() => {
   mkdirSync(join(dist, "assets"), { recursive: true }); mkdirSync(join(dist, "games/flare"), { recursive: true });
   writeFileSync(join(dist, "assets/index-Ab3_x-9Z.js"), code); writeFileSync(join(dist, "games/flare/index.html"), `<p>${code}`); writeFileSync(join(root, "secret.json"), code); writeFileSync(join(dist, ".hidden.json"), code);
+  writeFileSync(join(dist, "index.html"), `<style>font</style><script>window.flightArt={};\n${code}</script><script>game()</script>`);
   app.use(compressed(dist, (path) => (path === "/flare" ? "games/flare/index.html" : null)));
   app.use((_req, res) => { res.status(404).send("nobody"); });
 });
@@ -31,6 +32,17 @@ test("files travel compressed, and a built one is asked for once", async () => {
   expect((await ask("/flare", { "accept-encoding": "br", "if-none-match": page.headers.etag as string })).status).toBe(304);
   expect((await ask("/flare", { "accept-encoding": "gzip" })).headers["content-encoding"]).toBe("gzip");
   expect(await (await fetch(`http://localhost:${(server.address() as AddressInfo).port}/flare`)).text()).toBe(`<p>${code}`);
+});
+test("TV pages skip the flight pictures without changing the player page or its cache", async () => {
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+  const player = await fetch(url);
+  expect(await player.text()).toContain("window.flightArt");
+  for (const query of ["?watch", "?watch=auto", "?round=123&watch="]) {
+    const tv = await fetch(url + query, { headers: { "If-None-Match": player.headers.get("etag")! } });
+    expect(tv.status).toBe(200);
+    expect(await tv.text()).toBe("<style>font</style><script>game()</script>");
+  }
+  expect(await (await fetch(url)).text()).toContain("window.flightArt");
 });
 test("a page that changed is sent again", async () => {
   await ask("/flare"); writeFileSync(join(dist, "games/flare/index.html"), "new ".repeat(900));

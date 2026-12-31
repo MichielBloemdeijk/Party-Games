@@ -305,4 +305,6 @@ Games with a TV view open their camera from a separate entry point when the URL 
 
 If the main channel loses its connection, it closes the round underneath its reconnect screen. When the picture comes back, the TV can follow the same player again. The camera checks a single choice in this tab, for up to 30 seconds, against the room, game mode, level, clock and visible players. Otherwise the director takes over.
 
+The TV asks for `?tv=1` on its game connection. The front door lets that socket negotiate compression and groups writes for 20 ms so two ticks can travel together. The TV still gets every change in order. Player updates go straight through. The hint only changes delivery, including for rounds inside another game.
+
 A TV connects without a player code. It takes no seat, receives no private orders and cannot move players, vote or start the game. This also applies when it follows a temporary round by room ID. Games can supply extra public information with `publicView`. Send an initial picture when a display subscribes, send changes to that display and return a function to detach it. Keep private maps and plans in player messages. The `private` camera callback covers the picture when watching would give an advantage. The `visible` callback removes people from camera choices and standings.

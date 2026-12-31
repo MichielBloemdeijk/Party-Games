@@ -17,7 +17,7 @@ if (parent !== window && new URLSearchParams(location.search).has("watch")) addE
 export async function joinToWatch(game: string): Promise<Room> {
   document.body.classList.add("watch");
   const round = new URLSearchParams(location.search).get("round");
-  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
+  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}?tv=1`);
   for (;;) {
     try {
       const display = { uid: "", watch: true };
