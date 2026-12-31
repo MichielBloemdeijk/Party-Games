@@ -1,3 +1,4 @@
+import type { Room } from "@colyseus/sdk";
 import type { Camera, WebGLRenderer } from "three";
 import type { SkinDef } from "../shared/common.ts";
 import type { MatchState, MatchPlayer } from "../shared/match.ts";
@@ -25,6 +26,7 @@ interface Library {
 
 /** Each game supplies just the camera and its own public scoring rules. A TV never creates player input. */
 interface Shot<S extends Field, C, F> {
+  connected?(room: Room): void;
   readonly camera?: Camera;
   readonly renderer?: WebGLRenderer;
   draw(state: S, content: C, focus: string, dt: number, now: number): void;
@@ -67,6 +69,7 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
   startSound(() => shot.sound?.());
   volume.value = speaker.volume = 0;
   const room = await joinToWatch(game);
+  shot.connected?.(room);
   const state = room.state as S;
   let content: (C & Library) | undefined, text = "", phase = "", key = "", last = performance.now(), refresh = 0, on = false;
   // Either this round or its parent can reload. Only this tab needs the choice, once.

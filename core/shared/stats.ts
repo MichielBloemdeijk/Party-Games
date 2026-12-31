@@ -21,6 +21,8 @@ export interface Stat<S = any, F extends { k: string } = any> {
   result?: (me: PlayerResult, all: MatchResult, sim: S, memo: Memo) => number;
 }
 export interface GameStats<S = any, F extends { k: string } = any> {
+  /** Show a one-match scoreboard including bots, separate from saved leaderboards. */
+  matchTable?: boolean;
   /** Taking somebody out: what it is called, what it is called when it happens to you, and when it happens. `by` can be nobody or yourself. */
   ko: { name: string; out: string; on: Handlers<S, F, { by: string; id: string } | false | undefined | void> };
   /** The keys are what is saved, so never change those. */
@@ -30,6 +32,13 @@ export interface GameStats<S = any, F extends { k: string } = any> {
 export const defineStats = <S, F extends { k: string }>(stats: GameStats<S, F>): GameStats<S, F> => stats;
 /** The core counts these itself, in every game with stats. */
 export const COMMON = ["ko", "out", "streak"] as const;
+
+/** Public finishing order and match totals, including bots. */
+export interface MatchRow extends Pick<PlayerResult, "id" | "name" | "bot" | "team" | "place" | "score" | "wins"> {
+  kills: number;
+  deaths: number;
+}
+export const killRatio = (row: MatchRow) => (row.kills / Math.max(1, row.deaths)).toFixed(2);
 
 /** What was counted in one match, for people only. */
 export interface Tallied {

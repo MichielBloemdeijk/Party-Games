@@ -1,3 +1,4 @@
+import { matchTable } from "../../../core/client/match-table.ts";
 import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { CLEAN, pointsOf, scoresByTeam } from "../goals.ts";
@@ -33,6 +34,7 @@ await broadcast<PaintState, Content, Fx>("splat", (canvas) => {
   view.third = true;
   return {
     highlight,
+    connected(room) { matchTable(room); },
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound: initWet,

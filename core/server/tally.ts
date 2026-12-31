@@ -2,7 +2,7 @@ import { compare } from "../shared/fair.ts";
 import type { Memo } from "../shared/achievements.ts";
 import type { Game } from "../shared/game.ts";
 import type { MatchResult } from "../shared/result.ts";
-import type { GameStats, Stat, Tallied } from "../shared/stats.ts";
+import type { GameStats, MatchRow, Stat, Tallied } from "../shared/stats.ts";
 import type { Store } from "../shared/store.ts";
 import { isPlayerId } from "./player.ts";
 
@@ -19,6 +19,8 @@ export class Tally {
   private fair: Tallied["fair"] = 2;
   private memos = new Map<string, Memo>();
   private counts = new Map<string, Map<string, number>>();
+  private combat = new Map<string, { kills: number; deaths: number }>();
+  table?: MatchRow[];
   private beaten = new Map<string, [by: string, id: string, times: number]>();
   /** How many people somebody took out since they were taken out themselves. */
   private streaks = new Map<string, number>();
@@ -26,10 +28,11 @@ export class Tally {
 
   /** A round starts. */
   start(sim: Game<any>): void {
+    this.table = undefined;
     if (this.match !== sim.matchId) {
       this.match = sim.matchId;
       this.fair = 2;
-      for (const m of [this.memos, this.counts, this.beaten, this.streaks]) m.clear();
+      for (const m of [this.memos, this.counts, this.beaten, this.streaks, this.combat]) m.clear();
     }
     this.check(sim);
   }
@@ -55,14 +58,26 @@ export class Tally {
   }
   /** Somebody won the match: everything that was counted in it. */
   result(r: MatchResult, sim: Game<any>): Tallied {
+    if (this.game?.matchTable) this.table = r.players.map(({ id, name, bot, team, place, score, wins }) =>
+      ({ id, name, bot, team, place, score, wins, ...this.totals(id) }));
     for (const [id, stat] of this.list) if (stat.result) this.attempt(id, () => { for (const p of r.players) this.add(p.id, id, stat.result!(p, r, sim, this.memo(id)), stat.highest); });
     return { fair: this.fair, stats: Object.fromEntries([...this.counts].map(([p, all]) => [p, Object.fromEntries(all)])), beaten: [...this.beaten.values()] };
   }
 
-  /** Bots are no opponents: beating them counts for nothing, and neither does losing to them. */
+  private totals(id: string) {
+    let n = this.combat.get(id);
+    if (!n) this.combat.set(id, n = { kills: 0, deaths: 0 });
+    return n;
+  }
   private beat(by: string, id: string, sim: Game<any>, visible: boolean): void {
     const p = sim.state.players.get(id), from = sim.state.players.get(by);
-    if (!p || p.bot) return;
+    if (!p) return;
+    if (this.game?.matchTable) {
+      this.totals(id).deaths++;
+      if (from && !sim.sameTeam(from, p)) this.totals(by).kills++;
+    }
+    // Only the saved leaderboards exclude bots on both sides.
+    if (p.bot) return;
     this.streaks.delete(id);
     if (from?.bot) return;
     this.add(id, "out", 1);

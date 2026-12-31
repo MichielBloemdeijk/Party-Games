@@ -11,6 +11,7 @@ function foe(f: { id: string; by: string }, sim: PaintSim) {
 
 /** What the leaderboards count. */
 export default defineStats<PaintSim, Fx>({
+  matchTable: true,
   ko: { name: "Splats", out: "Times splatted", on: { out: (f) => f } },
   list: {
     heads: { name: "Headshots", about: "Hits on the head of somebody, not of a bot", on: { hit: (f, sim) => f.head && foe(f, sim) && f.by } },
