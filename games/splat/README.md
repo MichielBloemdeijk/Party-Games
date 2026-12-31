@@ -18,6 +18,8 @@ WASD move, Space jump, Ctrl or C crouch (hold or press to switch, or only C: see
 
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
 
+**Match results.** After the podium, players and the TV see everyone in finishing order with kills, deaths and K/D for all rounds combined. Your row is green. Bots count here. Taking yourself or a teammate out counts as a death only. With no deaths, K/D shows the number of kills. Open **Settings** and choose **Last match** to look again on the same page.
+
 **Last One Standing, Team Elimination and One Hit, You're Out.** The last player or team still standing wins. If time runs out, the survivor or surviving team with the most splats wins. A team keeps the splats of teammates who are out. A tie at the top is a draw.
 
 **Other modes.** Besides racing for splats and staying in the longest, there are modes with rules of their own. Bots play all of them.

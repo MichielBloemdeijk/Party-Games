@@ -1,9 +1,10 @@
+import { matchTable } from "../../../core/client/match-table.ts";
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { buzz } from "../../../core/client/feel.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
-import { onOff, pick as choose, slide } from "../../../core/client/options.ts";
+import { node, onOff, pick as choose, slide } from "../../../core/client/options.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { hint, hintsNow, padOn, walkHint } from "../../../core/client/pad.ts";
 import { mouseLent } from "../../../core/client/mouse.ts";
@@ -85,6 +86,7 @@ function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off
 let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
 let assist = saved("splat-assist") !== "off", autoShoot = saved("splat-auto") !== "off";
 const personal = [
+  node(matchTable(room, me)),
   onOff("Aim assist", () => assist, (v) => { assist = v; save("splat-assist", v ? "on" : "off"); }, { when: () => touch.active }),
   onOff("Auto shoot", () => autoShoot, (v) => { autoShoot = v; save("splat-auto", v ? "on" : "off"); }, { when: () => touch.active }),
   slide("Look speed", [0.2, 3, 0.05], () => look.sensitivity, (v) => { look.sensitivity = v; save("sensitivity", String(v)); }),
