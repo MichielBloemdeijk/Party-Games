@@ -44,6 +44,20 @@ test.skipIf(!browser)("a controller makes a tournament, votes, plays the round a
   await press(page, B);
   await page.locator(".tourney").waitFor({ state: "hidden" });
 
+  // ---- a tournament with votes: the host changes the round with the controller
+  await page.evaluate(() => { for (const m of [{ op: "open" }, { op: "voting", pick: "all", rounds: 2 }, { op: "start" }]) party.room.send("order", { k: "tournament", ...m }); });
+  await expect.poll(stage, { timeout: 20_000 }).toBe("vote");
+  await page.locator(".option", { hasText: "STOP" }).click();
+  await expect.poll(stage, { timeout: 30_000 }).toBe("adjust");
+  await page.getByRole("button", { name: "Change settings" }).waitFor(); await drawn(page);
+  await press(page, RIGHT); await press(page, RIGHT);
+  expect(await chosen(page)).toMatch(/Change settings/i);
+  await press(page, A); await pick.waitFor(); await drawn(page);
+  await press(page, B); await pick.waitFor({ state: "hidden" });
+  expect(await stage()).toBe("adjust");
+  await page.evaluate(() => party.room.send("match", { lobby: true }));
+  await expect.poll(() => page.evaluate(() => party.state.phase)).toBe("lobby");
+
   // ---- a vote
   await page.getByRole("button", { name: /start/i }).first().click();
   await expect.poll(stage, { timeout: 20_000 }).toBe("vote");

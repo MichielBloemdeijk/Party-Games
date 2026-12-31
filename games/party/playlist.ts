@@ -15,6 +15,17 @@ export function mapsFor(menu: RoundMenu, mode: string): string[] {
   return Object.keys(menu.maps ?? {}).filter((key) => !reserved.has(key));
 }
 
+/** What a voted game starts with: the time that suits it, and a mode with as many sides as the tournament has teams. */
+export function standard(game: string, round: RoundModes[string] | undefined, teams: number, excluded: string[]): Entry {
+  const menu = round?.tournament, [id, base] = game.split("/"), s: Settings = {};
+  if (menu?.usual) s.seconds = menu.usual;
+  if (teams && menu?.modes?.[base]?.teams !== teams) {
+    const mode = Object.entries(menu?.modes ?? {}).find(([m, v]) => v.teams === teams && !v.level && !excluded.includes(id + "/" + m))?.[0];
+    if (mode) s.mode = mode;
+  }
+  return entry(game, s)!;
+}
+
 const key = (s: unknown) => typeof s === "string" && /^[a-z0-9-]{1,48}$/.test(s);
 function validSettings(s: Settings): boolean {
   return !!s && typeof s === "object" && !Array.isArray(s)

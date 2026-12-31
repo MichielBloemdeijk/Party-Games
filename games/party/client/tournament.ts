@@ -10,7 +10,7 @@ import type { Order, PartyState, Seen } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { gameOf, type Entry } from "../playlist.ts";
 import { chooseRound, offeredModes, roundOf, ticket } from "./round-picker.ts";
-import { MAX_PRESETS, MAX_ROUNDS, MAX_TEAMS, NAME_LIMIT, playable, problem, type Edit, type Setup, type Tournament } from "../tournament.ts";
+import { MAX_PRESETS, MAX_ROUNDS, MAX_TEAMS, NAME_LIMIT, PICKS, playable, problem, type Edit, type Setup, type Tournament } from "../tournament.ts";
 import "./tournament.css";
 
 const rounds = (n: number) => `${n} ${n === 1 ? "round" : "rounds"}`;
@@ -20,6 +20,9 @@ const button = (label: string, press: () => void, props: ButtonProps = {}) =>
   el("button", { type: "button", ...props, onclick: () => { menuSounds.press(); press(); } }, label);
 const note = (text: string) => el("p", { className: "note2" }, text);
 const big = (game: string) => roundOf(game)?.big;
+/** What everybody votes for, in words. */
+export const kinds = { some: "All games", none: "Short games", only: "Long games" } as const;
+const picks = { three: ["Vote · 3 games", "Before every round, everybody votes for one of three games."], all: ["Vote · All games", "Before every round, everybody votes for any game. A game only comes back once all others were played."], host: ["Host picks", "The host makes a playlist now."] } as const;
 type Page = "Games" | "Playlist" | "Teams" | "Presets";
 
 /** A shared playlist in the lobby. Everybody can see the host's changes and move their own veto. */
@@ -75,8 +78,8 @@ export class TournamentEditor {
     this.menuView = undefined;
     const t = s?.tournament;
     if (!t || !s) { this.schedule.replaceChildren(); return; }
-    this.schedule.replaceChildren(el("h2", {}, `Tournament · ${format(t.teams)}`), note("Return to the lobby to change the playlist."),
-      el("ol", {}, ...t.games.map((item, i) => {
+    this.schedule.replaceChildren(el("h2", {}, `Tournament · ${format(t.teams)}`), ...(t.voting ? [] : [note("Return to the lobby to change the playlist.")]),
+      ...(t.voting ? [note(`${rounds(t.voting.rounds)}. Everybody votes for each game.`)] : []), el("ol", {}, ...t.games.map((item, i) => {
         const { name, title, details } = ticket(item, this.content?.world.main.round);
         return el("li", { className: i + 1 === s.round ? "current" : "" }, [name, title !== name && title, details].filter(Boolean).join(" · "));
       })));
@@ -86,7 +89,7 @@ export class TournamentEditor {
     if (!s?.tournament) return content;
     if (!this.menuView || content !== this.content) {
       const { mode, level } = this.state;
-      const about = `Round ${s.round} of ${s.rounds}. Open the playlist to see all the games.`;
+      const about = `Round ${s.round} of ${s.rounds}.${s.tournament.voting ? " Everybody votes for the next game." : " Open the playlist to see all the games."}`;
       this.menuView = {
         ...content,
         modes: { ...content.modes, [mode]: { ...content.modes[mode], name: "Tournament", about } },
@@ -116,20 +119,21 @@ export class TournamentEditor {
   }
 
   private render(): void {
-    const d = this.draft, host = this.self.host, live = playable(d).length, issue = problem(d);
+    const d = this.draft, host = this.self.host, voting = d.voting.pick !== "host", live = voting ? d.voting.rounds : playable(d).length, issue = problem(d);
     const guests = [...this.state.players.values()].filter((p) => !p.bot && !p.host);
     setText(this.ready, guests.length ? `${guests.filter((p) => p.ready).length} of ${guests.length} ready` : "");
-    const pages: Page[] = host ? ["Games", "Teams", "Presets"] : ["Teams"];
-    if (this.short.matches) pages.splice(host ? 1 : 0, 0, "Playlist");
+    const pages: Page[] = !host ? ["Teams"] : voting ? ["Games", "Teams"] : ["Games", "Teams", "Presets"];
+    this.root.classList.toggle("voting", voting);
+    if (this.short.matches && !voting) pages.splice(host ? 1 : 0, 0, "Playlist");
     if (!pages.includes(this.page)) this.page = pages[0];
     const current = document.activeElement as HTMLElement | null, label = current?.ariaLabel;
     const scroll = this.browser.scrollTop, top = this.order.scrollTop;
     this.tabs.replaceChildren(...pages.map((p) => button(p === "Playlist" ? `List (${live})` : p, () => this.turn(p), { ariaLabel: p, ariaPressed: String(p === this.page) })));
     this.browser.hidden = this.page === "Playlist";
-    this.order.hidden = this.short.matches && !this.browser.hidden;
-    if (!this.browser.hidden) this.browser.replaceChildren(...(this.page === "Games" ? this.catalogue() : this.page === "Teams" ? this.teams() : this.presets()));
+    this.order.hidden = voting || (this.short.matches && !this.browser.hidden);
+    if (!this.browser.hidden) this.browser.replaceChildren(...(this.page === "Games" ? [...this.picks(), ...(voting ? this.votes() : this.catalogue())] : this.page === "Teams" ? this.teams() : this.presets()));
     if (!this.order.hidden) this.playlist();
-    const status = el("div", { role: "status" }, el("b", {}, `${rounds(live)} · ${format(d.teams)}`), note(issue && !host ? "Waiting for the host" : issue || (live > 1 ? `Final ×${this.content.world.main.final}` : "")));
+    const status = el("div", { role: "status" }, el("b", {}, `${rounds(live)} · ${format(d.teams)}`), note(voting && !host ? picks[d.voting.pick][1] : issue && !host ? "Waiting for the host" : issue || (live > 1 ? `Final ×${this.content.world.main.final}` : "")));
     this.footer.replaceChildren(status, host ? button("Start tournament", () => this.edit({ op: "start" }), { className: "candy gold", disabled: !!issue })
       : button(this.self.ready ? "Ready" : "I’m ready", () => this.setReady(!this.self.ready), { className: "candy " + (this.self.ready ? "on" : "gold"), ariaPressed: String(this.self.ready) }));
     this.browser.scrollTop = scroll; this.order.scrollTop = top;
@@ -139,10 +143,29 @@ export class TournamentEditor {
   private choose(item: Entry, index?: number): void {
     const game = gameOf(item);
     this.editing = index;
-    this.picker = chooseRound(item, this.draft, index, big(game) ?? this.content.world.main.round, (settings) => {
+    this.picker = chooseRound(item, this.draft, index === undefined ? "Add round" : "Save changes", big(game) ?? this.content.world.main.round, (settings) => {
       if (index === undefined) this.edit({ op: "add", game, settings });
       else this.edit({ op: "configure", index, game, settings, previous: item });
     });
+  }
+
+  /** Who picks the games. */
+  private picks(): HTMLElement[] {
+    const { pick } = this.draft.voting;
+    return [el("div", { className: "controls who-picks" }, ...(["three", "all", "host"] as const satisfies readonly (typeof PICKS)[number][]).map((p) =>
+      button(picks[p][0], () => this.edit({ op: "voting", pick: p }), { ariaLabel: picks[p][0], ariaPressed: String(p === pick) }))), note(picks[pick][1])];
+  }
+  /** All there is to choose before a tournament with votes. */
+  private votes(): HTMLElement[] {
+    const { rounds: n, long } = this.draft.voting, step = (by: number) => this.edit({ op: "voting", rounds: n + by });
+    return [
+      el("h2", {}, "Rounds"),
+      el("div", { className: "controls count" }, button("−", () => step(-1), { ariaLabel: "One round less", disabled: n <= 1 }), el("strong", {}, String(n)), button("+", () => step(1), { ariaLabel: "One round more", disabled: n >= MAX_ROUNDS })),
+      el("div", { className: "controls" }, ...[4, 8, 12, 20].map((k) => button(String(k), () => this.edit({ op: "voting", rounds: k }), { ariaLabel: rounds(k), ariaPressed: String(k === n) }))),
+      el("h2", {}, "Vote for"),
+      el("div", { className: "controls" }, ...(["some", "none", "only"] as const).map((k) => button(kinds[k], () => this.edit({ op: "voting", long: k }), { ariaLabel: kinds[k], ariaPressed: String(k === long) }))),
+      note("Every game starts with settings that suit it. After the vote you have a moment to change the mode, map or time."),
+    ];
   }
 
   private catalogue(): HTMLElement[] {
@@ -279,8 +302,8 @@ export function watchSetup(state: PartyState, top: HTMLElement, cards: HTMLEleme
   const key = state.setup + seconds + [...state.players.values()].map((p) => p.name).join();
   if (preview === key && cards.querySelector(".cup-preview")) return true;
   preview = key;
-  const d = JSON.parse(state.setup) as Setup, games = playable(d);
-  top.replaceChildren(el("h1", {}, "Tournament"), el("p", {}, `${rounds(games.length)} · ${format(d.teams)}`));
+  const d = JSON.parse(state.setup) as Setup, voting = d.voting.pick !== "host", games = voting ? [] : playable(d);
+  top.replaceChildren(el("h1", {}, "Tournament"), el("p", {}, `${rounds(voting ? d.voting.rounds : games.length)} · ${format(d.teams)}`));
   const box = el("div", { className: "cup-preview" });
   if (games.length) {
     box.append(el("div", { className: "schedule" }, ...games.slice(0, 4).map((item, i) => {
@@ -289,8 +312,8 @@ export function watchSetup(state: PartyState, top: HTMLElement, cards: HTMLEleme
         ...(name !== title ? [el("span", {}, title)] : []), ...(details ? [el("small", {}, details)] : []));
     })));
     if (games.length > 4) box.append(note(`And ${rounds(games.length - 4)} after that`));
-  } else box.append(note("The host is picking games"));
-  const vetoed = [...new Set(Object.values(d.vetoes).filter((g) => d.games.some((item) => gameOf(item) === g)))];
+  } else box.append(note(voting ? picks[d.voting.pick][1] : "The host is picking games"));
+  const vetoed = voting ? [] : [...new Set(Object.values(d.vetoes).filter((g) => d.games.some((item) => gameOf(item) === g)))];
   if (vetoed.length) box.append(note(`Vetoed · ${vetoed.map(gameName).join(", ")}`));
   if (d.teams) box.append(el("div", { className: "team-scores" }, ...TEAM_NAMES.slice(1, d.teams + 1).map((name, i) => {
     const people = [...state.players].filter(([id]) => d.sides[id] === i + 1).map(([, p]) => p.name);

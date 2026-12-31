@@ -28,7 +28,8 @@
           "battle": {"name": "Big Battle", "about": "Fight for checkpoints on Paintburg with bots to fill 50 seats.", "teams": 2, "level": "paintburg"}
         },
         "maps": {"castle": "The Keep", "speedball": "Speedball", "woods": "Pine Hill", "dock": "Little Dock", "yard": "Container Yard", "lodge": "The Lodge", "killhouse": "The Killhouse", "crossing": "Dry Crossing", "street": "Main Street", "terminal": "Ferry Terminal", "paintburg": "Paintburg"},
-        "seconds": [60, 90, 180, 300]
+        "seconds": [60, 90, 180, 300],
+        "usual": 180
       }
     }
   }

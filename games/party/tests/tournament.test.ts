@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundOrder } from "../../../core/shared/round.ts";
-import { supported } from "../playlist.ts";
+import { standard, supported } from "../playlist.ts";
 import type { Seen } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 import { MAX_ROUNDS, playable, problem, type Edit, type Setup } from "../tournament.ts";
@@ -401,5 +401,90 @@ describe("playing a tournament", () => {
     expect(t.scores.map((s) => [s.points, s.won])).toEqual([[0, 0], [0, 0]]);
     for (const p of results[0].players) expect(p.team).toBe(t.scores[p.place - 1].team);
     sim.tick(1); expect(seen().tournament).toEqual(t);
+  });
+});
+
+describe("a tournament with votes", () => {
+  function voting(pick: "three" | "all", n: number, ids = ["a", "b"], bots = 0) {
+    const t = lobby(ids, bots);
+    t.send({ op: "open" });
+    expect(t.send({ op: "voting", pick, rounds: n })).toBe(true);
+    return t;
+  }
+  const until = (t: ReturnType<typeof lobby>, stage: string) => { for (let i = 0; i < 400 && t.sim.stage !== stage; i++) t.sim.tick(0.1); expect(t.sim.stage).toBe(stage); t.sim.tick(0); };
+  const choose = (t: ReturnType<typeof lobby>, game: string) => { for (const id of ["a", "b"]) t.sim.order(id, { k: "vote", n: t.sim.options.indexOf(game) }); };
+  function played(t: ReturnType<typeof lobby>, order: string[]) {
+    t.sim.onRound({ id: t.games.at(-1)!.id, players: order.map((id, i) => ({ id, name: id, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) });
+    until(t, "points");
+  }
+
+  it("lets only the host set it up, needs no playlist, and keeps the choice for the next time", () => {
+    const t = voting("three", 5);
+    expect(t.send({ op: "voting", rounds: 2 }, "b")).toBe(false);
+    for (const e of [{ rounds: 0 }, { rounds: MAX_ROUNDS + 1 }, { rounds: 1.5 }, { pick: "no" }, { long: "no" }]) expect(t.send({ op: "voting", ...e } as Edit)).toBe(false);
+    expect(problem(t.setup())).toBe("");
+    t.send({ op: "close" }); t.send({ op: "open" });
+    expect(t.setup().voting).toEqual({ pick: "three", rounds: 5, long: "some" });
+    t.send({ op: "voting", pick: "host" });
+    expect(t.send({ op: "start" })).toBe(false);
+  });
+  it("offers every game, brings none back before all were played, and ends after the chosen number of rounds", () => {
+    const t = voting("all", 4), seen: string[] = [];
+    t.send({ op: "start" });
+    for (let i = 0; i < 4; i++) {
+      until(t, "vote");
+      expect(t.seen().rounds).toBe(4);
+      expect(t.sim.options.length).toBe(3 - (i % 3));
+      const game = t.sim.options[0]; seen.push(game);
+      choose(t, game); until(t, game === "a/one" ? "adjust" : "play");
+      if (t.sim.stage === "adjust") { t.sim.order("a", { k: "adjust", op: "play" }); t.sim.tick(0.1); }
+      played(t, ["a", "b"]);
+      t.sim.tick(20); t.sim.tick(0);
+    }
+    expect(new Set(seen.slice(0, 3)).size).toBe(3);
+    expect(t.sim.stage).toBe("over");
+    t.sim.tick(0.1);
+    expect(t.results[0].mode).toBe("tournament");
+    t.sim.startMatch(); t.sim.tick(0);
+    expect(t.seen()).toMatchObject({ stage: "vote", round: 1, rounds: 4, tournament: { games: [] } });
+  });
+  it("lets the host, and nobody else, change the round that won before it is asked for", () => {
+    const t = voting("three", 2);
+    t.send({ op: "start" }); choose(t, "a/one"); until(t, "adjust");
+    expect(t.games).toEqual([]);
+    expect(t.sim.order("b", { k: "adjust", op: "open" })).toBe(false);
+    expect(t.sim.order("a", { k: "adjust", op: "open" })).toBe(true);
+    t.sim.tick(20);
+    expect(t.seen().adjusting).toBe("a"); expect(t.games).toEqual([]);
+    for (const settings of [{ level: "moon" }, { seconds: 61 }, null]) t.sim.order("a", { k: "adjust", op: "set", settings } as never);
+    expect(t.sim.order("a", { k: "adjust", op: "set", settings: { mode: "pair", level: "hill", seconds: 90 } })).toBe(t.games.length === 0);
+    t.sim.tick(0.1);
+    expect(t.games).toHaveLength(1);
+    expect(t.games[0]).toMatchObject({ mode: "pair", variantOf: "one", level: "hill", seconds: 90 });
+    expect(t.sim.order("a", { k: "adjust", op: "open" })).toBe(false);
+  });
+  it("goes on by itself when the host does nothing or leaves, and starts a game without settings at once", () => {
+    const t = voting("three", 3);
+    t.send({ op: "start" }); choose(t, "a/one"); until(t, "adjust");
+    t.sim.order("a", { k: "adjust", op: "open" });
+    t.sim.removePlayer("a"); t.sim.tick(0.1);
+    expect(t.games).toHaveLength(1);
+    const u = voting("three", 3);
+    u.send({ op: "start" }); choose(u, "a/two"); until(u, "draw"); u.sim.tick(1);
+    expect(u.games).toHaveLength(1);
+    const v = voting("three", 3);
+    v.send({ op: "start" }); choose(v, "a/one"); until(v, "adjust"); v.sim.tick(9);
+    expect(v.games).toHaveLength(1);
+  });
+  it("starts with the time that suits a game, and with teams when the tournament has them", () => {
+    const t = voting("three", 2, ["a", "b", "c", "d"]);
+    t.send({ op: "teams", count: 2 }); t.send({ op: "start" });
+    for (const id of ["a", "b", "c", "d"]) t.sim.order(id, { k: "vote", n: t.sim.options.indexOf("a/one") });
+    until(t, "adjust"); t.sim.order("a", { k: "adjust", op: "play" }); t.sim.tick(0.1);
+    expect(t.games[0]).toMatchObject({ mode: "pair", seconds: 150 });
+    expect(t.games[0].people.map((p) => p.team).sort()).toEqual([1, 1, 2, 2]);
+    const round = { name: "X", laws: [], tournament: { seconds: [60, 90], usual: 60 } };
+    expect(standard("x/y", round, 0, [])).toEqual({ game: "x/y", settings: { seconds: 60 } });
+    expect(standard("x/y", undefined, 0, [])).toBe("x/y");
   });
 });

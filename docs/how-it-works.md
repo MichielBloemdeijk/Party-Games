@@ -255,7 +255,7 @@ A game that is about the other games can ask for one round of them, without impo
 
 Only games started together offer rounds to each other. For example, with `npm run dev party crumble`, the vote offers only Crumble rounds. With Party alone, luck decides the places.
 
-Each round in `game.json` can offer a `tournament` menu with modes, named maps and time limits in seconds. These choices only apply when a host schedules that round. The vote and campaign pools still use the original keys. A variant inherits the round's shorter settings unless it supplies its own `set`. A fixed map takes priority over a random draw. A game with matching fixed teams can play with the same partners as the tournament.
+Each round in `game.json` can offer a `tournament` menu with modes, named maps and time limits in seconds. `usual` is the time limit that suits the game best, for a round that won a vote in a tournament. These choices only apply in a tournament. The vote and campaign pools still use the original keys. A variant inherits the round's shorter settings unless it supplies its own `set`. A fixed map takes priority over a random draw. A game with matching fixed teams can play with the same partners as the tournament.
 
 - The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
 - With `individual` set in `RoundTrip.ask`, a round publishes public places up to five times per second while playing. `liveRanks()` must return the order if the round ended now without changing the game. The final update uses the actual result. For teams, `roundRanks()` preserves the team places and gives each player a place using the same draw throughout.

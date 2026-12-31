@@ -160,3 +160,10 @@
   .cup-preview .schedule img { max-height: 10vh; }
 }
 #cards .bill .pick-detail { color: var(--sun); }
+
+/* With votes there is no playlist, so the few choices get the whole width. */
+.tourney.voting[open] { grid-template: "head" auto "tabs" auto "browse" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); }
+.tourney.voting .browser { grid-area: browse; }
+.tourney .who-picks button[aria-pressed]:not(.candy) { min-height: 54px; font: 400 clamp(13px, 2.2vmin, 19px)/1.1 var(--fat); text-transform: uppercase; }
+.tourney .count strong { min-width: 2.2em; font: 400 34px/1 var(--fat); text-align: center; color: var(--sun); }
+.tourney .count button:not(.candy) { font-size: 19px; }
