@@ -116,6 +116,8 @@ export class CampaignSim extends FlareSim {
     this.courier = new Courier(() => Object.fromEntries(this.people.filter((p) => !p.bot).map((p) => [p.id, p.name])), opts.say);
   }
 
+  playingRound(): boolean { return this.state.phase === "playing" && this.stage === "play" && !!this.trip.now?.room; }
+
   tvCue(): TVCue | undefined {
     // A regular game can follow a paused campaign. Use only its shared planning clock.
     if (!this.camp || this.stage === "plan") return this.state.clock > 0 && this.state.clock <= 7 ? "action" : undefined;
