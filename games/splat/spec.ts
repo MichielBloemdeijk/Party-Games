@@ -6,6 +6,9 @@ export const ROUND_OVERTIME = 10;
 /** Skipping what is left of a round: how many times faster the bots play it, and after how many seconds of their time whoever is ahead wins. */
 export const SKIP = { speed: 20, longest: 180 };
 
+/** Touch help reaches about one degree beyond a rival. Limit the turn in radians per second. */
+export const TOUCH_AIM = { margin: 0.02, speed: 0.18 };
+
 /** What a mode is about. The rules are in goals.ts. */
 export const GOALS = ["splats", "ladder", "sticks", "lastball", "infected", "zones", "hill", "flags", "tags", "battle"] as const;
 

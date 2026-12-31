@@ -26,6 +26,7 @@ import { howTo } from "./howto.ts";
 import { TRICK_KEY } from "./tricks.ts";
 import { PaintHud } from "./hud.ts";
 import { initWet } from "./sounds.ts";
+import { touchAim } from "./assist.ts";
 import { best, Touch } from "./touch.ts";
 import { PaintView, type Place } from "./view.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
@@ -82,7 +83,10 @@ controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
 let showFps = saved("fps") === "on";
 function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); }
 let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
+let assist = saved("splat-assist") !== "off", autoShoot = saved("splat-auto") !== "off";
 const personal = [
+  onOff("Aim assist", () => assist, (v) => { assist = v; save("splat-assist", v ? "on" : "off"); }, { when: () => touch.active }),
+  onOff("Auto shoot", () => autoShoot, (v) => { autoShoot = v; save("splat-auto", v ? "on" : "off"); }, { when: () => touch.active }),
   slide("Look speed", [0.2, 3, 0.05], () => look.sensitivity, (v) => { look.sensitivity = v; save("sensitivity", String(v)); }),
   slide("While aiming", [0.2, 1.5, 0.05], () => look.aimSpeed, (v) => { look.aimSpeed = v; save("aimSpeed", String(v)); }),
   choose("Camera", [["Your eyes", false], ["Shoulder", true]], () => view.third, (v) => { if (v !== view.third) swapCamera(); }),
@@ -107,7 +111,7 @@ const finds = () => content?.abilities.main.on ? [`Walk over a round sign to tak
 const rules = (): HelpPart[] => [
   ["Splat them all", [howTo(touch.active, !padOn() && controls.crouchKey === "Ctrl" ? "Ctrl" : hint("C")), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
   padOn() ? ["And then", [`<b>${walkHint()}</b> walks, <b>right stick</b> looks around. ` + key("C", "crouch, ") + key("R", "reload."), key("Right click", "aim. Then ") + key("Q", "and ") + key("E", "lean to the left and right."), "Splat a few in a row and something big is yours: " + key("U", "uses it. 16 in a row is the nuke."), "<b>◀ ▶</b> on the cross: another class, at any time.", ...finds()]]
-    : touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
+    : touch.active ? ["And then", ["Move with your left thumb. Look with your right. Aim assist and Auto shoot can be switched off separately.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
     : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right click", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
 ];
 const menu = new Menu(saved("name"), {
@@ -220,6 +224,13 @@ function frame(now: number): void {
   look.zoom = view.zoom;
   look.aiming = view.aiming;
   touch.update(self, settings, !busy, shown.helis.get(me));
+  // Practice starts with a rival already in the sights. Let the player try aiming first.
+  const trying = !lesson || lesson.got || touch.looking;
+  const helping = assist && touch.looking;
+  const shot = steps && touch.active && trying && (autoShoot || helping) && !busy && !document.hidden && !consoleOpen() && !replay.busy &&
+    !view.away && !view.stage && !document.body.classList.contains("dark") && !document.querySelector(".pane:not([hidden])")
+    ? touchAim(shown, settings, me, pos, lesson?.sim.solids() ?? solids, look, view.third ? view.shoulder : null, helping ? steps / TICK_RATE : 0)
+    : null;
   for (let i = 0; i < steps; i++) {
     const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw) * mirror, d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(c * f - s * r);
@@ -229,6 +240,11 @@ function frame(now: number): void {
     d.zoom = zooming;
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
+    if (autoShoot && shot && !d.a && !d.reload && !d.b) {
+      d.a = true;
+      d.aim = Math.fround(shot.yaw);
+      d.pitch = Math.fround(shot.pitch);
+    }
     d.use = busy ? 0 : source.down("use") ? (riding === RIDE.heli ? HELD.indexOf("heli") + 1 : riding ? 0 : best(self.held)) : touch.active ? 0 : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
     d.ability = !busy && source.down("trick");
     d.skip = skip;

@@ -87,6 +87,11 @@ export class Touch {
     this.onChange(on);
   }
 
+  get looking(): boolean {
+    for (const id of this.looks.keys()) if (!this.held.has(id) || this.held.get(id) === "a") return true;
+    return false;
+  }
+
   axis(): { f: number; r: number } {
     if (!this.move) return { f: 0, r: 0 };
     const d = Math.hypot(this.move.x, this.move.y);
