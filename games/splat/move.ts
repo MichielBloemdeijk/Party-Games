@@ -199,20 +199,25 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
   p.y = Math.max(r - world.hy, Math.min(world.hy - r, p.y));
 
   // Up and down. A dash floats, so that it can cross gaps.
+  // Resolve gravity against the floor before writing the shared state. Otherwise a player
+  // standing still is reported as falling and landing again every tick.
   const from = p.z;
-  if (!pulled) p.vz = p.dashT > 0 && p.vz <= 0 ? 0 : Math.max(-30, p.vz - R.gravity * dt);
-  p.z += p.vz * dt;
-  if (p.vz > 0) {
+  let vz = p.vz;
+  if (!pulled) vz = p.dashT > 0 && vz <= 0 ? 0 : Math.max(-30, vz - R.gravity * dt);
+  let z = from + vz * dt;
+  if (vz > 0) {
     for (const s of solids) {
-      if (s.z0 < from + tall - 0.01 || s.z0 >= p.z + tall || !pushOut(s, p.x, p.y, r * 0.9)) continue;
-      p.z = s.z0 - tall;
-      p.vz = 0;
+      if (s.z0 < from + tall - 0.01 || s.z0 >= z + tall || !pushOut(s, p.x, p.y, r * 0.9)) continue;
+      z = s.z0 - tall;
+      vz = 0;
     }
     p.air += dt;
-    return;
+  } else {
+    const floor = floorAt(solids, p.x, p.y, from, r * 0.6, R.stepHeight);
+    // Walking down a slope or a small step keeps your feet on the ground.
+    if (z <= floor || (grounded && z - floor < R.stepHeight)) { z = floor; vz = 0; p.air = 0; }
+    else p.air += dt;
   }
-  const floor = floorAt(solids, p.x, p.y, from, r * 0.6, R.stepHeight);
-  // Walking down a slope or a small step keeps your feet on the ground.
-  if (p.z <= floor || (grounded && p.z - floor < R.stepHeight)) { p.z = floor; p.vz = 0; p.air = 0; }
-  else p.air += dt;
+  p.z = z;
+  p.vz = vz;
 }
