@@ -111,6 +111,20 @@ test("a broken request does not show where the files are", async () => {
   expect([res.status, /node_modules|\.js/.test(await res.text())]).toEqual([400, false]);
 }, 40000);
 
+test("only TV connections negotiate compression, and older displays can still join", async () => {
+  const extension = (query: string, offer: boolean) => new Promise<string | undefined>((resolve, reject) => {
+    const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
+      "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", ...(offer && { "Sec-WebSocket-Extensions": "permessage-deflate" }) };
+    get(`${url}/play/crumble/${query}`, { headers }).on("upgrade", (res, socket) => {
+      socket.destroy();
+      resolve(res.headers["sec-websocket-extensions"]);
+    }).on("error", reject);
+  });
+  expect(await extension("", true)).toBeUndefined();
+  expect(await extension("?tv=1", false)).toBeUndefined();
+  expect(await extension("?tv=1", true)).toContain("permessage-deflate");
+});
+
 test("other websites can not join or restart a game", async () => {
   const join = (origin: string) => fetch(`${url}/play/crumble/matchmake/join/crumble`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: "{}" });
   expect([(await join("https://example.com")).status, (await join("null")).status, (await join(url)).status]).toEqual([403, 403, 200]);

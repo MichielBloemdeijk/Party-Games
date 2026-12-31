@@ -26,10 +26,19 @@ export function compressed(dir: string, page: (path: string) => string | null = 
     // Browsers name gzip first, but this one is smaller.
     const as = req.acceptsEncodings("br") ? "br" : req.acceptsEncodings("gzip") ? "gzip" : null; if (!as) return next();
     try {
-      const { mtimeMs: at, size } = await stat(file), key = `${as} ${file}`; if (size < 1000) return next();
-      let one = made.get(key); if (one?.at !== at) { one = { at, body: readFile(file).then(pack[as]) }; made.set(key, one); one.body.catch(() => made.delete(key)); }
+      // The TV skips the flight between games. Keep the font, but leave its inline pictures out of each channel and round.
+      const tv = type === ".html" && new URLSearchParams(req.url.slice(req.path.length)).has("watch");
+      const variant = tv ? `${as}-tv` : as;
+      const { mtimeMs: at, size } = await stat(file), key = `${variant} ${file}`; if (size < 1000) return next();
+      let one = made.get(key);
+      if (one?.at !== at) {
+        const body = readFile(file).then(bytes => pack[as](tv
+          ? Buffer.from(bytes.toString().replace(/<script>window\.flightArt=[\s\S]*?<\/script>/, ""))
+          : bytes));
+        one = { at, body }; made.set(key, one); body.catch(() => made.delete(key));
+      }
       const body = await one.body;
-      res.set({ "Content-Encoding": as, ETag: `W/"${size.toString(16)}-${Math.round(at).toString(16)}-${as}"`, "Last-Modified": new Date(at).toUTCString() });
+      res.set({ "Content-Encoding": as, ETag: `W/"${size.toString(16)}-${Math.round(at).toString(16)}-${variant}"`, "Last-Modified": new Date(at).toUTCString() });
       // The name of a built file changes with what is in it, so nobody has to ask for the same one twice.
       res.set("Cache-Control", forever(file.slice(dir.length)) ?? "public, max-age=0").type(type).send(body);
     } catch { next(); }

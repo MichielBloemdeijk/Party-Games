@@ -22,6 +22,25 @@ const PATIENCE = 3000;
 /** How long the front door waits for a game to answer, in ms. */
 const REPLY_TIMEOUT = 1500;
 
+/** Send two ticks together over Wi-Fi while keeping every incremental update in order.
+ * Only hold writes to the TV. The pipe still handles backpressure. */
+function groupTVWrites(game: Duplex, tv: Duplex): void {
+  let timer: NodeJS.Timeout | undefined;
+  const flush = () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = undefined;
+    tv.uncork();
+  };
+  game.on("data", () => {
+    if (timer) return;
+    tv.cork();
+    timer = setTimeout(flush, 20);
+  });
+  game.once("end", flush);
+  tv.once("close", flush);
+}
+
 /** Brings a message to the game it is for. When that one is not running, the game that sent it hears so right away. */
 export const passOn = (hosts: { get(id: string): { tell(m: GameMessage): boolean } | undefined }) => (m: GameMessage): void => {
   const tell = (id: string, what: GameMessage) => hosts.get(id)?.tell(what) ?? false;
@@ -172,7 +191,12 @@ export class WorkerHost {
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, path: string): void {
     if (!this.ready) { socket.destroy(); return; }
     const out = connect(this.port, "127.0.0.1", () => {
-      const lines = Object.entries(this.headers(req)).flatMap(([k, v]) => [v ?? []].flat().map((x) => `${k}: ${x}\r\n`));
+      // This hint only changes delivery. The room still checks who can watch or play.
+      const tv = new URLSearchParams(path.split("?")[1]).get("tv") === "1";
+      const headers = this.headers(req);
+      if (tv) groupTVWrites(out, socket);
+      else delete headers["sec-websocket-extensions"];
+      const lines = Object.entries(headers).flatMap(([k, v]) => [v ?? []].flat().map((x) => `${k}: ${x}\r\n`));
       out.write(`GET ${path} HTTP/1.1\r\n${lines.join("")}\r\n`);
       out.write(head);
       socket.pipe(out).pipe(socket);

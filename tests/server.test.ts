@@ -275,8 +275,13 @@ test("a big screen can watch a full party without taking a seat or becoming host
     return client;
   };
   const host = await join({ uid: "first" });
-  for (let n = 1; n < 12; n++) await join({ uid: `guest${n}` });
+  const guest = await join({ uid: "guest1" });
+  for (let n = 2; n < 12; n++) await join({ uid: `guest${n}` });
   const tv = await join({ watch: true });
+  const moves = { guest: 0, tv: 0 };
+  guest.onMessage("lobby", () => { moves.guest++; });
+  tv.onMessage("lobby", () => { moves.tv++; });
+  host.send("lobby", { x: 2, z: 3 });
   await expect.poll(info).toMatchObject({ people: 12, host: playerId("first") });
   await expect(join({ uid: "extra" })).rejects.toThrow("full");
   // Even with shared settings a display is never a participant.
@@ -288,6 +293,7 @@ test("a big screen can watch a full party without taking a seat or becoming host
   expect((room.state as any).players.has(tv.sessionId)).toBe(false);
   host.send("match", { start: true });
   await expect.poll(() => (tv.state as any).phase).toBe("playing");
+  expect(moves).toEqual({ guest: 1, tv: 0 });
   for (const c of [...room.clients]) if (c.sessionId !== tv.sessionId) c.leave();
   await expect.poll(info).toMatchObject({ people: 0, host: "" });
   (room as any).empty = 21;

@@ -159,7 +159,11 @@ describe.concurrent("a match that others can join", () => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
     try {
       const { page, errors } = await visit(device, url + "/party?as=host");
-      const tv = await device.newPage();
+      const tv = await device.newPage(), streams: URL[] = [];
+      tv.on("websocket", socket => {
+        const address = new URL(socket.url());
+        if (address.pathname.startsWith("/play/")) streams.push(address);
+      });
       tv.on("pageerror", e => errors.push(e.message));
       await tv.goto(url + "/?watch");
       const channels = tv.locator(".station");
@@ -185,6 +189,9 @@ describe.concurrent("a match that others can join", () => {
       expect(link.searchParams.has("watch")).toBe(true);
       expect(link.searchParams.get("round")).toBe(new URL((await round.getAttribute("src"))!, url).searchParams.get("round"));
       await stage.frameLocator("#round").locator(".tv-show").waitFor({ timeout: 30_000 });
+      // Both the Party channel and the round inside it use TV delivery.
+      await expect.poll(() => streams.length).toBeGreaterThanOrEqual(2);
+      expect(streams.every(s => s.searchParams.get("tv") === "1")).toBe(true);
       const info = (await (await fetch(url + "/games")).json()).games.party;
       expect(info.people).toBe(1);
       await tv.screenshot({ path: "test-results/party-tv.png" });
