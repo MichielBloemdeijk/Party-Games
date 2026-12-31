@@ -201,6 +201,8 @@ Every match that counts brings something for your [ship](../games/ship/README.md
 
 **Stats** come from `games/<id>/stats.ts`, which works like `achievements.ts`: from what a game emits or notes (`on`), or from a result (`result`). `ko` says who took out whom, and from that the core makes knockouts, times out, the ratio, streaks and who is whose nemesis. The key is what is saved, so never change it. They never fade and don't change the skill score.
 
+**Match results.** To show a table after the final round, set `matchTable: true` in the game's `defineStats`. In the player client call `matchTable(room, me)` from `core/client/match-table.ts` and put its returned button in the personal settings with `node`. In the TV shot use `connected(room) { matchTable(room); }`. The default columns are kills, deaths and K/D. For different columns pass an array of `{ label, value(row) }` as the third argument. The rows keep the game's finishing order, score, team and round wins. The server counts knockout events across rounds, including bots, and sends the table only during final results. The saved leaderboards keep their own rules.
+
 **Awards** are the funny titles, such as Carried, Moral victory and Rage quit. They are in `core/server/boards.ts` and work for every game.
 
 **Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above the players when a match won't count. Records ("best match") need normal settings.

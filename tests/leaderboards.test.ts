@@ -12,7 +12,7 @@ import { compare } from "../core/shared/fair.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult, PlayerResult, Report } from "../core/shared/result.ts";
-import { COMMON, defineStats, type BoardQuery, type GameStats, type StatInfo, type Tallied } from "../core/shared/stats.ts";
+import { COMMON, defineStats, killRatio, type BoardQuery, type GameStats, type StatInfo, type Tallied } from "../core/shared/stats.ts";
 import crumble from "../games/crumble/game.ts";
 
 afterEach(() => { vi.useRealTimers(); });
@@ -144,6 +144,32 @@ test("only people count as opponents, and only while a match is played", () => {
   sim.content.world.main.speedScale = 1; tally.check(sim);
   expect(tally.result(r, sim)).toEqual({ fair: 0, stats: { [bob]: { out: 1 } }, beaten: [] });
   warn.mockRestore();
+});
+
+test("the end table keeps official places and counts combat across rounds, including bots", () => {
+  const sim = crumble.create({ content: crumble.store.defaultContent(), rng: rngFrom(1), emit: () => {}, tell: () => {} }) as any;
+  const tally = new Tally({ ...some, matchTable: true }, crumble.store);
+  sim.setBots(1); sim.toLobby(); sim.addPlayer(ann, "Ann"); sim.addPlayer(bob, "Bob"); sim.setMode("teamkorace"); sim.startMatch();
+  const bot = [...sim.state.players].find(([, p]: any) => p.bot)![0];
+  for (const id of [ann, bob, bot]) sim.state.players.get(id).team = id === bot ? 2 : 1;
+  const out = (by: string, id: string) => { const event = { k: "out", by, id }; tally.see(event, sim); };
+  tally.start(sim);
+  sim.state.phase = "playing";
+  out(ann, bot); out(ann, bot); out(bot, bob);
+  tally.start(sim);
+  expect(tally.table).toBeUndefined();
+  out(ann, bot); out(ann, bob); out(bob, bob); out("", bob);
+  const r = { mode: "teamkorace", level: "", teams: true, seconds: 30, players: [
+    place(bob, 1, { team: 1, score: 20 }), place(ann, 1, { team: 1 }), place(bot, 2, { team: 2, bot: true }),
+  ] };
+  expect(tally.result(r, sim).stats).toEqual({ [bob]: { out: 3 } });
+  expect(tally.table?.map(p => [p.id, p.place, p.score, p.kills, p.deaths, killRatio(p)])).toEqual([
+    [bob, 1, 20, 0, 4, "0.00"], [ann, 1, 9, 3, 0, "3.00"], [bot, 2, 8, 1, 3, "0.33"],
+  ]);
+  sim.startMatch(); tally.start(sim);
+  expect(tally.table).toBeUndefined();
+  tally.result(r, sim);
+  expect(tally.table?.map(killRatio)).toEqual(["0.00", "0.00", "0.00"]);
 });
 
 test("a match knows who came late and who left", () => {

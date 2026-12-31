@@ -213,6 +213,10 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (this.screens.get(c.sessionId) === null && this.sim.publicView)
           this.screens.set(c.sessionId, this.sim.publicView(data => c.send("screen", data)));
       });
+      // Also works when a TV or a returning player joins during the final celebration.
+      if (stats?.matchTable) this.onMessage("matchTable", c => {
+        if (this.state.phase === "results" && this.tally.table) c.send("matchTable", this.tally.table);
+      });
       // Tells somebody which player they are.
       this.onMessage("hello", (c) => c.send("you", this.idOf(c)));
       // A display has a connection, but never a player. Only the current seat can change the game.
