@@ -91,6 +91,35 @@ test("holding a finger on a reward uses it once while Shoot keeps firing", () =>
   expect(touch.down("use")).toBe(false);
 });
 
+test("Aim replaces Shoot and keeps the ammo count until manual fire is wanted or needed", () => {
+  const { touch, button, press, release } = phone(), sim = new PaintSim({ rng: rngFrom(2) });
+  sim.toLobby();
+  const me = sim.addPlayer("a", "A");
+  me.a.weapon = "marker"; me.a.ammo = 3;
+  const layout = (showFire = false) => {
+    touch.update(me, sim.content, true, showFire);
+    return [button("a").hidden, button("zoom").classList.contains("primary"), button("zoom").firstElementChild!.textContent];
+  };
+  expect(layout()).toEqual([true, true, "Aim 3"]);
+  expect(button("zoom").classList.contains("low")).toBe(true);
+  press("zoom", 1);
+  expect([touch.looking, touch.down("zoom"), touch.down("a")]).toEqual([true, true, false]);
+  release(1);
+  expect(layout()).toEqual([true, true, "Lower 3"]);
+  touch.stand();
+  expect(layout(true)).toEqual([false, false, "Aim"]);
+  expect(button("zoom").classList.contains("low")).toBe(false);
+  press("a", 2);
+  expect(touch.down("a")).toBe(true);
+  expect(layout()).toEqual([true, true, "Aim 3"]);
+  expect(touch.down("a")).toBe(false);
+  release(2);
+  for (const weapon of ["bow", "paintcan", "roller", "brush"]) {
+    me.a.weapon = weapon;
+    expect(layout()).toEqual([false, false, "Aim"]);
+  }
+});
+
 test("One Ball Left highlights Dash after a miss and only offers Reload with a refillable marker", () => {
   const { touch, button } = phone(), sim = new PaintSim({ rng: rngFrom(2) });
   sim.toLobby();

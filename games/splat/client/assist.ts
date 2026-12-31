@@ -2,9 +2,12 @@ import { teamsIn } from "../../../core/shared/split.ts";
 import { BALL_R, bodyOf, eyeOf } from "../move.ts";
 import type { PaintState, Player } from "../schema.ts";
 import { castRay, passes, rayHit, type Solid } from "../solids.ts";
-import { TOUCH_AIM, type Content } from "../spec.ts";
+import { TOUCH_AIM, type Content, type WeaponDef } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import type { Place } from "./view.ts";
+
+/** Only these weapons can fire without a Shoot button. */
+export const autoGun = (gun: WeaponDef | undefined) => gun?.kind === "bullet" && gun.look === "gun";
 
 type Point = Pick<Place, "x" | "y" | "z">;
 const clear = (walls: Solid[], from: Point, to: Point, pad = 0) =>
@@ -18,7 +21,7 @@ export function touchAim(
   const self = state.players.get(me), mode = content.modes[state.mode];
   if (!mode || state.phase !== "playing" || !self?.inGame || !self.alive || self.ride || self.blind > 0 || self.barrel > 0) return null;
   const gun = content.weapons[self.a.weapon];
-  if (!gun || gun.kind !== "bullet" || gun.look !== "gun") return null;
+  if (!autoGun(gun)) return null;
   const eye = eyeOf({ ...pos(me, self), aim: look.yaw, duck: self.duck });
   const from = shoulder ? { x: eye.x + shoulder.x, y: eye.y + shoulder.y, z: eye.z + shoulder.z } : eye;
   const teams = teamsIn(mode, state.split), radius = content.world.main.playerRadius;

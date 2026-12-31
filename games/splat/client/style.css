@@ -129,7 +129,7 @@ body.in-lobby.sharp #game { filter: none; }
 @media (max-height: 520px) { }
 /* ---- thumbs, above the scope and goggles but below the menu */
 #touch { pointer-events: auto; }
-.act.a { width: 92px; height: 92px; right: calc(var(--right) + 14px); bottom: calc(var(--bottom) + 22px); }
+.act.a, .act.zoom.primary { width: 92px; height: 92px; right: calc(var(--right) + 14px); bottom: calc(var(--bottom) + 22px); }
 .act.jump { right: calc(var(--right) + 114px); bottom: calc(var(--bottom) + 0px); }
 .act.dash { right: calc(var(--right) + 122px); bottom: calc(var(--bottom) + 78px); }
 .act.b { right: calc(var(--right) + 76px); bottom: calc(var(--bottom) + 146px); }
@@ -144,11 +144,12 @@ body.in-lobby.sharp #game { filter: none; }
 /* What you picked up from the field. */
 .act.trick { right: calc(var(--right) + 258px); bottom: calc(var(--bottom) + 84px); background: #7dff8f; animation: call .7s infinite alternate ease-in-out; } .act.trick > .gh-sign { font-size: 30px; } .act.trick > span { font-size: 10px !important; }
 /* The number stays bright as the outer ring empties. */
-.act.a, .act.a.wait { opacity: 1; background: radial-gradient(circle closest-side, #283265 80%, var(--ink) 82% 86%, #0000 87%), conic-gradient(#ffce51 var(--ready, 100%), #6677a5 0); color: white; }
-.act.a.low, .act.reload.needed { color: #ff8875; }
+.act.a, .act.a.wait, .act.zoom.primary { opacity: 1; background: radial-gradient(circle closest-side, #283265 80%, var(--ink) 82% 86%, #0000 87%), conic-gradient(#ffce51 var(--ready, 100%), #6677a5 0); color: white; }
+.act.a.low, .act.zoom.primary.low, .act.reload.needed { color: #ff8875; }
 .act.reload.needed { background: #ff8875; color: var(--ink); }
 .act.dash.needed { background: #ffc94d; }
-.act.a > .gh-sign { font-size: 32px; }
+.act.a > .gh-sign, .act.zoom.primary > .gh-sign { font-size: 32px; }
+.act.zoom.primary > span { font-size: 14px !important; }
 .act.a:has(> .gh-sign) > span { font-size: 21px; }
 .act.zoom, .act.reload, .act.duck { opacity: .9; }
 .act.zoom.down, .act.reload.down, .act.duck.down { opacity: 1; }

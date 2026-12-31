@@ -85,10 +85,12 @@ let showFps = saved("fps") === "on";
 function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); }
 let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
 let assist = saved("splat-assist") !== "off", autoShoot = saved("splat-auto") !== "off";
+let fireButton = saved("splat-fire-button") === "on";
 const personal = [
   node(matchTable(room, me)),
   onOff("Aim assist", () => assist, (v) => { assist = v; save("splat-assist", v ? "on" : "off"); }, { when: () => touch.active }),
   onOff("Auto shoot", () => autoShoot, (v) => { autoShoot = v; save("splat-auto", v ? "on" : "off"); }, { when: () => touch.active }),
+  onOff("Fire button", () => fireButton, (v) => { fireButton = v; save("splat-fire-button", v ? "on" : "off"); }, { when: () => touch.active && autoShoot }),
   slide("Look speed", [0.2, 3, 0.05], () => look.sensitivity, (v) => { look.sensitivity = v; save("sensitivity", String(v)); }),
   slide("While aiming", [0.2, 1.5, 0.05], () => look.aimSpeed, (v) => { look.aimSpeed = v; save("aimSpeed", String(v)); }),
   choose("Camera", [["Your eyes", false], ["Shoulder", true]], () => view.third, (v) => { if (v !== view.third) swapCamera(); }),
@@ -108,12 +110,12 @@ hud = new PaintHud(() => { menu.open = true; }, askSkip);
 const help = new Help("splat");
 const key = (k: string, what: string) => `<b>${hint(k)}</b> ${what}`;
 let explained = "";
-const explain = () => { const now = `${touch.active}${controls.crouchKey}${hintsNow()}${!!content?.abilities.main.on}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const explain = () => { const now = `${touch.active}${autoShoot}${controls.crouchKey}${hintsNow()}${!!content?.abilities.main.on}`; if (now !== explained) { explained = now; help.set(rules()); } };
 const finds = () => content?.abilities.main.on ? [`Walk over a round sign to take what it shows. ${touch.active ? "The green button uses it" : `<b>${hint(TRICK_KEY)}</b> uses it`}.`] : [];
 const rules = (): HelpPart[] => [
-  ["Splat them all", [howTo(touch.active, !padOn() && controls.crouchKey === "Ctrl" ? "Ctrl" : hint("C")), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
+  ["Splat them all", [howTo(touch.active, !padOn() && controls.crouchKey === "Ctrl" ? "Ctrl" : hint("C"), autoShoot), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
   padOn() ? ["And then", [`<b>${walkHint()}</b> walks, <b>right stick</b> looks around. ` + key("C", "crouch, ") + key("R", "reload."), key("Right click", "aim. Then ") + key("Q", "and ") + key("E", "lean to the left and right."), "Splat a few in a row and something big is yours: " + key("U", "uses it. 16 in a row is the nuke."), "<b>◀ ▶</b> on the cross: another class, at any time.", ...finds()]]
-    : touch.active ? ["And then", ["Move with your left thumb. Look with your right. Aim assist and Auto shoot can be switched off separately.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
+    : touch.active ? ["And then", ["Move with your left thumb. Look with your right. Tap Aim to zoom." + (autoShoot ? " You can show the Fire button in Settings." : ""), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
     : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right click", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
 ];
 const menu = new Menu(saved("name"), {
@@ -225,7 +227,7 @@ function frame(now: number): void {
   view.aimDown(zooming, gun?.zoom ?? 1, dt);
   look.zoom = view.zoom;
   look.aiming = view.aiming;
-  touch.update(self, settings, !busy, shown.helis.get(me));
+  touch.update(self, settings, !busy, !autoShoot || fireButton, shown.helis.get(me));
   // Practice starts with a rival already in the sights. Let the player try aiming first.
   const trying = !lesson || lesson.got || touch.looking;
   const helping = assist && touch.looking;
@@ -263,7 +265,7 @@ function frame(now: number): void {
   else replay.frame(state, view.camera, view.renderer);
   hud.nuke(shown, settings, view.stage, soft);
   hud.match = content!;
-  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !padOn() && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !padOn() && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
   lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
