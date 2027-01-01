@@ -77,8 +77,8 @@ export class GameHud {
   }
   /** Time is up, but the best have just as many lives, so they play on with one each. */
   sudden(): void { this.suddenly = this.time; this.losses = []; this.call("Sudden death!", { small: "One heart each", color: "#ff5a4f", seconds: 1.9 }); sounds.sudden(); again(this.root, "hurt"); }
-  /** Says who did it, just before or after somebody loses a life or is out. */
-  by(victim: string, killer: string): void { if (killer && killer !== victim) this.blame.set(victim, killer); }
+  /** Says who did it, just before or after somebody loses a life or is out. Without a killer it was nobody, and not whoever got them before. */
+  by(victim: string, killer: string): void { if (killer && killer !== victim) this.blame.set(victim, killer); else this.blame.delete(victim); }
   /** A line at the side, with somebody's portrait. */
   tell(who: string, text: string, other = ""): void {
     const a = this.people.find((p) => p.id === who), b = this.people.find((p) => p.id === other);
