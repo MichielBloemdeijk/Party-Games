@@ -7,7 +7,7 @@ import { GAMES } from "../../../core/client/games.ts";
 import { hint, padOn, walkHint } from "../../../core/client/pad.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
-import { CELL, built, isBuilt, teamOf } from "../cave.ts";
+import { CELL, built, isBuilt, isSafe, teamOf } from "../cave.ts";
 import { offer, pay, pileOf } from "../forge.ts";
 import { BAG, bagOf, loadOf, type BreachState, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, bagSize, goodOf, isBuild, isGear, type Build, type Content, type Kind, type Material } from "../spec.ts";
@@ -77,7 +77,7 @@ export class BreachHud {
   private tags = new Map<number, HTMLElement>();
   /** Rounds that are over in this match. A draw counts too, and nobody wins that one. */
   private rounds = { over: 0, phase: "", last: false };
-  private refusal = { text: "", until: -1 };
+  private refusal = { text: "", until: -1 }; private lackUntil = -1;
 
   constructor(onMenu: () => void, pick: (k: Kind) => void) {
     this.kit = new GameHud({ menu: onMenu });
@@ -176,7 +176,7 @@ export class BreachHud {
 
     // ---- one thing to do at a time
     const ride = self.riding, cart = view.carts.find((c) => c.team === self.team), load = state.carts.get(String(self.team)), byCart = cart && !ride ? Math.hypot(cart.x - self.x, cart.y - self.y) : Infinity;
-    if (ride && alive) this.did.ride += dt;
+    if (this.lackUntil > 0 && this.t > this.lackUntil) this.enough();
     const bag = bagOf(self) / bagSize(R, self.pick), digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, built(self.team, "core")), forge = this.find(known, built(self.team, "forge"));
     const alarm = state.open && !!core && state.cores[self.team] > 0 && since("alarm") < 3;
     const home = digging && (bag >= 1 || (bag > 0.45 && !this.did.bank));
@@ -184,14 +184,16 @@ export class BreachHud {
     const hall = forge ?? core, toCart = home && bag >= 1 && !!cart && !!load && !load.home && loadOf(load) < R.cartLoad && !!hall && byCart < Math.hypot(hall.x - self.x, hall.y - self.y) * 0.7;
     const makeNow = digging && this.pay && (!this.did.forge || this.t < this.offerUntil);
     const vein = digging && this.vein && performance.now() < this.vein.until ? this.vein : null;
+    const steer = ride && this.did.ride < 5 ? "Steer along the rails. Dash to jump out" : "", buried = state.safe < 1 && !!known && !isSafe(self.x, self.y, known.w, known.h, state.safe - 0.04);
     let line = "", pic = false;
     if (live && !self.alive) line = (state.cores[self.team] > 0 || self.lives > 0) && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
+    else if (alive && buried) line = "Run to the middle!";
     else if (alive && this.t < this.refusal.until) line = this.refusal.text;
     else if (alive && building) line = touch ? "Tap where it goes" : padOn() ? `Aim and press ${digHint()}. ${bowHint()} to stop` : "Click where it goes. Right click to stop";
     else if (alive && state.safe < 1 && since("cave") < 7) line = "The cave comes down. Run to the middle!";
     else if (alive && digging) {
       if (wall <= 10) line = "The wall is about to fall!";
-      else if (ride) line = this.did.ride < 5 ? "Steer along the rails. Dash to jump out" : "";
+      else if (ride) line = steer;
       else if (this.did.bank && !home && !makeNow && byCart < 2.2 && load && loadOf(load) && !load.home && !this.did.send) line = "Walk the cart home, or dash in to ride";
       else if (home) line = bag < 1 ? "Bring your haul home" : toCart ? "Bag full! Put it in the cart" : "Bag full! Bring it home";
       else if (makeNow && this.best) {
@@ -202,9 +204,11 @@ export class BreachHud {
       else if (!this.did.bank) line = bag ? "Take supplies to your forge" : "Dig for wood and stone";
     }
     else if (alive && alarm) line = "Your core is under attack!";
+    else if (alive && steer) line = steer;
     else if (alive && since("robbed") < 3) line = "They robbed your cart!";
     else if (alive && since("open") < 6) line = teams > 2 ? "Break their cores!" : "Break their core!";
     else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "Your core is gone. Fight for your life!";
+    if (steer && line === steer) this.did.ride += dt;
 
     const here = pos(self), mid = view.toScreen(here.x, here.y, 0.7), block = Math.hypot(view.toScreen(here.x + 1, here.y, 0.7).x - mid.x, 0), free = alive && !this.wheel.open && !practising();
     this.lead(n, say); this.cartTags(n, self, free);
@@ -431,7 +435,7 @@ export class BreachHud {
         // Too far away: the arrow shows where the forge is.
         if (f.why === "forge" && this.best) this.offerUntil = this.t + 4; break;
       case "full": if (f.id === me && this.t - this.at.full > 6 && (view.since < -3 || view.since > 3)) { this.at.full = this.t; this.kit.call("Bag full!", { small: state.carts.size ? "Home, or in the cart" : "Bring it home", seconds: 1 }); } break;
-      case "ko": this.kit.by(f.id, f.by); if (practising()) { if (f.by === me && !this.beat) { this.beat = true; this.quiet = this.t + 1.7; } } else if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
+      case "ko": this.kit.by(f.id, f.by); if (practising()) { if (f.by === me && !this.beat) { this.beat = true; this.quiet = this.t + 1.7; } } else if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (!f.by) this.alone(f.id, known && state.safe < 1 && !isSafe(f.x, f.y, known.w, known.h, state.safe), f.id === me); else if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
       case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.wheel.made(name); this.refusal.until = -1; if (practising()) this.wheel.close(); else this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
       case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
       case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: practising() ? "They stay down now" : f.team === self?.team ? `You come back ${R.lastLives} more times` : f.by === self?.team && R.coreLives >= 1 ? `${Math.floor(R.coreLives) === 1 ? "An extra life" : `${Math.floor(R.coreLives)} extra lives`} for your clan in the last stand` : `${clan(f.team)} has few lives left`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
@@ -445,8 +449,14 @@ export class BreachHud {
       case "peek": if (f.team === self?.team) this.kit.call(say("You see them!"), { seconds: 1 }); break;
     }
   }
-  /** What is missing for this shakes in the pile. */
-  private short(n: number): void { this.slices?.[n]?.price.forEach((p) => { if (p.short) again(this.chips.get(p.material)!.root, "lack"); }); }
+  /** Nobody did it: the falling cave, or lava. */
+  private alone(id: string, buried: boolean, mine: boolean): void {
+    this.kit.tell(id, this.say(buried ? "got buried" : "fell in the lava"));
+    if (buried && mine && !practising()) this.kit.call("Buried!", { small: "Stay close to the middle", color: "#ff5a3c", seconds: 1.4 });
+  }
+  /** What is missing for this shakes in the pile, and stays red as long as the line that says so. */
+  private short(n: number): void { this.enough(); this.lackUntil = this.t + 1.6; this.slices?.[n]?.price.forEach((p) => { if (p.short) again(this.chips.get(p.material)!.root, "lack"); }); }
+  private enough(): void { this.lackUntil = -1; for (const c of this.chips.values()) c.root.classList.remove("lack"); }
   /** Somebody else's round: forget what was going on. */
-  reset(): void { for (const f of [...this.fliers, ...this.dealt]) f.e.remove(); this.fliers = []; this.dealt = []; this.vein = null; this.refusal.until = -1; this.offered = ""; this.quiet = -1; this.beat = false; this.slicesAt = 0; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
+  reset(): void { for (const f of [...this.fliers, ...this.dealt]) f.e.remove(); this.fliers = []; this.dealt = []; this.vein = null; this.refusal.until = -1; this.enough(); this.offered = ""; this.quiet = -1; this.beat = false; this.slicesAt = 0; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
 }
