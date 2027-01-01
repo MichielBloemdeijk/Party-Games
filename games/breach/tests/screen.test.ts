@@ -153,6 +153,45 @@ group("a match", (there, site) => {
     } finally { await context.close(); }
   }, 120_000);
 
+  there("says how to leave the cart, what is missing, where to run, and that the cave got you", async () => {
+    const context = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), page = await context.newPage();
+    try {
+      await page.goto(`${site().url}/breach?as=ann`);
+      await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+      await page.evaluate(() => {
+        const room = (window as any).breach.room; room.send("match", { lobby: true }); const set = (group: string, id: string, key: string, value: unknown) => room.send("content", { op: "set", group, id, key, value });
+        set("modes", "clans", "teams", 2); set("modes", "clans", "prepare", 5); set("modes", "clans", "fight", 12); set("modes", "clans", "collapse", 60); set("world", "main", "caveDamage", 200); set("world", "main", "health", 1000);
+        room.send("match", { mode: "clans", level: "mountain", botCount: 1 });
+      });
+      await page.getByRole("button", { name: "Start match" }).click();
+      await page.waitForFunction(() => (window as any).breach.state.phase === "playing", null, { timeout: 60_000 });
+      const line = page.locator("#gh .gh-line"), red = () => page.locator("#chips .chip.lack").count();
+      // Too expensive: red for a moment, and not for the rest of the match.
+      await page.evaluate(() => (window as any).breach.acts.push({ act: 2 }));
+      await expect.poll(red, { timeout: 5000 }).toBeGreaterThan(0); await expect.poll(red, { timeout: 5000 }).toBe(0);
+      // In the cart during the fight.
+      await page.waitForFunction(() => (window as any).breach.view.since > 1, null, { timeout: 30_000 });
+      await page.evaluate(() => { const b = (window as any).breach, me = b.state.players.get(b.me); (window as any).sit = setInterval(() => { me.riding = true; }, 4); });
+      await expect.poll(() => line.textContent(), { timeout: 8000 }).toContain("Dash to jump out");
+      await page.evaluate(() => { clearInterval((window as any).sit); const b = (window as any).breach; b.state.players.get(b.me).riding = false; });
+      // Nobody presses anything, so the cave comes down on them at home. The bot got them before, and did not do it this time.
+      await page.waitForFunction(() => (window as any).breach.state.safe < 1, null, { timeout: 40_000 });
+      const news = await page.evaluate(async () => {
+        const b = (window as any).breach, me = b.state.players.get(b.me), [id, foe] = [...b.state.players].find(([, p]: any) => p.team !== me.team) as any, seen = new Set<string>(), text = (q: string) => document.querySelectorAll(q).forEach((e) => seen.add(`${q} ${e.querySelectorAll("i, svg, img, canvas").length} ${e.textContent}`));
+        const until = performance.now() + 30_000; while (me.alive && performance.now() < until) { text("#gh .gh-line"); await new Promise((r) => setTimeout(r, 50)); }
+        for (let i = 0; i < 12; i++) { text("#gh .gh-news"); text("#gh .gh-call"); await new Promise((r) => setTimeout(r, 50)); }
+        // You got them before, and now the cave does it. So nobody stands next to their name.
+        b.fx({ k: "ko", id, by: b.me, x: 1, y: 1 }); b.fx({ k: "ko", id, by: "", x: 1, y: 1 });
+        const gone = setInterval(() => { foe.alive = false; foe.lives = 0; b.state.cores.set(String(foe.team), 0); }, 4); let out = "";
+        for (let i = 0; i < 40 && !out; i++) { await new Promise((r) => setTimeout(r, 50)); out = [...document.querySelectorAll("#gh .gh-news")].map((e) => e.textContent!).find((t) => t.includes(foe.name) || t.startsWith("You got")) ?? ""; }
+        clearInterval(gone); return { alive: me.alive, seen: [...seen], out, name: foe.name };
+      });
+      expect(news.alive).toBe(false); expect(news.out).toBe(`${news.name} is out`);
+      const all = news.seen.join("\n"); expect(all).toContain("Run to the middle!"); expect(all).toContain("got buried"); expect(all).toContain("Buried!");
+      await page.evaluate(() => (window as any).breach.room.send("match", { lobby: true }));
+    } finally { await context.close(); }
+  }, 180_000);
+
   there("cleaning up a hall leaves the material that everything shares", async () => {
     const context = await browser!.newContext({ viewport: { width: 800, height: 450 } }), page = await context.newPage();
     // Low graphics, like the other tests here have, does without this material.
